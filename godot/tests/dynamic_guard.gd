@@ -4,6 +4,7 @@ const Motion=preload("res://lab/walk_motion.gd")
 const Training=preload("res://lab/training_control.gd")
 const Punch=preload("res://lab/training_punch.gd")
 const Preview=preload("res://lab/walk_preview.gd")
+const Adapt=preload("res://lab/attack_adaptation.gd")
 var failures:Array=[]
 func check(ok:bool,message:String)->void:
     if not ok and not failures.has(message):failures.append(message)
@@ -48,23 +49,60 @@ func run()->void:
     var expected:Dictionary=Motion.resolve(preview.rig,preview.support,Motion.intent(Motion.prepare(guard,stance),.25,preview.rig))
     check(preview.final_pose==expected,"editor uses same guard sampler")
     var source:Dictionary=Punch.source()
+    var attack_docs:Dictionary={}
+    for i in 3:attack_docs[i+1]=Punch.default_doc(Punch.IDS[i])
     for start_tick in [0,30,60,90]:
-        var f=Training.new()
+        var f=Training.new(attack_docs)
         for i in start_tick:f.step(0)
         var initial:Dictionary=f.walker.pose.duplicate(true)
+        var initial_x:float=f.walker.x
         f.press(1)
         check(f.entry==initial and not f.walker.idle_active,"attack starts from actual idle pose")
         f.press(1)
         f.press(1)
+        var landing:Dictionary={}
+        var landing_checked:bool=false
+        var recovery_changed:bool=false
+        var held_through_age_25:bool=false
+        var released_on_age_26:bool=false
         for tick in range(1,77):
             f.step(0)
-            if tick>=44:
-                var original:Dictionary=source.keys[tick].pose
-                for channel in original.angles:
-                    check(absf(float(f.walker.pose.angles[channel])-float(original.angles[channel]))<.001,"attack source angles unchanged")
-                for axis in 2:
-                    check(absf(float(f.walker.pose.root[axis])-float(original.root[axis]))<.001,"attack source root unchanged")
+            if f.active!=3:
+                if f.age==26:released_on_age_26=true
+                continue
+            if f.age==25:held_through_age_25=true
+            if not landing_checked:
+                landing=f.landing.duplicate(true)
+                check(not landing.is_empty() and int(landing.start)==14 and int(landing.end)==26,"adaptive landing plan is active")
+                landing_checked=true
+            if landing.is_empty():continue
+            check(f.age==tick-38,"third attack age follows source timeline")
+            var original:Dictionary=source.keys[tick].pose
+            var mapped_source:Dictionary=Adapt.mapped_channels(original,f.walker.rig,f.binding.swapped,f.binding.legs_swapped)
+            if f.age<=int(landing.start):
+                if float(f.age)/60.>=float(f.binding.blend_time)-.000001:
+                    # Preserve authored FK after entry blending and through
+                    # the exact recovery handoff, with the latched role map.
+                    for channel in mapped_source.angles:
+                        check(absf(float(f.walker.pose.angles[channel])-float(mapped_source.angles[channel]))<.001,"authored source FK before recovery")
+                    for axis in 2:
+                        check(absf(float(f.walker.pose.root[axis])-float(mapped_source.root[axis]))<.001,"authored source root before recovery")
+            elif f.age<=int(landing.end):
+                for channel in mapped_source.angles:
+                    if absf(float(f.walker.pose.angles[channel])-float(mapped_source.angles[channel]))>.001:recovery_changed=true
+                var toes:Array=Motion.toes(f.walker.rig,f.walker.pose)
+                check(Vector2(toes[landing.support]).distance_to(landing.support_toe)<.02,"support foot fixed during recovery")
+                if f.age==int(landing.end):
+                    check(Vector2(toes[landing.kick]).distance_to(landing.landing_toe)<.02,"kick foot reaches landing target")
+        if landing.is_empty():continue
+        check(recovery_changed,"adaptive landing intentionally replaces authored tail FK")
+        check(held_through_age_25 and released_on_age_26,"combo remains locked through age 25 and releases at age 26")
+        check(f.active==0 and f.release_tick==26 and f.age==26 and roundi(float(f.docs[3].duration)*60.)==38,"combo releases at landing 12 ticks before authored clip end")
+        check(f.strikes==3 and f.last_chain==3,"all three strikes resolve")
         check(f.starts==[1,2,3],"all three original stages")
+        var landed:Array=Motion.toes(f.walker.rig,f.walker.pose)
+        check((Vector2(landed[landing.support])+Vector2.RIGHT*f.walker.x).distance_to(Vector2(landing.support_toe)+Vector2.RIGHT*initial_x)<.02,"support world coordinate preserved across rebase")
+        check((Vector2(landed[landing.kick])+Vector2.RIGHT*f.walker.x).distance_to(Vector2(landing.landing_toe)+Vector2.RIGHT*initial_x)<.02,"landing world coordinate preserved across rebase")
         var end_lead:int=Walk.lead_of(Motion.toes(f.walker.rig,f.walker.pose),f.walker.guard_lead)
         for i in 40:f.step(0)
         check(f.walker.idle_active and f.walker.idle_ticks>0,"idle resumes after combo")
