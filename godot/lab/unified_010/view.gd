@@ -118,6 +118,14 @@ func spatial_image(config:Dictionary,parts:Array,slot:int)->Image:
     _spatial_images[slot]={"density":density,"parts":parts,"image":im} if immutable and im!=null else {}
     return im
 
+# A cleared RGBA overlay is all zero. The native body/background canvas
+# is opaque, so blending that transparent image is an exact no-op.
+func composite_ink(out:Image,drew:bool)->void:
+    if not drew:return
+    var rgb:=Image.create_from_data(art_width,art_height,false,Image.FORMAT_RGBA8,ink.rgba_bytes())
+    rgb.resize(WIDTH,canvas_height,Image.INTERPOLATE_NEAREST)
+    out.blend_rect(rgb,Rect2i(0,0,WIDTH,canvas_height),Vector2i.ZERO)
+
 func render(w)->Image:
     if raster==null or native_aura==null:return null
     update_motion_fx(w)
@@ -189,36 +197,39 @@ func render(w)->Image:
             out=Image.create_from_data(WIDTH,canvas_height,false,Image.FORMAT_RGBA8,result[0])
         # Existing ability geometry, purely presentation. No second contact.
         ink.clear()
+        var drew_ink:bool=false
         for e in w.entities:
             if e.spent:continue
             var p:Dictionary=Profiles.DATA[e.attack]
             var g:Dictionary=p.interaction
             var a:Vector2=w.tip(e.owner,p.motion.anchor)+offset()
             if e.detached:
+                drew_ink=true
                 a=Vector2(e.p)+offset()
                 var tail:Vector2=a-Vector2(w.facing(e.owner)*10.,0.)
                 ink.beam(tail.x,tail.y,a.x,a.y,4.,0xffff9b38)
                 ink.circle(a.x,a.y,g.radius,0xffffbd65)
                 ink.circle(a.x,a.y,g.radius*.55,0xfff8ffff)
             elif g.kind=="blade" and e.age>=g.first and e.age<=g.last:
+                drew_ink=true
                 var hand:Vector2=w.tip(e.owner,p.motion.anchor)
                 var b:Vector2=w.blade_end(hand,w.point(e.owner,str(p.motion.anchor).replace("hand_","elbow_")),w.facing(e.owner),g.length)+offset()
                 ink.beam(a.x,a.y,b.x,b.y,g.radius*2.,0xfff1a16b)
                 ink.beam(a.x,a.y,b.x,b.y,maxf(1.,g.radius),0xfff6ffff)
             elif g.kind=="hand" and e.age>=g.first and e.age<=g.last:
+                drew_ink=true
                 ink.circle(a.x,a.y,g.radius,0xff67d5ff)
         # A short event-based impact accent. Not a persistent hitbox.
         for k in range(maxi(0,w.contacts.size()-8),w.contacts.size()):
             var ev:Dictionary=w.contacts[k]
             var age:int=w.tick-int(ev.tick)
             if ev.result not in ["hit","block","parry"] or age>6:continue
+            drew_ink=true
             var a:Vector2=Vector2(ev.point)+offset()
             var col:int=0xffe0f1ff if ev.result=="block" else 0xff78c7ff
             for j in 7:
                 var b:Vector2=a+Vector2.from_angle(float(j)*TAU/7.)*(3.+age*1.6)
                 ink.line(a.x,a.y,b.x,b.y,col,maxf(.1,1.-age/7.))
-        var rgb:=Image.create_from_data(art_width,art_height,false,Image.FORMAT_RGBA8,ink.rgba_bytes())
-        rgb.resize(WIDTH,canvas_height,Image.INTERPOLATE_NEAREST)
-        out.blend_rect(rgb,Rect2i(0,0,WIDTH,canvas_height),Vector2i.ZERO)
+        composite_ink(out,drew_ink)
     fx_us=Time.get_ticks_usec()-start
     return out

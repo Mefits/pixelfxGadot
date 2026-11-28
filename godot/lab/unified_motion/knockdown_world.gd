@@ -195,18 +195,25 @@ func tip(slot:int,id:String)->Vector2:
         p+=Vector2(v.x*facing(slot),v.y)
     return p
 
-func accepts_knockdown_snapshot(bytes:PackedByteArray)->bool:
+func decode_knockdown_snapshot(bytes:PackedByteArray)->Array:
     var s:Variant=bytes_to_var(bytes)
-    return s is Array and s.size()==5 and s[0]==12 and s[1]==knockdown_enabled and s[2] is PackedByteArray and super.accepts_snapshot(s[2])
+    if not (s is Array and s.size()==5 and s[0]==12 and s[1]==knockdown_enabled and s[2] is PackedByteArray):return []
+    var authored:Array=super.decode_authored_snapshot(s[2])
+    if authored.is_empty():return []
+    return [s,authored]
+
+func accepts_knockdown_snapshot(bytes:PackedByteArray)->bool:
+    return not decode_knockdown_snapshot(bytes).is_empty()
 
 func save()->PackedByteArray:
     return var_to_bytes([12,knockdown_enabled,super.save(),down_state,knockdown_log])
 
 func restore(bytes:PackedByteArray)->void:
-    if not accepts_knockdown_snapshot(bytes):
+    var decoded:Array=decode_knockdown_snapshot(bytes)
+    if decoded.is_empty():
         push_error("Incompatible knockdown snapshot")
         return
-    var s:Array=bytes_to_var(bytes)
-    super.restore(s[2])
+    var s:Array=decoded[0]
+    super.restore_authored_payload(decoded[1])
     down_state=s[3]
     knockdown_log=s[4]

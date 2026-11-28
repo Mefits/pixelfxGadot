@@ -37,16 +37,25 @@ func _init(gap:float=30.,stop_enabled:bool=true,profile:int=2,enabled:bool=true,
         p.bank=bank
         p.art={"programs":{"jab":asset.goals.duplicate(true)},"signature":authored_signature}
 
-func accepts_snapshot(bytes:PackedByteArray)->bool:
+func decode_authored_snapshot(bytes:PackedByteArray)->Array:
     var s:Variant=bytes_to_var(bytes)
-    return s is Array and s.size()==3 and s[0]==11 and s[1]==authored_signature and s[2] is PackedByteArray
+    if s is Array and s.size()==3 and s[0]==11 and s[1]==authored_signature and s[2] is PackedByteArray:return s
+    return []
+
+func accepts_snapshot(bytes:PackedByteArray)->bool:
+    return not decode_authored_snapshot(bytes).is_empty()
 
 func save()->PackedByteArray:
     return var_to_bytes([11,authored_signature,super.save()])
 
 func restore(bytes:PackedByteArray)->void:
-    if not accepts_snapshot(bytes):
+    var s:Array=decode_authored_snapshot(bytes)
+    if s.is_empty():
         push_error("Incompatible authored combat snapshot")
         return
-    var s:Array=bytes_to_var(bytes)
+    restore_authored_payload(s)
+
+# Only called with an already validated envelope. Keep exactly the same
+# parent restore, but do not deserialize its caller's envelope again.
+func restore_authored_payload(s:Array)->void:
     super.restore(s[2])
