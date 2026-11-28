@@ -19,10 +19,18 @@ static func materials(parts:Array)->void:
 # profile, never the spatial endpoints.
 func make(r,pose:Dictionary)->Array:
     assert(r.spatial_enabled)
+    return make_from_rows(r,pose,shape_rows(pose))
+
+func shape_rows(pose:Dictionary)->Array:
     reference.evaluate(pose)
     var angles:Dictionary=pose.get("angles",{})
     var profiles:Array=body.make(reference.points,angles,reference.rotations.head)
     materials(profiles)
+    return profiles
+
+func make_from_rows(r,pose:Dictionary,profiles:Array,hand_scale:float=1.,foot_scale:float=1.)->Array:
+    assert(r.spatial_enabled)
+    var angles:Dictionary=pose.get("angles",{})
     var out:Array=[]
     var hips:Vector3=r.point3("hips")
     var chest:Vector3=r.point3("chest")
@@ -51,12 +59,12 @@ func make(r,pose:Dictionary)->Array:
         loft(out,profiles[i+3],hip_anchor,hip_proxy,r.joint_basis.hips,3)
         loft(out,profiles[i+4],hip_proxy,knee,r.joint_basis["thigh_"+side],4)
         loft(out,profiles[i+5],knee,foot,r.joint_basis["knee_"+side],4)
-        loft(out,profiles[14+2*k],hand,hand+(hand-elbow).normalized()*2.55,r.joint_basis["hand_"+side],4)
+        loft(out,profiles[14+2*k],hand,hand+(hand-elbow).normalized()*(2.55*hand_scale),r.joint_basis["hand_"+side],4)
         # Legacy foot_pitch is world planar pitch, not local ankle flexion.
         # Rotate its sole with body yaw; individual foot IK/orientation is 0.03+.
         var sole:Basis=FK.yaw_basis(r.yaw_units)*Basis(Vector3.BACK,deg_to_rad(float(angles.get("foot_pitch_"+side,0.))))
         if r.foot_basis_override.has(side):sole=r.foot_basis_override[side]
-        loft(out,profiles[15+2*k],foot+sole*Vector3(-1.65,-.30,0),foot+sole*Vector3(3.75,-.30,0),sole,4)
+        loft(out,profiles[15+2*k],foot+sole*Vector3(-1.65,-.30,0)*foot_scale,foot+sole*Vector3(3.75,-.30,0)*foot_scale,sole,4)
     var p:Dictionary=profiles[18].duplicate(true)
     p.center=xyz(head.lerp(chest,.20))
     var hb:Basis=r.joint_basis.head

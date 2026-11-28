@@ -528,3 +528,8 @@ Code 5fd9271835bed6fa47278a98e276f4f4ee7b7d19; read latest UNIFIED_010_RU.md sec
 
 ## Latest 0.10e continuation
 Runtime aff556729386ff27c9ab196935a4415e4726ad13; test qualification 45bb6665a0fe31edaad5dac9c89a85a4ce938f0c. 18 clean new invocations across four checkpoints, 803-tick seven-case independent replay, 508 PNG/8 decoded GIF. M saves now load safely per slot in C; mirrored low floor proxies fixed without moving contact marker/radius; empty overlay/duplicate snapshot decode removed with exact native comparison; forward sprint can start G20/Hook before stopping at compatible support phases, original brake root trajectory preserved. Hook genuine hit, G20 distant miss. For controls, metrics, exact media paths, implementation and remaining gates read latest UNIFIED_010_RU.md. No universal direct moving/air, corridor cancellation or moving-hit interruption qualification; 60Hz, rollback performance, art and Windows/Linux open. Preserve T/M/P and one Combat authority. Launch existing START-UNIFIED.cmd, F10/F11 opt-in.
+## Choreography Lab 0.01 — авторинг пространственных действий
+
+M → Хореография. Два пространственных action v2 из восьми ключей, вход из Spatial 013 D, контроль 014 B, прямой переход между атаками и подтверждение маркеров при replay. Проверенный код a7b29c79d8fd38d8dd449c356ca0c0e7f3ad7dc3; [CI и артефакты](https://github.com/Mefits/pixelfxGadot/actions/runs/46146670414). [Инструкция, метрики и границы](CHOREOGRAPHY_001_RU.md). Художественное решение владельца ожидается.
+
+Choreography editor is now included in the single LAB runtime. The authored clips remain experimental content: the editor and replay checks are available, while owner artistic acceptance and broad use in Combat are still open.
