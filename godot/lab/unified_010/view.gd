@@ -51,7 +51,7 @@ func update_motion_fx(w)->void:
         var action:String=w.actors[i].action
         var limb:String=""
         var allowed:bool=false
-        if w.bank.has(action) and w.presentation_phase(i)=="NORMAL":
+        if w.bank.has(action) and w.presentation_phase(i)=="NORMAL" and not (w.has_method("spatial_active") and w.spatial_active(i)):
             var marks:Dictionary=w.bank[action].markers
             for k in marks:
                 for marker in marks[k]:
@@ -99,33 +99,42 @@ func render(w)->Image:
     for i in 2:
         var p=w.players[i]
         var parts:Array
-        if w.uses_down_geometry(i):
+        var spatial:bool=w.has_method("spatial_active") and w.spatial_active(i)
+        if spatial:
+            parts=w.spatial_parts(i)
+        elif w.uses_down_geometry(i):
             var pose:Dictionary=w.presentation_pose(i)
             var rr=render_rigs[i]
             rr.evaluate(pose)
             parts=body.make(rr.points,pose.angles,rr.rotations.head)
         else:
             parts=body.make(p.rig.points,p.final_pose.angles,p.rig.rotations.head)
-        if enabled and stylized and w.presentation_phase(i)=="NORMAL":
+        if enabled and stylized and w.presentation_phase(i)=="NORMAL" and not spatial:
             parts=shapes[i].build(parts,drives[i],true,1.85)
             if shapes[i].changed:smear_count+=1
-        Depth.apply(parts,p.style)
-        for k in [0,2,3,8,9]:parts[k].material_id=1 if i==0 else 3
-        for k in [5,6,7,11,12,13,15,17]:parts[k].material_id=2
+        if not spatial:
+            Depth.apply(parts,p.style)
+            for k in [0,2,3,8,9]:parts[k].material_id=1 if i==0 else 3
+            for k in [5,6,7,11,12,13,15,17]:parts[k].material_id=2
+        elif i==1:
+            for part in parts:
+                if part.material_id==1:part.material_id=3
         var config:Dictionary=Studio.CFG.duplicate(true)
-        config.width=160*density
-        config.height=90*density
-        config.origin=[80*density,73*density]
+        var x_origin:int=90 if spatial else 80
+        var y_origin:int=120 if spatial else 73
+        config.width=x_origin*2*density
+        config.height=(y_origin+17)*density
+        config.origin=[x_origin*density,y_origin*density]
         config.density=density
         config.outline=density
         var q:Dictionary=raster.render(config,parts)
         if not q.get("ok",false):return null
         var im:=Image.create_from_data(q.width,q.height,false,Image.FORMAT_RGBA8,q.rgba)
-        var ox:int=80*density
+        var ox:int=x_origin*density
         if i==1:
             im.flip_x()
-            ox=80*density-1
-        var pos:=Vector2i(roundi((w.root_x(i)+offset().x)*density)-ox,floor_px-73*density+roundi(float(w.actors[i].y)*density))
+            ox=x_origin*density-1
+        var pos:=Vector2i(roundi((w.root_x(i)+offset().x)*density)-ox,floor_px-y_origin*density+roundi(float(w.actors[i].y)*density))
         out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)
         sources.append(im)
         positions.append(pos)

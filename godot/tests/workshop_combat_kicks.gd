@@ -39,6 +39,7 @@ func exercise(edge:int,slot:int,gap:float,block:bool=false,edited:bool=false,cap
     var ev:Dictionary=w.contacts[0] if not w.contacts.is_empty() else {}
     check(ev.get("tick",-1)==clip.marker-1,"actual F4 marker time")
     if gap>=100.:check(ev.get("result")=="miss","distant miss")
+    if gap==28. and not edited:check(ev.get("result")==("block" if block else "hit"),"expected contact both sides")
     if ev.get("result")=="hit":check(w.actors[1-slot].hp==82,"one Combat damage")
     elif ev.get("result")=="block":check(w.actors[1-slot].hp==100,"block no damage")
     for at in [0,5,clip.marker-1,clip.marker+3,clip.frames.size()]:
@@ -57,9 +58,17 @@ func run()->void:
     var cases:Array=[]
     for edge in [1024,2048]:
         for gap in [18.,28.,38.,48.,120.]:
-            cases.append(exercise(edge,0,gap,false,false,gap==38.))
-        cases.append(exercise(edge,1,38.))
-        cases.append(exercise(edge,0,38.,true))
+            cases.append(exercise(edge,0,gap,false,false,gap==28.))
+        cases.append(exercise(edge,1,28.))
+        cases.append(exercise(edge,0,28.,true))
         cases.append(exercise(edge,0,38.,false,true))
-    print("WORKSHOP_COMBAT_KICKS ",JSON.stringify({"cases":cases,"failures":failures}))
+    var trade=W.new(22.)
+    for t in 60:trade.step({"edge":2048} if t==0 else {},{"edge":2048} if t==0 else {})
+    check(trade.contacts.size()==2 and trade.actors[0].hp==82 and trade.actors[1].hp==82,"simultaneous trade")
+    var combo=W.new(26.)
+    for t in 90:
+        var c:Dictionary={"action":"jab"} if t==0 else ({"edge":2048} if t==21 else {})
+        combo.step(c,{})
+    check(combo.links.size()>0 and combo.contacts.size()==2 and combo.actors[1].hp==74,"jab to original L combo")
+    print("WORKSHOP_COMBAT_KICKS ",JSON.stringify({"cases":cases,"trade":trade.contacts,"combo":combo.contacts,"links":combo.links,"failures":failures}))
     quit(0 if failures.is_empty() else 1)

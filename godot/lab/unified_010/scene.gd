@@ -1,5 +1,5 @@
 extends Node2D
-const World=preload("res://lab/unified_motion/workshop_world.gd")
+const World=preload("res://lab/unified_motion/spatial_world.gd")
 const View=preload("res://lab/unified_010/view.gd")
 var world
 var authored:Dictionary={}
@@ -19,7 +19,8 @@ var gap:float=52.
 var profile:int=2
 var tempo:int=2
 var arsenal:bool=true
-var knockdown:bool=true
+var knockdown:bool=false
+var spatial:bool=false
 const SharedConfig=preload("res://lab/unified_motion/workshop_config.gd")
 const Polish=preload("res://lab/jump_polish_panel.gd")
 const AttackPolish=preload("res://lab/attack_polish_panel.gd")
@@ -61,7 +62,7 @@ func _ready()->void:
     var hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
-    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist | C/V original K/L\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | , / original K/L | B bot | N demo\n1/2 arsenal | X VFX | F3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | Z smear | . step | R reset | +/- gap | Esc menu"
+    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\n1/2 arsenal | X VFX | F3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial | Z smear | . step | R reset | +/- gap | Esc"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
@@ -80,7 +81,7 @@ func _ready()->void:
     polish.trace_changed.connect(trace_overlay.queue_redraw)
     polish.hide()
     attack_polish=AttackPolish.new()
-    attack_polish.scale=Vector2.ONE*.50
+    attack_polish.scale=Vector2.ONE*.45
     attack_polish.position=Vector2(8,96)
     attack_polish.z_index=20
     add_child(attack_polish)
@@ -100,7 +101,7 @@ func _draw()->void:
     draw_rect(Rect2(139,97,682,362),Color("#40515d"),false,1.)
 
 func reset()->void:
-    world=World.new(gap,true,profile,arsenal,1,authored,knockdown,polish.settings())
+    world=World.new(gap,true,profile,arsenal,1,authored,knockdown,polish.settings(),[{},{}],true,spatial)
     world.configure_workshop_attacks(attack_polish.profiles)
     kick_trace=[]
     previous_kick_trace=[]
@@ -124,12 +125,17 @@ func advance()->void:
         a.forward=forced_direction>0
         a.back=forced_direction<0
         forced_direction=2
+    for c in [a,b]:
+        if c.edge in [4096,8192]:
+            var edge:int=c.edge
+            c.erase("edge")
+            c.action="spatial_g20" if edge==4096 else "spatial_hook"
     pending=[0,0]
     world.configure_workshop(polish.settings())
     world.configure_workshop_attacks(attack_polish.profiles)
     if kick_repeat and attack_polish.visible and not demo and not paused and world.actors[0].remaining==0 and world.actors[0].stun==0 and not world.airborne(0):
         kick_repeat_age+=1
-        if kick_repeat_age>=roundi(float(attack_polish.repeat_delay.value)*60.) and a.edge==0:
+        if kick_repeat_age>=roundi(float(attack_polish.repeat_delay.value)*60.) and int(a.get("edge",-1))==0:
             a.edge=1024 if attack_polish.index==0 else 2048
             kick_repeat_age=0
     else:kick_repeat_age=0
@@ -174,6 +180,7 @@ func redraw()->void:
     var b:Dictionary=data.sides[1]
     hud.text="UNIFIED 0.10c | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
     hud.text+=" | Jab: "+authored_source+" | Smear: "+str(view.stylized)
+    hud.text+=" | Spatial: "+("EXP" if spatial else "OFF")
     if knockdown:hud.text+="\nDOWN (torso geometry): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
     if not authored_status.is_empty():hud.text+=" | "+authored_status
     var j=world.jumps[0]
@@ -228,6 +235,10 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_2:arsenal=true;reset()
         KEY_B:bot_enabled=not bot_enabled;demo=false
         KEY_F2:bot_style=(bot_style+1)%3
+        KEY_3:pending[0]=4096
+        KEY_4:pending[0]=8192
+        KEY_5:pending[1]=4096
+        KEY_6:pending[1]=8192
         KEY_C:pending[0]=1024
         KEY_V:pending[0]=2048
         KEY_COMMA:pending[1]=1024
@@ -253,6 +264,7 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_F8:paused=not paused;redraw()
         KEY_F9:toggle_authoring()
         KEY_F10:knockdown=not knockdown;reset()
+        KEY_F11:spatial=not spatial;reset()
         KEY_Z:view.stylized=not view.stylized;redraw()
         KEY_PERIOD:
             if paused:advance();redraw()

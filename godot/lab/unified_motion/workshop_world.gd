@@ -15,6 +15,8 @@ var kick_settings:Array=[KickTuning.defaults(false),KickTuning.defaults(true)]
 var kick_active:Array=[{},{}]
 var kick_old_hips:Array=[]
 var kick_old_centers:Array=[]
+const CONTROLLED_AIR_MOVES=["air_cross","air_pulse"]
+var air_overlay:Array=["",""]
 var walkers:Array=[]
 var jumps:Array=[]
 var origins:Array=[]
@@ -43,7 +45,7 @@ func _init(gap:float=52.,stop_enabled:bool=true,policy:int=2,abilities:bool=true
             bank[kind+"_"+str(i)]=bank.kick.duplicate(true)
 
 func configure_workshop_attacks(value:Array)->void:
-    if value.size()==2:kick_settings=value.duplicate(true)
+    if value.size()==2:kick_settings=[KickTuning.normalize(value[0],false),KickTuning.normalize(value[1],true)]
 
 func is_workshop_kick(action:String)->bool:
     return action.begins_with("workshop_k_") or action.begins_with("workshop_l_")
@@ -94,7 +96,9 @@ func started(slot:int,previous_action:String,next:String,cancelled:bool,old_rema
     var clip=KickClip.new()
     var roundhouse:bool=next.begins_with("workshop_l_")
     # Bounded arena approach, original entry and authored support trajectory.
-    assert(clip.bake(w,kick_settings[int(roundhouse)],roundhouse,w.x+approach_budget))
+    var baked:bool=clip.bake(w,kick_settings[int(roundhouse)],roundhouse,w.x+approach_budget)
+    assert(baked)
+    if not baked:return
     var timeline:Dictionary={"frames":[],"roots":[],"feet":[],"markers":{},"loop":false}
     # Source frame zero is entry; first simulated step is sample one.
     for age in range(1,clip.frames.size()):
@@ -117,7 +121,8 @@ func owns_controlled_flight(slot:int)->bool:
     return workshop_enabled and jumps.size()==2 and jumps[slot].state!=0
 
 func can_start(slot:int,action:String)->bool:
-    if owns_controlled_flight(slot):return false
+    if owns_controlled_flight(slot):
+        return jumps[slot].state==2 and airborne(slot) and airborne(1-slot) and action in CONTROLLED_AIR_MOVES and not actors[slot].air_used.has(action)
     if is_workshop_kick(action):
         return workshop_enabled and action.ends_with("_"+str(slot)) and not airborne(slot) and not uses_down_geometry(slot)
     return super.can_start(slot,action)
@@ -130,6 +135,7 @@ func step(left:Dictionary,right:Dictionary)->void:
     kick_old_centers=[center(0),center(1)]
     var commands:Array=[left.duplicate(true),right.duplicate(true)]
     eligible=[false,false]
+    air_overlay=["",""]
     for i in 2:
         var c:Dictionary=commands[i]
         inputs[i]=int(bool(c.get("forward",false)))-int(bool(c.get("back",false)))
@@ -161,6 +167,16 @@ func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
         eligible[slot]=false
         return command
     var s:Dictionary=actors[slot]
+    if owns_controlled_flight(slot) and jumps[slot].state==2 and action in CONTROLLED_AIR_MOVES and s.stun==0:
+        # The original Jump owns its arc and support. Existing Combat air
+        # attack provides only the upper-body authored layer and one marker.
+        air_overlay[slot]=action
+        eligible[slot]=true
+        walkers[slot].x=(root_x(slot)-float(origins[slot]))*facing(slot)
+        command.speed=0.
+        command.travel_limit=0.
+        retreat_steps[slot]=0.
+        return command
     var free:bool=action.is_empty() and s.remaining==0 and s.stun==0 and not command.has("action") and float(s.push_v)==0. and not uses_down_geometry(slot) and (not airborne(slot) or owns_controlled_flight(slot))
     eligible[slot]=free
     if not free:
@@ -191,6 +207,7 @@ func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
             if j.state==0:
                 j.configure(settings)
                 if j.start(w,inputs[slot]):
+                    s.air_used=[]
                     jump_log.append([tick,slot,"first",root_x(slot),j.launch_vx*facing(slot)/60.])
             elif j.try_second(w,inputs[slot]):
                 jump_log.append([tick,slot,"second",root_x(slot),j.vx*facing(slot)/60.])
@@ -219,7 +236,8 @@ func advance_positions()->void:
             w.support_load=sample.support_load.duplicate()
             w.rig.evaluate(w.pose)
             if age==k.frames.size()-1:
-                assert(Snapshot.restore(w,jumps[i],k.final))
+                var restored:bool=Snapshot.restore(w,jumps[i],k.final)
+                assert(restored)
                 owned[i]=true
             publish_pose(i)
             continue
@@ -229,6 +247,8 @@ func advance_positions()->void:
         var s:Dictionary=actors[i]
         var old_x:float=w.x
         var old_y:float=s.y
+        var attack:String=air_overlay[i]
+        var upper:Dictionary=players[i].final_pose.angles.duplicate(true) if not attack.is_empty() else {}
         var was_air:bool=j.state==2 and j.altitude>0.
         var command:int=0 if s.guard else inputs[i]
         if j.state!=0:j.step(w,command)
@@ -238,7 +258,25 @@ func advance_positions()->void:
         s.vy=float(s.y)-old_y if j.state==2 else 0.
         if was_air and j.state==0:
             landings.append([tick,i])
+            s.air_used=[]
+            if not attack.is_empty():
+                s.action=""
+                s.remaining=0
+                s.buffer=""
+                players[i].action=""
+                completed(i)
         publish_pose(i)
+        if not attack.is_empty() and j.state==2:
+            var p=players[i]
+            var length:int=bank[attack].frames.size()
+            var age:int=p.age-1
+            var weight:float=smoothstep(0.,3.,float(age))*(1.-smoothstep(float(length-4),float(length-1),float(age)))
+            for channel in CHANNELS:
+                var base:float=p.final_pose.angles[channel]
+                p.final_pose.angles[channel]=base+wrapf(float(upper[channel])-base,-180.,180.)*weight
+            p.pose=p.final_pose.duplicate(true)
+            p.rig.evaluate(p.final_pose)
+            p.anchors=p.world_anchors()
 
 func publish_pose(slot:int)->void:
     var w=walkers[slot]
@@ -323,4 +361,5 @@ func restore(bytes:PackedByteArray)->void:
     kick_settings=s[9]
     kick_active=s[10]
     for i in 2:
-        assert(Snapshot.restore(walkers[i],jumps[i],s[8][i]))
+        var restored:bool=Snapshot.restore(walkers[i],jumps[i],s[8][i])
+        assert(restored)
