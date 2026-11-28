@@ -47,6 +47,7 @@ var bot_enabled:bool=false
 var bot_style:int=2
 var demo:bool=false
 var history:Array=[]
+var diagnostics:bool=false
 
 func _ready()->void:
     sprite=Sprite2D.new()
@@ -63,7 +64,7 @@ func _ready()->void:
     hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
-    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\nM/T combo: P1 7/8/9 · P2 numpad 1/2/3 | low: 0 / numpad 0 (F10) | 1/2 arsenal | X/Z FX | . step | R reset | +/- gap | Esc\nF3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial | M edits: save, return to C"
+    hint.text="F1 диагностика · F3 настройка прыжка · F4 настройка атак · F8 пауза · R сброс · Esc выход"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
@@ -103,6 +104,48 @@ func _draw()->void:
     draw_rect(Rect2(0,0,960,540),Color("#111923"))
     if sprite!=null:
         draw_rect(Rect2(sprite.position-Vector2.ONE,Vector2(792,420)*sprite.scale+Vector2.ONE*2.),Color("#40515d"),false,1.)
+    if hint!=null and hint.visible and not diagnostics:
+        draw_control_panel(8.,128.,"P1 · PLAYER",[
+            ["MOVE",["A","D"]],["RUN",["Shift"]],["JUMP",["Space"]],["BLOCK",["S"]],
+            ["LIGHT",["F"]],["HEAVY",["G"]],["SKILL",["H"]],["AIR",["F","G","H"]],
+            ["MOB",["W"]],["PARRY",["Q"]],["MOD",["Alt"]],["FIST",["E"]],["EXTRA",["T","Y","J"]]
+        ],["CHAIN 7/8/9 · OLD C/V","AIR USES SAME ATTACK KEYS"])
+        draw_control_panel(828.,128.,"P2 · PLAYER",[
+            ["MOVE",["←","→"]],["RUN",["Ctrl"]],["JUMP",["Enter"]],["BLOCK",["↓"]],
+            ["LIGHT",["K"]],["HEAVY",["L"]],["SKILL",["O"]],["AIR",["K","L","O"]],
+            ["MOB",["↑"]],["PARRY",["U"]],["MOD",["'"]],["FIST",["M"]],["EXTRA",["I","P",";"]]
+        ],["CHAIN NUM1-3 · OLD ,/","AIR USES SAME ATTACK KEYS"])
+
+func draw_keycap(x:float,y:float,key:String,width:float)->void:
+    var rect:=Rect2(x,y,width,14.)
+    draw_rect(rect,Color("#243747"))
+    draw_rect(rect,Color("#60798a"),false,1.)
+    draw_string(ThemeDB.fallback_font,Vector2(x+3.,y+10.5),key,HORIZONTAL_ALIGNMENT_CENTER,width-6.,9,Color("#f0f5f8"))
+
+func draw_control_panel(x:float,y:float,heading:String,rows:Array,footer:Array)->void:
+    var panel:=Rect2(x,y,124.,270.)
+    draw_rect(panel,Color("#101b25",.94))
+    draw_rect(panel,Color("#536a78"),false,1.)
+    draw_string(ThemeDB.fallback_font,Vector2(x+7.,y+15.),heading,HORIZONTAL_ALIGNMENT_LEFT,-1.,10,Color("#e8f0f4"))
+    draw_line(Vector2(x+6.,y+20.),Vector2(x+118.,y+20.),Color("#536a78"),1.)
+    var row_y:float=y+25.
+    for row in rows:
+        draw_control_row(x,row_y,str(row[0]),row[1])
+        row_y+=16.
+    draw_line(Vector2(x+6.,row_y+1.),Vector2(x+118.,row_y+1.),Color("#536a78"),1.)
+    for i in footer.size():
+        draw_string(ThemeDB.fallback_font,Vector2(x+6.,row_y+13.+float(i)*13.),str(footer[i]),HORIZONTAL_ALIGNMENT_LEFT,-1.,8,Color("#a9bdc8"))
+
+func draw_control_row(x:float,y:float,label:String,keys:Array)->void:
+    var label_color:Color=Color("#9db2bf") if label!="AIR" else Color("#80c8e5")
+    draw_string(ThemeDB.fallback_font,Vector2(x+6.,y+11.),label,HORIZONTAL_ALIGNMENT_LEFT,-1.,8,label_color)
+    var cursor:float=x+56.
+    for item in keys:
+        var key:String=str(item)
+        var width:float=maxf(17.,float(key.length())*5.5+8.)
+        if cursor+width>x+119.:break
+        draw_keycap(cursor,y+1.,key,width)
+        cursor+=width+2.
 
 func reset()->void:
     world=World.new(gap,true,profile,arsenal,1,authored,knockdown,polish.settings(),[{},{}],true,spatial)
@@ -123,8 +166,8 @@ func reset()->void:
     redraw()
 
 func advance()->void:
-    var a:Dictionary={"edge":pending[0],"forward":Input.is_physical_key_pressed(KEY_D),"back":Input.is_physical_key_pressed(KEY_A),"guard":Input.is_physical_key_pressed(KEY_S),"modifier":Input.is_physical_key_pressed(KEY_SHIFT)}
-    var b:Dictionary={"edge":pending[1],"forward":Input.is_physical_key_pressed(KEY_LEFT),"back":Input.is_physical_key_pressed(KEY_RIGHT),"guard":Input.is_physical_key_pressed(KEY_DOWN),"modifier":Input.is_physical_key_pressed(KEY_CTRL)}
+    var a:Dictionary={"edge":pending[0],"forward":Input.is_physical_key_pressed(KEY_D),"back":Input.is_physical_key_pressed(KEY_A),"guard":Input.is_physical_key_pressed(KEY_S),"sprint":Input.is_physical_key_pressed(KEY_SHIFT),"modifier":Input.is_physical_key_pressed(KEY_ALT)}
+    var b:Dictionary={"edge":pending[1],"forward":Input.is_physical_key_pressed(KEY_LEFT),"back":Input.is_physical_key_pressed(KEY_RIGHT),"guard":Input.is_physical_key_pressed(KEY_DOWN),"sprint":Input.is_physical_key_pressed(KEY_CTRL),"modifier":Input.is_physical_key_pressed(KEY_APOSTROPHE)}
     if forced_direction!=2:
         a.forward=forced_direction>0
         a.back=forced_direction<0
@@ -187,13 +230,14 @@ func redraw()->void:
     var data:Dictionary=diagnostic_view.hud(world)
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
-    hud.text="UNIFIED 0.10e candidate | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
-    hud.text+=" | Jab: "+authored_source+" | Smear: "+str(view.stylized)
-    hud.text+=" | Spatial: "+("EXP" if spatial else "OFF")
-    if knockdown:hud.text+="\nDOWN (torso geometry): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
-    if not authored_status.is_empty():hud.text+=" | "+authored_status
-    if not world.training_fallbacks.is_empty():
-        hud.text+="\nM combo: source fallback for slot(s) "+str(world.training_fallbacks.keys())+" (marker outside C calendar)"
+    hud.text="COMBAT FEEL 0.10f  ·  P1 %d HP %s  ·  P2 %d HP %s  ·  ABILITIES %s  ·  FX %s"%[a.hp,a.phase,b.hp,b.phase,"ON" if arsenal else "OFF","ON" if view.enabled else "OFF"]
+    if diagnostics:
+        hud.text+="\nDIAG · tick %d · gap %.1f · freeze %d · last %s · bot %s/%d · demo %s"%[world.tick,data.gap,data.freeze,last_result,str(bot_enabled),bot_style,str(demo)]
+        hud.text+="\nP1 %s/%s %d · P2 %s/%s %d · M %s · smear %s · spatial %s"%[a.action,a.phase,a.left,b.action,b.phase,b.left,authored_source,str(view.stylized),"EXP" if spatial else "OFF"]
+        hud.text+="\nF9 M jab · F10 DOWN (opt-in) · F11 Spatial (opt-in) · F3/F4 tuning editors"
+        if knockdown:hud.text+="\nDOWN: "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
+        if not authored_status.is_empty():hud.text+=" · "+authored_status
+        if not world.training_fallbacks.is_empty():hud.text+=" · combo fallback slots "+str(world.training_fallbacks.keys())
     var j=world.jumps[0]
     polish.set_status(paused,j.state==0 and world.actors[0].stun==0 and not world.airborne(0) and world.actors[0].remaining==0,"P1 · %s · высота %.1f · пик %.1f"%[["Земля","Подготовка","Полёт"][j.state],j.altitude,measured_peak],j.can_second())
     polish.pause_button.text="Продолжить" if paused else "Пауза (F8)"
@@ -245,6 +289,7 @@ func _process(dt:float)->void:
 func _unhandled_input(e:InputEvent)->void:
     if not e is InputEventKey or not e.pressed or e.echo:return
     match e.physical_keycode:
+        KEY_F1:diagnostics=not diagnostics;redraw()
         KEY_1:arsenal=false;reset()
         KEY_2:arsenal=true;reset()
         KEY_B:bot_enabled=not bot_enabled;demo=false

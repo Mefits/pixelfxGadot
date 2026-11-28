@@ -34,6 +34,8 @@ var enabled:bool=true
 var body_us:int=0
 var fx_us:int=0
 var camera_mid:float=0.
+var camera_initialized:bool=false
+var camera_zoomed:bool=false
 # Only the last immutable spatial body image per slot is retained. Dynamic
 # transition meshes are mutable and always take the uncached native path.
 var _spatial_images:Array=[{},{}]
@@ -44,6 +46,9 @@ func _init():
 
 func reset()->void:
     _spatial_images=[{},{}]
+    camera_mid=0.
+    camera_initialized=false
+    camera_zoomed=false
     for d in drives:
         d.reset()
         d.onset_level=.35
@@ -75,7 +80,15 @@ func offset()->Vector2:
 
 func camera(w)->void:
     canvas_height=420 if extended else HEIGHT
-    density=2 if extended else 3
+    var separation:float=absf(w.root_x(1)-w.root_x(0))
+    # Hysteresis prevents a one-frame zoom toggle near the threshold. At the
+    # wider arena scale the native raster is rendered at half density, which
+    # is the intended pixel-art camera zoom rather than a simulation change.
+    if camera_zoomed:
+        if separation<310.:camera_zoomed=false
+    elif separation>350.:
+        camera_zoomed=true
+    density=(1 if camera_zoomed else 2) if extended else 3
     floor_px=canvas_height-24 if extended else FLOOR
     floor_px=(floor_px/density)*density
     var aw:int=WIDTH/density
@@ -87,7 +100,12 @@ func camera(w)->void:
         for hand in hands:
             hand.seed=Painter.new(aw,ah)
             hand.detail=Painter.new(aw,ah)
-    camera_mid=(w.root_x(0)+w.root_x(1))*.5
+    var target_mid:float=(w.root_x(0)+w.root_x(1))*.5
+    if not camera_initialized:
+        camera_mid=target_mid
+        camera_initialized=true
+    else:
+        camera_mid=lerpf(camera_mid,target_mid,.18)
 
 func spatial_color(parts:Array,slot:int)->Array:
     if slot==0:return parts

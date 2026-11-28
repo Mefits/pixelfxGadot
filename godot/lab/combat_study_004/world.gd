@@ -124,18 +124,24 @@ func marker_event(ev:Dictionary,a:Vector2,b:Vector2,blocking:bool,kind:String)->
         ev.result="ready" if airborne(ev.attacker) and airborne(ev.target) else "miss"
         ev.distance=0.
         return ev
+    if ev.attack=="air_pulse":
+        # Its existing short extension is part of the same marker sweep.
+        # Classify that geometry BEFORE the inherited defense resolver so
+        # guard/parry/evade still see one authoritative contact result.
+        var extra:=Vector2(facing(int(ev.attacker))*10.,0.)
+        var close:=Geometry2D.get_closest_point_to_segment(Vector2.ZERO,b,b+extra)
+        ev.distance=minf(float(ev.distance),close.length())
+        ev.end=Vector2(ev.point)+extra
+        ev.result=("block" if blocking else "hit") if float(ev.distance)<=RADIUS and (root_x(ev.target)-root_x(ev.attacker))*facing(ev.attacker)>0. else "miss"
     ev=super.marker_event(ev,a,b,blocking,kind)
     if ev.attack=="launch" and airborne(ev.target):
         ev.result="miss"
     if ev.attack in Air.MOVES:
-        if not airborne(ev.attacker) or not airborne(ev.target):
+        # A free JumpControl attack may strike a grounded opponent. The
+        # attacker's flight is the requirement; target height is resolved by
+        # the same swept marker geometry above, not by a second air-only gate.
+        if not airborne(ev.attacker):
             ev.result="miss"
-        elif ev.attack=="air_pulse":
-            var extra:=Vector2(facing(int(ev.attacker))*10.,0.)
-            var close:=Geometry2D.get_closest_point_to_segment(Vector2.ZERO,b,b+extra)
-            ev.distance=minf(float(ev.distance),close.length())
-            ev.end=Vector2(ev.point)+extra
-            ev.result="hit" if float(ev.distance)<=RADIUS and (root_x(ev.target)-root_x(ev.attacker))*facing(ev.attacker)>0. else "miss"
     return ev
 
 func outcome(ev:Dictionary,target_stun:int)->void:
@@ -165,7 +171,11 @@ func after_resolve(ev:Dictionary)->void:
             target.vy=minf(float(target.vy),Air.JUGGLE_VY)
             juggle_events.append([tick,ev.target])
         elif ev.attack=="slam":
-            target.vy=maxf(float(target.vy),Air.SLAM_VY)
+            # Downward velocity is meaningful only for an already airborne
+            # target. A grounded target must not retain a positive vy that
+            # the ground integrator never consumes.
+            if airborne(ev.target):target.vy=maxf(float(target.vy),Air.SLAM_VY)
+            else:target.vy=0.
             source.vy=maxf(float(source.vy),2.5)
             source.follow_left=0
             source.chasing=false

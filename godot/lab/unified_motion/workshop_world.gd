@@ -20,7 +20,15 @@ var kick_settings:Array=[KickTuning.defaults(false),KickTuning.defaults(true)]
 var kick_active:Array=[{},{}]
 var kick_old_hips:Array=[]
 var kick_old_centers:Array=[]
-const CONTROLLED_AIR_MOVES=["air_cross","air_pulse"]
+const CONTROLLED_AIR_MOVES=["air_cross","slam","air_pulse"]
+const AIR_GROUND_SHOULDER_AIM:float=30.
+const AIR_GROUND_ELBOW_AIM:float=15.
+const ATTACK_BUFFER:int=18
+const GROUND_RECOVERY_ACTIONS=["jab","cross","kick"]
+const HIT_RECOVERY_SCALE:float=.70
+const BLOCK_RECOVERY_SCALE:float=.84
+const MIN_HIT_LINK_TICKS:int=6
+const MIN_BLOCK_RECOVERY_TICKS:int=4
 var air_overlay:Array=["",""]
 var walkers:Array=[]
 var jumps:Array=[]
@@ -53,7 +61,7 @@ func _init(gap:float=52.,stop_enabled:bool=true,policy:int=2,abilities:bool=true
     training_fallbacks=fallbacks
     for i in 2:
         var w=Walk.new({},profiles[i])
-        w.travel_limit=165.
+        w.travel_limit=245.
         w.step(0) # same initial tick as Training.new()
         walkers.append(w)
         jumps.append(Jump.new())
@@ -115,6 +123,42 @@ func rule_for(action:String)->Dictionary:
     if combo_stage(action)>0:return super.rule_for(normalized_kick(action)) if workshop_enabled and not training_docs.is_empty() else {}
     if is_workshop_kick(action):return super.rule_for("kick") if workshop_enabled else {}
     return super.rule_for(action)
+
+func capture(slot:int,cmd:Dictionary)->void:
+    var action:String=str(cmd.get("action",""))
+    var frozen:bool=freeze>0
+    # Preserve the remaining attack-buffer window across each frozen tick.
+    # Extend before Combat.capture performs its expiry check.
+    if frozen and action.is_empty() and not str(actors[slot].buffer).is_empty():
+        actors[slot].expires+=1
+    super.capture(slot,cmd)
+    if not action.is_empty() and not rule_for(action).is_empty():
+        # A slightly longer command window lets the next deliberate press
+        # survive startup/hitstop without changing parry/escape timing.
+        actors[slot].expires=tick+ATTACK_BUFFER+(1 if frozen else 0)
+
+func outcome(ev:Dictionary,target_stun:int)->void:
+    super.outcome(ev,target_stun)
+    if not workshop_enabled or not ev.attack in GROUND_RECOVERY_ACTIONS:return
+    # An M-authored jab owns its complete source timing. Do not retime it here.
+    if ev.attack=="jab" and not authored_signature.is_empty():return
+    if ev.result not in ["hit","block"]:return # a whiff keeps its punishable recovery
+    var source:Dictionary=actors[ev.attacker]
+    if source.action!=ev.attack:return
+    var left:int=int(source.remaining)
+    if ev.result=="hit" and left>MIN_HIT_LINK_TICKS:
+        source.remaining=maxi(MIN_HIT_LINK_TICKS,ceili(float(left)*HIT_RECOVERY_SCALE))
+    elif ev.result=="block" and left>MIN_BLOCK_RECOVERY_TICKS:
+        source.remaining=maxi(MIN_BLOCK_RECOVERY_TICKS,ceili(float(left)*BLOCK_RECOVERY_SCALE))
+
+func after_resolve(ev:Dictionary)->void:
+    super.after_resolve(ev)
+    if ev.result!="hit" or ev.attack!="slam" or not owns_controlled_flight(ev.attacker):return
+    # A successful slam ends player-owned JumpControl. The existing Combat
+    # gravity now consumes the authored downward impulse from 004; do not let
+    # the next JumpControl step overwrite it with the remaining jump arc.
+    interrupted(int(ev.attacker))
+    actors[ev.attacker].vy=maxf(float(actors[ev.attacker].vy),2.5)
 
 func can_cancel(slot:int)->bool:
     var s:Dictionary=actors[slot]
@@ -180,7 +224,7 @@ func owns_controlled_flight(slot:int)->bool:
 
 func can_start(slot:int,action:String)->bool:
     if owns_controlled_flight(slot):
-        return jumps[slot].state==2 and airborne(slot) and airborne(1-slot) and action in CONTROLLED_AIR_MOVES and not actors[slot].air_used.has(action)
+        return jumps[slot].state==2 and airborne(slot) and action in CONTROLLED_AIR_MOVES and not actors[slot].air_used.has(action)
     if is_workshop_attack(action):
         return workshop_enabled and action.ends_with("_"+str(slot)) and not airborne(slot) and not uses_down_geometry(slot)
     return super.can_start(slot,action)
@@ -310,7 +354,17 @@ func advance_positions()->void:
         var old_x:float=w.x
         var old_y:float=s.y
         var attack:String=air_overlay[i]
-        var upper:Dictionary=players[i].final_pose.angles.duplicate(true) if not attack.is_empty() else {}
+        # `pose` is the kernel's unlayered authored action pose. `final_pose`
+        # may contain the previous tick's presentation overlay, so using it
+        # here would accumulate the grounded-target aim offset every frame.
+        var upper:Dictionary=players[i].pose.angles.duplicate(true) if not attack.is_empty() else {}
+        if not attack.is_empty() and not airborne(1-i) and not uses_down_geometry(1-i):
+            # The source air strike points horizontally. Against a grounded
+            # target, add a small authored-channel aim-down bias to the same
+            # hand marker; lower-body JumpControl, marker, radius and resolver
+            # remain unchanged. Air-to-air keeps the original silhouette.
+            upper.shoulder_far+=AIR_GROUND_SHOULDER_AIM
+            upper.elbow_far+=AIR_GROUND_ELBOW_AIM
         var was_air:bool=j.state==2 and j.altitude>0.
         var command:int=0 if s.guard else inputs[i]
         if j.state!=0:j.step(w,command)
@@ -336,7 +390,6 @@ func advance_positions()->void:
             for channel in CHANNELS:
                 var base:float=p.final_pose.angles[channel]
                 p.final_pose.angles[channel]=base+wrapf(float(upper[channel])-base,-180.,180.)*weight
-            p.pose=p.final_pose.duplicate(true)
             p.rig.evaluate(p.final_pose)
             p.anchors=p.world_anchors()
 
