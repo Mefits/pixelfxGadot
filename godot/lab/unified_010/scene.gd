@@ -101,7 +101,8 @@ func _ready()->void:
 
 func _draw()->void:
     draw_rect(Rect2(0,0,960,540),Color("#111923"))
-    draw_rect(Rect2(139,97,682,362),Color("#40515d"),false,1.)
+    if sprite!=null:
+        draw_rect(Rect2(sprite.position-Vector2.ONE,Vector2(792,420)*sprite.scale+Vector2.ONE*2.),Color("#40515d"),false,1.)
 
 func reset()->void:
     world=World.new(gap,true,profile,arsenal,1,authored,knockdown,polish.settings(),[{},{}],true,spatial)
@@ -173,6 +174,10 @@ func advance()->void:
 
 func redraw()->void:
     hint.visible=not polish.visible and not attack_polish.visible
+    # Reserve a real side column while an editor is open, rather than
+    # drawing controls over the arena and hiding the fighter near its edge.
+    sprite.position.x=140. if hint.visible else 230.
+    queue_redraw()
     var im:Image=view.render(world)
     if im==null:
         hud.text="Native render error"
@@ -205,6 +210,8 @@ func panel_jump(direction:int)->void:
     if paused:advance();redraw()
 
 func panel_kick(index:int)->void:
+    kick_repeat=false
+    attack_polish.sync_repeat(false)
     pending[0]=1024 if index==0 else 2048
     if paused:advance();redraw()
 

@@ -79,12 +79,37 @@ func run()->void:
     c._unhandled_input(key(KEY_F9))
     c._unhandled_input(key(KEY_F3))
     check(c.polish.visible and is_equal_approx(c.polish.sliders.height_scale.value,1.5) and is_equal_approx(c.polish.sliders.flight_seconds.value,.9),"T F3 values shared with C")
+    check(c.polish.position.x+c.polish.size.x*c.polish.scale.x<=c.sprite.position.x,"F3 outside arena")
     c._unhandled_input(key(KEY_SPACE))
     c.advance()
     check(c.world.jump_log.size()==1 and c.world.jumps[0].flight_ticks==54 and is_equal_approx(c.world.jumps[0].height_scale,1.5),"C F3 drives actual jump")
     for k in 22:c.advance()
     c.redraw()
     await capture("C-F3")
+    # Real maximum-height double jump, with the second impulse at the apex.
+    c.polish.sliders.height_scale.value=1.7
+    c.polish.sliders.flight_seconds.value=1.4
+    c.polish.sliders.second_height_scale.value=.8
+    c.reset()
+    c._unhandled_input(key(KEY_SPACE))
+    c._unhandled_input(key(KEY_ENTER))
+    var apex:float=0.
+    var max_height_frame:Image
+    for tick in 175:
+        if tick==48:
+            c._unhandled_input(key(KEY_SPACE))
+            c._unhandled_input(key(KEY_ENTER))
+        c.advance()
+        c.view.camera(c.world)
+        for i in 2:
+            var head:Vector2=(c.world.point(i,"head")+c.view.offset())*c.view.density
+            check(head.y>=5.*c.view.density and head.y<c.view.floor_px,"high jump head inside view")
+        if c.world.jumps[0].altitude>apex:
+            apex=c.world.jumps[0].altitude
+            max_height_frame=c.view.render(c.world)
+    check(c.world.jump_log.size()==4 and c.world.jumps[0].state==0 and c.world.jumps[1].state==0,"both players maximum double jump")
+    check(apex>100. and max_height_frame!=null,"real high jump apex")
+    if max_height_frame!=null and not out.is_empty():check(max_height_frame.save_png(out.path_join("C-high-double-jump.png"))==OK,"high jump capture")
     var before:PackedByteArray=c.world.save()
     c._unhandled_input(key(KEY_X))
     c._unhandled_input(key(KEY_Z))
@@ -95,6 +120,7 @@ func run()->void:
     check(not c.world.knockdown_enabled,"C down experimental opt-in")
     c._unhandled_input(key(KEY_F4))
     check(c.attack_polish.visible and not c.polish.visible and c.attack_polish.sliders.prep_ticks.value==16. and c.attack_polish.sliders.strike_ticks.value==6.,"T F4 shared with C")
+    check(c.attack_polish.position.x+c.attack_polish.size.x*c.attack_polish.scale.x<=c.sprite.position.x,"F4 outside arena")
     c.attack_polish.attack_requested.emit(0)
     check(not c.world.kick_active[0].is_empty() and c.world.kick_active[0].marker==22,"F4 drives original attack")
     for k in 15:c.advance()
@@ -110,6 +136,11 @@ func run()->void:
     await capture("C-Spatial")
     c._unhandled_input(key(KEY_F11))
     await capture("C")
+    await open_route(KEY_P)
+    var p=current_scene
+    p.manual=true
+    check(p.last_ok and p.raster!=null and p.canvas.texture!=null,"P isolated native studio opens")
+    await capture("P")
     print("UNIFIED_UI ",JSON.stringify({"failures":failures,"run_speed":speed,"F3_height":1.5,"F3_flight_ticks":54}))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(SharedConfig.path))
     quit(0 if failures.is_empty() else 1)
