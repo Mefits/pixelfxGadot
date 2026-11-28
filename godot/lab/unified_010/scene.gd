@@ -63,7 +63,7 @@ func _ready()->void:
     hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
-    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\nT combo: P1 7/8/9 · P2 numpad 1/2/3 | low: 0 / numpad 0 (F10) | 1/2 arsenal | X/Z FX | . step | R reset | +/- gap | Esc\nF3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial"
+    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\nM/T combo: P1 7/8/9 · P2 numpad 1/2/3 | low: 0 / numpad 0 (F10) | 1/2 arsenal | X/Z FX | . step | R reset | +/- gap | Esc\nF3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial | M edits: save, return to C"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
@@ -192,6 +192,8 @@ func redraw()->void:
     hud.text+=" | Spatial: "+("EXP" if spatial else "OFF")
     if knockdown:hud.text+="\nDOWN (torso geometry): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
     if not authored_status.is_empty():hud.text+=" | "+authored_status
+    if not world.training_fallbacks.is_empty():
+        hud.text+="\nM combo: source fallback for slot(s) "+str(world.training_fallbacks.keys())+" (marker outside C calendar)"
     var j=world.jumps[0]
     polish.set_status(paused,j.state==0 and world.actors[0].stun==0 and not world.airborne(0) and world.actors[0].remaining==0,"P1 · %s · высота %.1f · пик %.1f"%[["Земля","Подготовка","Полёт"][j.state],j.altitude,measured_peak],j.can_second())
     polish.pause_button.text="Продолжить" if paused else "Пауза (F8)"

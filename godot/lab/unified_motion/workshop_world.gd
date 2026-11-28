@@ -15,6 +15,7 @@ const ComboClip=preload("res://lab/unified_motion/workshop_combo_clip.gd")
 const TrainingPunch=preload("res://lab/training_punch.gd")
 var training_docs:Dictionary={}
 var training_signature:String=""
+var training_fallbacks:Dictionary={}
 var kick_settings:Array=[KickTuning.defaults(false),KickTuning.defaults(true)]
 var kick_active:Array=[{},{}]
 var kick_old_hips:Array=[]
@@ -37,7 +38,19 @@ func _init(gap:float=52.,stop_enabled:bool=true,policy:int=2,abilities:bool=true
     super(gap,stop_enabled,policy,abilities,variant,document,knockdown)
     workshop_enabled=workshop
     configure_workshop(jump_settings)
-    configure_training(TrainingPunch.loadout())
+    var loadout:Dictionary=TrainingPunch.loadout()
+    var fallbacks:Dictionary={}
+    # M/T may accept a marker on the first/last sample, which cannot be
+    # represented by C's one-marker action calendar. Keep the valid slots
+    # and report the incompatible slot instead of disabling the entire set.
+    for stage in range(1,4):
+        var problem:String=ComboClip.problem(loadout[stage])
+        if not problem.is_empty():
+            fallbacks[stage]=problem
+            loadout[stage]=TrainingPunch.default_doc(TrainingPunch.IDS[stage-1])
+    var configured:bool=configure_training(loadout)
+    assert(configured)
+    training_fallbacks=fallbacks
     for i in 2:
         var w=Walk.new({},profiles[i])
         w.travel_limit=165.
@@ -58,6 +71,7 @@ func configure_training(docs:Dictionary)->bool:
         if not docs.has(stage) or not ComboClip.problem(docs[stage]).is_empty():return false
     training_docs=docs.duplicate(true)
     training_signature=JSON.stringify(training_docs,"",true,true).sha256_text()
+    training_fallbacks={}
     return true
 
 func configure_workshop_attacks(value:Array)->void:
