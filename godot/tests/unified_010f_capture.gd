@@ -268,7 +268,7 @@ func m_jab_trace(capture: bool, end_frame: int = -1, folder: String = "") -> Dic
         and root_preserved
         and sprint_modifier_retained
         and transition_delta > 1.0
-        and peak_sprint_speed > 0.1
+        and peak_sprint_speed >= 120.0
         and not contact.is_empty()
         and str(contact.get("result", "")) == "hit"
         and str(contact.get("anchor", "")) == "hand_near"
@@ -325,7 +325,7 @@ func wide_arena_trace(capture: bool, folder: String = "") -> Dictionary:
         else:
             command.forward = true
 
-        world.step(command, command)
+        world.step(command, command.duplicate(true))
         for slot in 2:
             max_speed[slot] = maxf(max_speed[slot], absf(float(world.walkers[slot].ground_speed)))
 
