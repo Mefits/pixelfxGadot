@@ -34,12 +34,16 @@ var enabled:bool=true
 var body_us:int=0
 var fx_us:int=0
 var camera_mid:float=0.
+# Only the last immutable spatial body image per slot is retained. Dynamic
+# transition meshes are mutable and always take the uncached native path.
+var _spatial_images:Array=[{},{}]
 
 func _init():
     if ClassDB.class_exists("PixelFXBodyRaster"):raster=ClassDB.instantiate("PixelFXBodyRaster")
     if ClassDB.class_exists("PixelFXAuraRaster"):native_aura=ClassDB.instantiate("PixelFXAuraRaster")
 
 func reset()->void:
+    _spatial_images=[{},{}]
     for d in drives:
         d.reset()
         d.onset_level=.35
@@ -85,6 +89,35 @@ func camera(w)->void:
             hand.detail=Painter.new(aw,ah)
     camera_mid=(w.root_x(0)+w.root_x(1))*.5
 
+func spatial_color(parts:Array,slot:int)->Array:
+    if slot==0:return parts
+    # Copy only the changed primitive headers. Their nested coordinates
+    # remain immutable; no recolor can leak to the other fighter or clip.
+    var colored:Array=parts.duplicate()
+    for k in colored.size():
+        var part:Dictionary=colored[k]
+        if part.material_id==1:
+            var replacement:Dictionary=part.duplicate()
+            replacement.material_id=3
+            colored[k]=replacement
+    return colored
+
+func native_image(config:Dictionary,parts:Array,slot:int)->Image:
+    var q:Dictionary=raster.render(config,parts)
+    if not q.get("ok",false):return null
+    var im:=Image.create_from_data(q.width,q.height,false,Image.FORMAT_RGBA8,q.rgba)
+    if slot==1:im.flip_x()
+    return im
+
+func spatial_image(config:Dictionary,parts:Array,slot:int)->Image:
+    var immutable:bool=parts.is_read_only()
+    var last:Dictionary=_spatial_images[slot]
+    if immutable and not last.is_empty() and last.density==density and is_same(last.parts,parts):
+        return last.image
+    var im:Image=native_image(config,spatial_color(parts,slot),slot)
+    _spatial_images[slot]={"density":density,"parts":parts,"image":im} if immutable and im!=null else {}
+    return im
+
 func render(w)->Image:
     if raster==null or native_aura==null:return null
     update_motion_fx(w)
@@ -116,9 +149,6 @@ func render(w)->Image:
             Depth.apply(parts,p.style)
             for k in [0,2,3,8,9]:parts[k].material_id=1 if i==0 else 3
             for k in [5,6,7,11,12,13,15,17]:parts[k].material_id=2
-        elif i==1:
-            for part in parts:
-                if part.material_id==1:part.material_id=3
         var config:Dictionary=Studio.CFG.duplicate(true)
         var x_origin:int=90 if spatial else 80
         var y_origin:int=120 if spatial else 73
@@ -127,12 +157,15 @@ func render(w)->Image:
         config.origin=[x_origin*density,y_origin*density]
         config.density=density
         config.outline=density
-        var q:Dictionary=raster.render(config,parts)
-        if not q.get("ok",false):return null
-        var im:=Image.create_from_data(q.width,q.height,false,Image.FORMAT_RGBA8,q.rgba)
+        var im:Image
+        if spatial:
+            im=spatial_image(config,parts,i)
+        else:
+            _spatial_images[i]={}
+            im=native_image(config,parts,i)
+        if im==null:return null
         var ox:int=x_origin*density
         if i==1:
-            im.flip_x()
             ox=x_origin*density-1
         var pos:=Vector2i(roundi((w.root_x(i)+offset().x)*density)-ox,floor_px-y_origin*density+roundi(float(w.actors[i].y)*density))
         out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)

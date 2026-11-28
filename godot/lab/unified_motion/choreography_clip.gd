@@ -5,6 +5,7 @@ const Player=preload("res://lab/authoring/choreography/player.gd")
 const FK=preload("res://lab/spatial_lab/spatial_fk.gd")
 const Entry=preload("res://lab/spatial_lab/spatial_motion_entry.gd")
 const Body=preload("res://lab/spatial_lab/spatial_body.gd")
+const PartsCache=preload("res://lab/unified_motion/spatial_parts_cache.gd")
 const HOOK="res://lab/authoring/choreography/hook.json"
 var frames:Array=[]
 var marker:int=-1
@@ -13,8 +14,10 @@ var signature:String=""
 var error:String=""
 var rig=FK.new()
 var body=Body.new()
+var _parts_cache=PartsCache.new()
 
 func bake(document:Dictionary,now:Dictionary,prior:Dictionary)->bool:
+    _parts_cache.clear()
     frames=[]
     marker=-1
     anchor=""
@@ -61,8 +64,10 @@ func toe(age:int,side:String)->Vector2:
     return Vector2(p.x,p.y)
 
 func parts(age:int)->Array:
-    var s:Dictionary=load_frame(age)
-    return body.make(rig,s.pose)
+    var index:int=clampi(age,0,frames.size()-1)
+    var s:Dictionary=frames[index]
+    Entry.write_exact(rig,s)
+    return _parts_cache.get_parts(index,rig,body,s)
 
 func events(age:int)->Array:
     # The Combat caller owns instance identity and resolves contacts.
