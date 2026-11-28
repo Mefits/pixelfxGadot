@@ -45,11 +45,16 @@ func run()->void:
     check(t.polish.visible and not t.attack_polish.visible,"F3 panel")
     t.polish.sliders.height_scale.value=1.5
     t.polish.sliders.flight_seconds.value=.9
+    # The training bag is a real ground-motion obstacle at x=19. Start the
+    # run probe farther left so it measures sprint speed, not a correct stop.
+    t.walker.x=-100.
+    t.render_frame()
     t._input(key(KEY_D))
     t._input(key(KEY_SHIFT))
+    check(bool(t.held.get(KEY_D,false)) and bool(t.held.get(KEY_SHIFT,false)),"T movement keys reach the live held-input map")
     for k in 20:t.advance(false)
     var speed:float=t.walker.ground_speed
-    check(speed>0.,"run")
+    check(speed>=115. and speed<=128.,"T uses the faster 128-unit sprint profile")
     t._input(key(KEY_SPACE))
     t._input(key(KEY_SPACE,false))
     for k in 20:t.advance(false)
@@ -74,6 +79,17 @@ func run()->void:
     var c=current_scene
     c.paused=true
     check(c.sprite.texture!=null,"C native render")
+    c.redraw()
+    check(c.hud.text.contains("COMBAT FEEL 0.10f") and not c.hud.text.contains("tick"),"compact gameplay HUD is the default")
+    check(c.hint.text.contains("F1") and not c.hint.text.contains("P1 A/D"),"long control instructions removed from permanent HUD")
+    check(c.sprite.position.x==140.,"combat panels stay outside the arena image")
+    await capture("C-HUD")
+    c._unhandled_input(key(KEY_F1))
+    check(c.diagnostics and c.hud.text.contains("tick"),"F1 opens the separate diagnostics view")
+    c.redraw()
+    await capture("C-Diagnostics")
+    c._unhandled_input(key(KEY_F1))
+    check(not c.diagnostics,"F1 closes diagnostics")
     c._unhandled_input(key(KEY_F9))
     check(not c.authored.is_empty() and c.world.authoring_error.is_empty(),"C M jab switch")
     c._unhandled_input(key(KEY_F9))
@@ -163,4 +179,19 @@ func run()->void:
     await capture("P")
     print("UNIFIED_UI ",JSON.stringify({"failures":failures,"run_speed":speed,"F3_height":1.5,"F3_flight_ticks":54}))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(SharedConfig.path))
+    t=null
+    m=null
+    c=null
+    p=null
+    max_height_frame=null
+    # Explicitly release the final scene and its native textures before the
+    # engine exits; the workspace runner treats ObjectDB/resource leaks as
+    # errors, not harmless test-process noise.
+    var active:Node=current_scene
+    current_scene=null
+    if active!=null:
+        root.remove_child(active)
+        active.free()
+    await process_frame
+    await RenderingServer.frame_post_draw
     quit(0 if failures.is_empty() else 1)

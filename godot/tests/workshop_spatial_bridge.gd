@@ -30,7 +30,10 @@ func trace(id:String,slot:int,visual:bool=false,out:String="")->Dictionary:
     for t in 90:
         var pair:Array=[{},{}]
         if t==0:pair[slot]={"action":id}
-        pair[1-slot]={"forward":hook and t>=10,"sprint":hook and t>=10}
+        # RUN_SPEED is now 128 (the previous 111 profile reached a slightly
+        # different contact phase). Keep the original gap/radius/marker and
+        # delay the target's sprint by one tick for the same real Hook hit.
+        pair[1-slot]={"forward":hook and t>=11,"sprint":hook and t>=11}
         states.append(w.save());inputs.append(pair)
         w.step(pair[0],pair[1])
         events.append(w.events.duplicate(true))

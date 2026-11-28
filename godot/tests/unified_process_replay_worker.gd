@@ -1,17 +1,19 @@
 extends SceneTree
 const World=preload("res://lab/unified_motion/workshop_world.gd")
 const View=preload("res://lab/unified_010/view.gd")
-const TICKS:int=240
+const TICKS:int=330
 const LATE_TICK:int=25
 
 func commands(t:int,include_late:bool=true)->Array:
     var left:Dictionary={}
     var right:Dictionary={}
+    if t==210:left.edge=256;right.edge=256
+    if t==224:left.edge=1
     if t==12:right.edge=256
     if t==LATE_TICK and include_late:right.edge=256
     if t==90:left.edge=1024
     if t==150:right.edge=2048
-    if t==205:left.edge=512
+    if t==290:left.edge=512
     return [left,right]
 
 func make_world():

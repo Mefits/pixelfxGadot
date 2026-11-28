@@ -1,5 +1,5 @@
 extends SceneTree
-const TICKS:int=240
+const TICKS:int=330
 
 func _initialize()->void:call_deferred("run")
 
@@ -38,9 +38,10 @@ func run()->void:
     var replay:Dictionary=read_json(replay_path)
     var failures:Array[String]=[]
     print("WORKSHOP_TRACE ",JSON.stringify({"jumps":authority.jumps,"contacts":authority.contacts,"fx_readonly":authority.fx_readonly}))
-    if authority.jumps.size()!=2:failures.append("actual double jump absent")
-    if authority.contacts.map(func(e):return e.attack)!=["workshop_k_0","workshop_l_1","avatar_fist"]:failures.append("actual F4 and Aura markers absent")
-    if authority.contacts.size()==3 and (authority.contacts[0].tick!=99 or authority.contacts[1].tick!=161):failures.append("edited F4 timing not exercised")
+    if authority.jumps.size()!=4 or not authority.jumps.any(func(j):return int(j[1])==0 and str(j[2])=="first") or not authority.jumps.any(func(j):return int(j[1])==1 and str(j[2])=="first") or not authority.jumps.any(func(j):return int(j[1])==1 and str(j[2])=="second"):failures.append("actual double jump and both fighter free jumps absent")
+    if authority.contacts.map(func(e):return e.attack)!=["workshop_k_0","workshop_l_1","air_cross","avatar_fist"]:failures.append("actual F4, free-jump Air Cross and Aura markers absent")
+    if authority.contacts.size()>=2 and (authority.contacts[0].tick!=99 or authority.contacts[1].tick!=161):failures.append("edited F4 timing not exercised")
+    if authority.contacts.size()==4 and authority.contacts[2].result!="hit":failures.append("free JumpControl Air Cross did not use the single Combat resolver")
     if not authority.fx_readonly:failures.append("FX mutated simulation")
     if replay.is_empty():failures.append("replay process produced no result")
     else:
