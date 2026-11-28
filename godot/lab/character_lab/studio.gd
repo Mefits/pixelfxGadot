@@ -6,10 +6,11 @@ const FK=preload("res://lab/spatial_lab/spatial_fk.gd")
 const Idle=preload("res://lab/spatial_lab/spatial_idle_013.gd")
 const Player=preload("res://lab/authoring/choreography/player.gd")
 const Neutral=preload("res://lab/body_weighted_057.gd")
+const PreviewPoses=preload("res://lab/character_lab/preview_poses.gd")
 const Training=preload("res://lab/training_control.gd")
 const CFG={"width":600,"height":500,"origin":[300,430],"density":4.5,"ink":0xff000000,"outline":2,"light":[-.48,-.64,.6],"seams":false}
 const PROFILE_FOLDER="user://character_profiles/"
-const LABELS={"torso":"Длина торса","neck":"Шея","leg":"Длина ног","upper":"Плечо (кость)","fore":"Предплечье","shoulder":"Ширина плеч","hip":"Таз","chest":"Грудная клетка","waist":"Талия","limb":"Объём конечностей","depth":"Глубина тела","head":"Размер головы","hand":"Кисти","foot":"Стопы"}
+const LABELS={"torso":"Длина торса","neck":"Длина шеи","leg":"Общий масштаб ног (legacy)","upper":"Общий масштаб плечевого сегмента (legacy)","fore":"Общий масштаб предплечья (legacy)","shoulder":"Ширина плеч","hip":"Разнос бёдер","chest":"Ширина груди","waist":"Ширина талии","limb":"Объём конечностей (общий)","depth":"Глубина тела (общая)","head":"Размер головы (общий)","hand":"Размер кистей","foot":"Размер стоп","thigh_length":"Длина бедра по оси","shin_length":"Длина голени по оси","upper_arm_length":"Длина плеча по оси","forearm_length":"Длина предплечья по оси","pelvis_width":"Ширина таза","shoulder_volume":"Объём плечевого пояса","chest_volume":"Объём грудной клетки","pec_volume":"Глубина грудных мышц","upper_arm_volume":"Объём плеча/бицепса","forearm_volume":"Объём предплечья","thigh_volume":"Объём бедра","shin_volume":"Объём голени","neck_width":"Толщина шеи","head_width":"Ширина головы","head_height":"Высота головы","head_depth":"Глубина головы"}
 var d:Dictionary=Profile.defaults()
 var body=Body.new()
 var raster
@@ -27,6 +28,14 @@ var reference_image:Image
 var reference_scale:float=1.
 var reference_offset:=Vector2.ZERO
 var reference_alpha:float=.35
+var reference_path:String=""
+var reference_alpha_slider:HSlider
+var reference_scale_slider:HSlider
+var reference_x_slider:HSlider
+var reference_y_slider:HSlider
+var reference_behind_toggle:CheckButton
+var density_slider:HSlider
+var options_container:HFlowContainer
 var status:Label
 var profile_id:LineEdit
 var profile_name:LineEdit
@@ -94,16 +103,20 @@ func _ready()->void:
     add_child(outer)
     var heading:=label(outer,"Character Lab 0.01  /  Подгонка персонажа по референсу")
     heading.add_theme_font_size_override("font_size",22)
-    var options:=HBoxContainer.new()
-    outer.add_child(options)
-    button(options,"Контроль",func():load_preset("control"))
-    button(options,"Стройный",func():load_preset("lean"))
-    button(options,"Широкий",func():load_preset("broad"))
-    button(options,"Слои",func():load_preset("lean-layered"))
-    button(options,"Референс PNG/JPG",func():filename_dialog.popup_centered_ratio(.8))
-    button(options,"Убрать референс",func():reference_image=null;overlay.texture=null)
-    button(options,"Сохранить профиль",save_profile)
-    button(options,"Открыть профиль",func():profile_dialog.popup_centered_ratio(.8))
+    options_container=HFlowContainer.new()
+    options_container.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    options_container.add_theme_constant_override("h_separation",4)
+    options_container.add_theme_constant_override("v_separation",4)
+    outer.add_child(options_container)
+    button(options_container,"Контроль",func():load_preset("control"))
+    button(options_container,"Стройный",func():load_preset("lean"))
+    button(options_container,"Широкий",func():load_preset("broad"))
+    button(options_container,"Слои",func():load_preset("lean-layered"))
+    button(options_container,"Просветлённый",func():load_preset("enlightened"))
+    button(options_container,"Референс PNG/JPG",func():filename_dialog.popup_centered_ratio(.8))
+    button(options_container,"Убрать референс",func():reference_image=null;reference_path="";overlay.texture=null;d.erase("reference");dirty=true)
+    button(options_container,"Сохранить профиль",save_profile)
+    button(options_container,"Открыть профиль",func():profile_dialog.popup_centered_ratio(.8))
     var row:=HBoxContainer.new()
     row.size_flags_vertical=Control.SIZE_EXPAND_FILL
     outer.add_child(row)
@@ -120,8 +133,11 @@ func _ready()->void:
     label(panel,"Название")
     profile_name=LineEdit.new()
     panel.add_child(profile_name)
+    label(panel,"Основные пропорции")
     for key in Profile.SHAPE_KEYS:
-        params[key]=slider(panel,LABELS[key],.70,1.30,.01,1.,func(v:float):
+        if key==Profile.EXTRA_SHAPE_KEYS[0]:label(panel,"Независимые анатомические параметры")
+        var upper_limit:float=1.60 if key in ["chest_volume","thigh_volume"] else 1.50 if key in ["pec_volume","shoulder_volume","upper_arm_volume"] else 1.30
+        params[key]=slider(panel,LABELS[key],.70,upper_limit,.01,1.,func(v:float):
             if not ui_updating:
                 d.shape[key]=v
                 dirty=true)
@@ -168,19 +184,38 @@ func _ready()->void:
                 d.appearance.hair_palette[j]=pack(c)
                 dirty=true)
     label(panel,"Совмещение изображения")
-    slider(panel,"Прозрачность",0.,1.,.01,.35,func(v:float):reference_alpha=v;layout_reference())
-    slider(panel,"Масштаб",.2,3.,.01,1.,func(v:float):reference_scale=v;layout_reference())
-    slider(panel,"Сдвиг X",-300.,300.,1.,0.,func(v:float):reference_offset.x=v;layout_reference())
-    slider(panel,"Сдвиг Y",-225.,225.,1.,0.,func(v:float):reference_offset.y=v;layout_reference())
+    reference_alpha_slider=slider(panel,"Прозрачность",0.,1.,.01,.35,func(v:float):
+        if not ui_updating:
+            reference_alpha=v
+            layout_reference())
+    reference_scale_slider=slider(panel,"Масштаб",.2,3.,.01,1.,func(v:float):
+        if not ui_updating:
+            reference_scale=v
+            layout_reference())
+    reference_x_slider=slider(panel,"Сдвиг X",-300.,300.,.5,0.,func(v:float):
+        if not ui_updating:
+            reference_offset.x=v
+            layout_reference())
+    reference_y_slider=slider(panel,"Сдвиг Y",-300.,300.,.5,0.,func(v:float):
+        if not ui_updating:
+            reference_offset.y=v
+            layout_reference())
     var behind:=CheckButton.new()
     behind.text="Референс за моделью"
-    behind.toggled.connect(func(on:bool):reference_behind=on;layout_reference())
+    reference_behind_toggle=behind
+    behind.toggled.connect(func(on:bool):
+        if not ui_updating:
+            reference_behind=on
+            layout_reference())
     panel.add_child(behind)
     var guides:=CheckButton.new()
     guides.text="Показать суставы"
     guides.toggled.connect(func(on:bool):show_joints=on;dirty=true)
     panel.add_child(guides)
-    slider(panel,"Масштаб модели",3.,6.5,.1,4.5,func(v:float):density=v;dirty=true)
+    density_slider=slider(panel,"Масштаб модели",3.,6.5,.1,4.5,func(v:float):
+        if not ui_updating:
+            density=v
+            dirty=true)
     var right:=VBoxContainer.new()
     right.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     row.add_child(right)
@@ -189,6 +224,7 @@ func _ready()->void:
     button(motion,"Нейтраль",func():select_mode(0))
     button(motion,"Стойка D",func():select_mode(1))
     button(motion,"Hook",func():select_mode(2))
+    button(motion,"Референс",func():select_mode(3))
     button(motion,"Пуск/пауза",func():playing=not playing)
     button(motion,"Кадр +",func():playing=false;advance())
     button(motion,"0°",func():angle_slider.value=0.)
@@ -222,7 +258,7 @@ func _ready()->void:
         for point in guide_points:guide.draw_circle(point,3.,Color("#ffe9b1")))
     status=label(right,"Загрузка")
     status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    label(outer,"Только предпросмотр внешности. Длины костей и опоры боевой симуляции не меняются.")
+    label(outer,"Меняется только копия визуального рига; исходный боевой скелет, опоры и Choreography не затрагиваются.")
     filename_dialog=FileDialog.new()
     filename_dialog.access=FileDialog.ACCESS_FILESYSTEM
     filename_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE
@@ -237,8 +273,14 @@ func _ready()->void:
     profile_dialog.filters=PackedStringArray(["*.json ; Character profile"])
     profile_dialog.file_selected.connect(func(path:String):
         var p:=Profile.load_profile(path)
-        if p.is_empty():status.text="Некорректный профиль"
-        else:d=p;sync_controls())
+        if p.is_empty():
+            status.text="Некорректный профиль"
+        else:
+            d=p
+            sync_controls()
+            if p.has("reference"):
+                select_mode(3)
+    )
     add_child(profile_dialog)
     DirAccess.make_dir_recursive_absolute(PROFILE_FOLDER)
     profile_dialog.current_dir=PROFILE_FOLDER
@@ -262,9 +304,31 @@ func sync_controls()->void:
     var look:Dictionary=Profile.look(d)
     for key in look_buttons:look_buttons[key].button_pressed=look[key]
     for j in 4:hair_colors[j].color=unpack(int(look.hair_palette[j]))
+    var ref:Dictionary=d.get("reference",{})
+    reference_scale=float(ref.get("scale",1.))
+    reference_offset=Vector2(float(ref.get("offset",[0.,0.])[0]),float(ref.get("offset",[0.,0.])[1]))
+    reference_alpha=float(ref.get("alpha",.35))
+    reference_behind=bool(ref.get("behind",false))
+    density=float(ref.get("density",4.5))
+    reference_scale_slider.value=reference_scale
+    reference_alpha_slider.value=reference_alpha
+    reference_x_slider.value=reference_offset.x
+    reference_y_slider.value=reference_offset.y
+    reference_behind_toggle.button_pressed=reference_behind
+    density_slider.value=density
     profile_id.text=d.id
     profile_name.text=d.name
     ui_updating=false
+    if ref.is_empty():
+        reference_image=null
+        reference_path=""
+        overlay.texture=null
+    else:
+        reference_image=null
+        reference_path=""
+        overlay.texture=null
+        var path:String=resolve_reference_path(str(ref.path))
+        open_reference(path)
     dirty=true
 
 func load_preset(id:String)->void:
@@ -272,11 +336,18 @@ func load_preset(id:String)->void:
     if p.is_empty():status.text="Профиль не загружен: "+id;return
     d=p
     sync_controls()
+    if p.has("reference"):select_mode(3)
 
 func save_profile()->void:
     var candidate:=d.duplicate(true)
     candidate.id=profile_id.text.strip_edges()
     candidate.name=profile_name.text.strip_edges()
+    if reference_image!=null and not reference_path.is_empty():
+        candidate.reference={"path":stored_reference_path(reference_path),"scale":reference_scale,
+            "offset":[reference_offset.x,reference_offset.y],"alpha":reference_alpha,"behind":reference_behind,"density":density}
+    elif d.has("reference"):
+        candidate.reference=d.reference.duplicate(true)
+    else:candidate.erase("reference")
     var problem:=Profile.problem(candidate)
     if not problem.is_empty():status.text=problem;return
     var path:String=PROFILE_FOLDER+str(candidate.id)+".json"
@@ -289,6 +360,8 @@ func save_profile()->void:
     status.text="Сохранено: "+ProjectSettings.globalize_path(path)
 
 func open_reference(path:String)->void:
+    if path.begins_with("res://") or path.begins_with("../../../"):
+        path=resolve_reference_path(path)
     var f:=FileAccess.open(path,FileAccess.READ)
     if f==null or f.get_length()>32*1024*1024:status.text="Изображение недоступно или больше 32 МБ";return
     f.close()
@@ -298,9 +371,24 @@ func open_reference(path:String)->void:
         var factor:float=4096./maxi(im.get_width(),im.get_height())
         im.resize(maxi(1,roundi(im.get_width()*factor)),maxi(1,roundi(im.get_height()*factor)),Image.INTERPOLATE_LANCZOS)
     reference_image=im
+    reference_path=path
     overlay.texture=ImageTexture.create_from_image(im)
     layout_reference()
     status.text="Референс: "+path.get_file()
+
+func stored_reference_path(path:String)->String:
+    var root:String=ProjectSettings.globalize_path("res://../../../").simplify_path().replace("\\","/").trim_suffix("/")
+    var candidate:String=path.simplify_path().replace("\\","/")
+    if candidate.to_lower().begins_with((root+"/").to_lower()):
+        return "../../../"+candidate.substr(root.length()+1)
+    return candidate
+
+func resolve_reference_path(path:String)->String:
+    if path.begins_with("../../../"):
+        return ProjectSettings.globalize_path("res://"+path).simplify_path()
+    if path.begins_with("res://"):
+        return ProjectSettings.globalize_path(path)
+    return path
 
 func layout_reference()->void:
     if reference_image==null or overlay==null:return
@@ -329,7 +417,7 @@ func select_mode(m:int)->void:
     dirty=true
 
 func advance()->void:
-    if mode==0:angle=posmod(angle+182,360)-180;angle_slider.value=angle
+    if mode in [0,3]:angle=posmod(angle+182,360)-180;angle_slider.value=angle
     elif mode==1:tick=posmod(tick+1,Idle.PERIOD)
     elif player!=null:
         if player.age+1>=player.frames.size():
@@ -349,8 +437,8 @@ func _process(delta:float)->void:
         redraw()
 
 func source_pose()->Dictionary:
-    if mode==0:
-        art=Neutral.stance()
+    if mode in [0,3]:
+        art=PreviewPoses.reference_fit() if mode==3 else Neutral.stance()
         neutral_rig.evaluate_spatial(art,0)
         rig=neutral_rig
     elif mode==1:

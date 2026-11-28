@@ -1,6 +1,8 @@
 extends RefCounted
 ## Character Lab 0.01: versioned authoring data, never a gameplay profile.
-const SHAPE_KEYS=["torso","neck","leg","upper","fore","shoulder","hip","chest","waist","limb","depth","head","hand","foot"]
+const LEGACY_SHAPE_KEYS=["torso","neck","leg","upper","fore","shoulder","hip","chest","waist","limb","depth","head","hand","foot"]
+const EXTRA_SHAPE_KEYS=["thigh_length","shin_length","upper_arm_length","forearm_length","pelvis_width","shoulder_volume","chest_volume","pec_volume","upper_arm_volume","forearm_volume","thigh_volume","shin_volume","neck_width","head_width","head_height","head_depth"]
+const SHAPE_KEYS=LEGACY_SHAPE_KEYS+EXTRA_SHAPE_KEYS
 const MIN_SCALE:float=.70
 const MAX_SCALE:float=1.30
 const MAX_BYTES:int=16384
@@ -25,7 +27,9 @@ static func number(v)->bool:
 
 static func problem(d:Dictionary)->String:
     if not number(d.get("version")) or d.version!=1:return "Unsupported character profile version"
-    if d.size()!=5 and not (d.size()==6 and d.has("appearance")):return "Expected version, id, name, shape, palette, optional appearance"
+    if d.size()<5 or d.size()>7:return "Expected version, id, name, shape, palette, optional appearance/reference"
+    for key in d:
+        if key not in ["version","id","name","shape","palette","appearance","reference"]:return "Unknown profile field: "+str(key)
     var id=d.get("id")
     if not id is String or id.length()<1 or id.length()>48:return "Invalid profile id"
     for i in id.length():
@@ -34,10 +38,17 @@ static func problem(d:Dictionary)->String:
     var label=d.get("name")
     if not label is String or label.strip_edges().is_empty() or label.length()>80:return "Invalid profile name"
     var shape=d.get("shape")
-    if not shape is Dictionary or shape.size()!=SHAPE_KEYS.size():return "Expected complete shape"
+    if not shape is Dictionary or shape.size()!=SHAPE_KEYS.size():return "Expected complete normalized anatomy shape"
     for key in SHAPE_KEYS:
-        var v=shape.get(key)
-        if not number(v) or float(v)<MIN_SCALE or float(v)>MAX_SCALE:return "Invalid shape: "+key
+        if not shape.has(key):return "Missing shape: "+key
+    for key in shape:
+        if key not in SHAPE_KEYS:return "Unknown shape: "+str(key)
+    for key in shape:
+        var v=shape[key]
+        var maximum:float=MAX_SCALE
+        if key in ["chest_volume","thigh_volume"]:maximum=1.6
+        elif key in ["pec_volume","shoulder_volume","upper_arm_volume"]:maximum=1.5
+        if not number(v) or float(v)<MIN_SCALE or float(v)>maximum:return "Invalid shape: "+key
     var palette=d.get("palette")
     if not palette is Array or palette.size()!=3:return "Expected three material palettes"
     for row in palette:
@@ -53,13 +64,34 @@ static func problem(d:Dictionary)->String:
         if not ramp is Array or ramp.size()!=4:return "Invalid hair palette"
         for color in ramp:
             if not number(color) or float(color)<0. or float(color)>4294967295. or float(color)!=floor(float(color)):return "Invalid hair color"
+    if d.has("reference"):
+        var ref=d.reference
+        if not ref is Dictionary or ref.size()!=6:return "Invalid reference settings"
+        for key in ref:
+            if key not in ["path","scale","offset","alpha","behind","density"]:return "Unknown reference setting: "+str(key)
+        if not ref.get("path") is String or ref.path.is_empty() or ref.path.length()>2048:return "Invalid reference path"
+        if not number(ref.get("scale")) or float(ref.scale)<.2 or float(ref.scale)>3.:return "Invalid reference scale"
+        if not number(ref.get("alpha")) or float(ref.alpha)<0. or float(ref.alpha)>1.:return "Invalid reference alpha"
+        if not ref.get("behind") is bool:return "Invalid reference order"
+        if not number(ref.get("density")) or float(ref.density)<3. or float(ref.density)>6.5:return "Invalid model preview scale"
+        var offset=ref.get("offset")
+        if not offset is Array or offset.size()!=2:return "Invalid reference offset"
+        for v in offset:
+            if not number(v) or absf(float(v))>300.:return "Invalid reference offset"
     return ""
 
 static func load_profile(path:String)->Dictionary:
     var f:=FileAccess.open(path,FileAccess.READ)
     if f==null or f.get_length()>MAX_BYTES:return {}
     var parsed=JSON.parse_string(f.get_as_text())
-    if not parsed is Dictionary or not problem(parsed).is_empty():return {}
+    if not parsed is Dictionary:return {}
+    if parsed.get("shape") is Dictionary:
+        # v1 profiles written before the independent anatomy channels remain valid.
+        # Preserve the old coupled hip width as the new pelvis width on migration.
+        for key in EXTRA_SHAPE_KEYS:
+            if not parsed.shape.has(key):
+                parsed.shape[key]=float(parsed.shape.get("hip",1.)) if key=="pelvis_width" else 1.
+    if not problem(parsed).is_empty():return {}
     parsed.version=1
     for key in SHAPE_KEYS:parsed.shape[key]=float(parsed.shape[key])
     for row in parsed.palette:

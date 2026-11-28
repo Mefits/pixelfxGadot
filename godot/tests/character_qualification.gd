@@ -39,7 +39,7 @@ func image_of(a:Dictionary)->Image:
 func sample(r,pose:Dictionary,name:String,angle:int)->void:
     var source:=var_to_bytes([r.joint_xyz,r.joint_basis,r.foot_basis_override,r.yaw_units,pose])
     var view=Body.orbit(r,angle)
-    var strip:=Image.create(4*CFG.width,CFG.height,false,Image.FORMAT_RGBA8)
+    var strip:=Image.create(profiles.size()*CFG.width,CFG.height,false,Image.FORMAT_RGBA8)
     strip.fill(Color("#35434e"))
     var prev:Dictionary={}
     var ids:Array=[]
@@ -101,7 +101,7 @@ func run()->void:
     if args.size()!=1 or not ClassDB.class_exists("PixelFXBodyRaster"):quit(2);return
     out=args[0]
     raster=ClassDB.instantiate("PixelFXBodyRaster")
-    for id in ["control","lean","broad","lean-layered"]:
+    for id in ["control","lean","broad","lean-layered","enlightened"]:
         var d:=Profile.load_profile("res://lab/character_lab/profiles/"+id+".json")
         if d.is_empty():quit(2);return
         profiles.append(d)
@@ -133,7 +133,7 @@ func run()->void:
     check(p.start(Player.Asset.read("res://lab/authoring/choreography/hook.json"),now,prior,1),"hook start")
     for t in 31:check(p.step(),"hook step")
     for angle in range(0,360,45):sample(p.rig,p.art,"hook",angle)
-    for id in ["lean","broad","lean-layered"]:check(int(changed.get(id,0))>0,"actual silhouette variation "+id)
+    for id in ["lean","broad","lean-layered","enlightened"]:check(int(changed.get(id,0))>0,"actual silhouette variation "+id)
     check(layer_visible.has(20),"collar visible")
     check(layer_visible.has(29),"hair visible")
     check(overlap_pixels>100 and depth_errors==0,"depth ownership overlap")

@@ -47,7 +47,7 @@ func run()->void:
     out=args[0]
     DirAccess.make_dir_recursive_absolute(out)
     raster=ClassDB.instantiate("PixelFXBodyRaster")
-    for id in ["control","lean","broad","lean-layered"]:
+    for id in ["control","lean","broad","lean-layered","enlightened"]:
         var p:=Profile.load_profile("res://lab/character_lab/profiles/"+id+".json")
         if p.is_empty():push_error("Invalid profile "+id);quit(2);return
         profiles.append(p)

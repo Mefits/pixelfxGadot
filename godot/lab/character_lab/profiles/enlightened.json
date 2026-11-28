@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "enlightened",
+  "name": "Просветлённый",
+  "shape": {
+    "torso": 1.08,
+    "neck": 0.92,
+    "leg": 1.12,
+    "upper": 1.0,
+    "fore": 1.0,
+    "shoulder": 1.2,
+    "hip": 0.88,
+    "chest": 1.3,
+    "waist": 0.82,
+    "limb": 1.0,
+    "depth": 1,
+    "head": 0.92,
+    "hand": 0.9,
+    "foot": 0.92,
+    "thigh_length": 1.15,
+    "shin_length": 1.15,
+    "upper_arm_length": 1.08,
+    "forearm_length": 1.1,
+    "pelvis_width": 0.86,
+    "shoulder_volume": 1.05,
+    "chest_volume": 1.6,
+    "pec_volume": 1.0,
+    "upper_arm_volume": 1.3,
+    "forearm_volume": 0.95,
+    "thigh_volume": 1.25,
+    "shin_volume": 0.9,
+    "neck_width": 0.9,
+    "head_width": 0.9,
+    "head_height": 0.9,
+    "head_depth": 1
+  },
+  "palette": [
+    [
+      4283779146,
+      4282923837,
+      4282068528,
+      4281082147
+    ],
+    [
+      4282266164,
+      4281739820,
+      4281213476,
+      4280424216
+    ],
+    [
+      4294309620,
+      4292926681,
+      4291017656,
+      4288187787
+    ]
+  ],
+  "reference": {
+    "path": "../../../visual-results/_references/Character/По сложнее/Просветленный.jpg",
+    "scale": 0.8,
+    "offset": [
+      0,
+      22
+    ],
+    "alpha": 0.42,
+    "behind": true,
+    "density": 4.8
+  }
+}

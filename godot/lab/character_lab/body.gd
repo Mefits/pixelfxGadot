@@ -11,11 +11,13 @@ var appearance=Appearance.new()
 
 static func scale_for(id:String,s:Dictionary)->Vector3:
     match id:
-        "hips","knee_far","knee_near","foot_far","foot_near":return Vector3.ONE*float(s.leg)
+        "hips":return Vector3.ONE
+        "knee_far","knee_near":return Vector3(float(s.leg),float(s.leg)*float(s.thigh_length),float(s.leg))
+        "foot_far","foot_near":return Vector3(float(s.leg),float(s.leg)*float(s.shin_length),float(s.leg))
         "chest":return Vector3.ONE*float(s.torso)
         "head":return Vector3.ONE*float(s.neck)
-        "elbow_far","elbow_near":return Vector3.ONE*float(s.upper)
-        "hand_far","hand_near":return Vector3.ONE*float(s.fore)
+        "elbow_far","elbow_near":return Vector3(float(s.upper),float(s.upper)*float(s.upper_arm_length),float(s.upper))
+        "hand_far","hand_near":return Vector3(float(s.fore),float(s.fore)*float(s.forearm_length),float(s.fore))
         "shoulder_far","shoulder_near":return Vector3(float(s.shoulder),float(s.torso),float(s.shoulder))
         "thigh_far","thigh_near":return Vector3(float(s.hip),1.,float(s.hip))
     return Vector3.ONE
@@ -66,26 +68,47 @@ static func apply_shape(parts:Array,s:Dictionary)->void:
     for i in parts.size():
         var p:Dictionary=parts[i]
         if i==18:
-            for j in 3:p.radii[j]*=float(s.head)
+            p.radii[0]*=float(s.head)*float(s.head_width)
+            p.radii[1]*=float(s.head)*float(s.head_height)
+            p.radii[2]*=float(s.head)*float(s.head_depth)
             continue
         var role:int=(i-2)%6 if i>=2 and i<14 else -1
         var width:float=1.
-        if role==0:width=lerpf(float(s.shoulder),float(s.limb),.40)
-        elif role==3:width=lerpf(float(s.hip),float(s.limb),.40)
-        elif role in [1,2,4,5]:width=float(s.limb)
+        var volume:float=1.
+        var torso_width:float=1.
+        var pec_depth:float=1.
+        if role==0:
+            width=lerpf(float(s.shoulder),float(s.limb),.40)
+            volume=float(s.shoulder_volume)
+        elif role==1:
+            width=float(s.limb)
+            volume=float(s.upper_arm_volume)
+        elif role==2:
+            width=float(s.limb)
+            volume=float(s.forearm_volume)
+        elif role==3:width=lerpf(float(s.pelvis_width),float(s.limb),.40)
+        elif role==4:
+            width=float(s.limb)
+            volume=float(s.thigh_volume)
+        elif role==5:
+            width=float(s.limb)
+            volume=float(s.shin_volume)
         elif i in [14,16]:width=float(s.hand)
         elif i in [15,17]:width=float(s.foot)
         for row in p.sections:
             var w:float=width
             var t:float=row[0]
             if i==0:
-                w=lerpf(float(s.hip),float(s.waist),smoothstep(0.,.42,t))
+                w=lerpf(float(s.pelvis_width),float(s.waist),smoothstep(0.,.42,t))
                 w=lerpf(w,float(s.chest),smoothstep(.42,.84,t))
+                torso_width=lerpf(1.,float(s.chest_volume),smoothstep(.45,.84,t))
+                pec_depth=lerpf(1.,float(s.pec_volume),smoothstep(.62,.94,t))
             elif i==1:
                 w=lerpf(float(s.chest),float(s.head),smoothstep(-.1,.88,t)*.48)
-            row[1]*=w
-            row[2]*=w
-            row[3]*=float(s.depth)
+                volume=float(s.neck_width)
+            row[1]*=w*volume*torso_width
+            row[2]*=w*volume*torso_width
+            row[3]*=volume*float(s.depth)*pec_depth
             row[4]*=float(s.depth)
 
 func make(r,pose:Dictionary,d:Dictionary)->Array:

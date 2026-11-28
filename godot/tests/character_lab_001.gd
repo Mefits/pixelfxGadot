@@ -19,9 +19,17 @@ func _initialize()->void:call_deferred("run")
 func check(ok:bool,msg:String)->void:
     if not ok and not failures.has(msg):failures.append(msg)
 
+func same_rig(a,b)->bool:
+    for id in a.ids_in_order():
+        if a.point3(id).distance_to(b.point3(id))>1e-4:return false
+        var x:Basis=a.joint_basis[id]
+        var y:Basis=b.joint_basis[id]
+        if x.x.distance_to(y.x)>1e-5 or x.y.distance_to(y.y)>1e-5 or x.z.distance_to(y.z)>1e-5:return false
+    return true
+
 func validation()->Array:
     var profiles:Array=[]
-    for id in ["control","lean","broad"]:
+    for id in ["control","lean","broad","enlightened"]:
         var d:Dictionary=Profile.load_profile(DIR+id+".json")
         check(not d.is_empty() and Profile.problem(d).is_empty(),"load "+id)
         if d.is_empty():return []
@@ -35,13 +43,17 @@ func validation()->Array:
         d.version=value
         check(not Profile.problem(d).is_empty(),"reject unsupported version")
     for key in Profile.SHAPE_KEYS:
-        for v in [null,true,"1",.69,1.31,INF,NAN]:
+        var invalid_scales:Array=[null,true,"1",.69,INF,NAN]
+        var max_invalid:float=1.61 if key in ["chest_volume","thigh_volume"] else 1.51 if key in ["pec_volume","shoulder_volume","upper_arm_volume"] else 1.31
+        invalid_scales.append(max_invalid)
+        for v in invalid_scales:
             var d:Dictionary=clean.duplicate(true)
             d.shape[key]=v
             check(not Profile.problem(d).is_empty(),"reject invalid scale "+key)
-        var d:Dictionary=clean.duplicate(true)
-        d.shape.erase(key)
-        check(not Profile.problem(d).is_empty(),"reject missing shape "+key)
+    for key in Profile.SHAPE_KEYS:
+        var missing_shape:Dictionary=clean.duplicate(true)
+        missing_shape.shape.erase(key)
+        check(not Profile.problem(missing_shape).is_empty(),"reject missing shape "+key)
     for color in [null,-1,4294967296,1.5,INF,NAN,true,"4294967295"]:
         var d:Dictionary=clean.duplicate(true)
         d.palette[0][0]=color
@@ -62,6 +74,10 @@ func validation()->Array:
     isolated.palette[0][0]=0
     isolated.shape.leg=1.2
     check(Profile.defaults()==clean,"defaults not shared mutable data")
+    check(profiles[0].shape.size()==Profile.SHAPE_KEYS.size(),"legacy profiles migrate optional anatomy channels")
+    check(is_equal_approx(profiles[1].shape.pelvis_width,profiles[1].shape.hip),"legacy hip width migration")
+    check(profiles[3].has("reference") and profiles[3].reference.path.find("Просветленный.jpg")>=0,"reference fit saved in profile")
+    check(CharacterSkin.scale_for("hips",clean.shape)==Vector3.ONE,"root rest offset is not scaled")
     return profiles
 
 func inspect(parts:Array)->void:
@@ -129,7 +145,7 @@ func sample(r,pose:Dictionary,profiles:Array)->void:
 
 func run()->void:
     var profiles:Array=validation()
-    if profiles.size()!=3:
+    if profiles.size()!=4:
         print("CHARACTER_LAB_001 validation failed ",failures)
         quit(1)
         return
@@ -159,6 +175,45 @@ func run()->void:
         var d:Dictionary=Profile.defaults()
         d.shape[key]=1.15
         check(skin.make(r,moving,d)!=old,"independent shape channel "+key)
+    var shape_base:Dictionary=Profile.defaults()
+    var rig_base=skin.preview_rig(r,shape_base,moving)
+    for key in ["pelvis_width","shoulder_volume","chest_volume","pec_volume","upper_arm_volume","forearm_volume","thigh_volume","shin_volume","neck_width","head_width","head_height","head_depth"]:
+        var volume_profile:Dictionary=shape_base.duplicate(true)
+        volume_profile.shape[key]=1.15
+        var volume_rig=skin.preview_rig(r,volume_profile,moving)
+        check(same_rig(volume_rig,rig_base),"volume channel leaves solved joints unchanged "+key)
+    var thigh_profile:Dictionary=shape_base.duplicate(true)
+    thigh_profile.shape.thigh_length=1.15
+    var thigh_rig=skin.preview_rig(r,thigh_profile,moving)
+    var base_thigh:Vector3=r.joint_basis.thigh_near.inverse()*(r.point3("knee_near")-r.point3("thigh_near"))
+    var fit_thigh:Vector3=thigh_rig.joint_basis.thigh_near.inverse()*(thigh_rig.point3("knee_near")-thigh_rig.point3("thigh_near"))
+    var base_shin:Vector3=r.joint_basis.knee_near.inverse()*(r.point3("foot_near")-r.point3("knee_near"))
+    var fit_shin:Vector3=thigh_rig.joint_basis.knee_near.inverse()*(thigh_rig.point3("foot_near")-thigh_rig.point3("knee_near"))
+    check(fit_thigh.y>base_thigh.y and is_equal_approx(fit_thigh.x,base_thigh.x) and is_equal_approx(fit_thigh.z,base_thigh.z),"thigh length only extends its bone axis")
+    check(fit_shin.is_equal_approx(base_shin),"thigh length does not change shin")
+    var shin_profile:Dictionary=shape_base.duplicate(true)
+    shin_profile.shape.shin_length=1.15
+    var shin_rig=skin.preview_rig(r,shin_profile,moving)
+    var fit_shin_only:Vector3=shin_rig.joint_basis.knee_near.inverse()*(shin_rig.point3("foot_near")-shin_rig.point3("knee_near"))
+    var fit_thigh_only:Vector3=shin_rig.joint_basis.thigh_near.inverse()*(shin_rig.point3("knee_near")-shin_rig.point3("thigh_near"))
+    check(fit_shin_only.y>base_shin.y and is_equal_approx(fit_shin_only.x,base_shin.x) and is_equal_approx(fit_shin_only.z,base_shin.z),"shin length only extends its bone axis")
+    check(fit_thigh_only.is_equal_approx(base_thigh),"shin length does not change thigh")
+    var base_upper:Vector3=r.joint_basis.shoulder_near.inverse()*(r.point3("elbow_near")-r.point3("shoulder_near"))
+    var base_forearm:Vector3=r.joint_basis.elbow_near.inverse()*(r.point3("hand_near")-r.point3("elbow_near"))
+    var upper_profile:Dictionary=shape_base.duplicate(true)
+    upper_profile.shape.upper_arm_length=1.15
+    var upper_rig=skin.preview_rig(r,upper_profile,moving)
+    var fit_upper:Vector3=upper_rig.joint_basis.shoulder_near.inverse()*(upper_rig.point3("elbow_near")-upper_rig.point3("shoulder_near"))
+    var upper_forearm:Vector3=upper_rig.joint_basis.elbow_near.inverse()*(upper_rig.point3("hand_near")-upper_rig.point3("elbow_near"))
+    check(fit_upper.y>base_upper.y and is_equal_approx(fit_upper.x,base_upper.x) and is_equal_approx(fit_upper.z,base_upper.z),"upper arm length only extends its bone axis")
+    check(upper_forearm.is_equal_approx(base_forearm),"upper arm length does not change forearm")
+    var forearm_profile:Dictionary=shape_base.duplicate(true)
+    forearm_profile.shape.forearm_length=1.15
+    var forearm_rig=skin.preview_rig(r,forearm_profile,moving)
+    var fit_forearm:Vector3=forearm_rig.joint_basis.elbow_near.inverse()*(forearm_rig.point3("hand_near")-forearm_rig.point3("elbow_near"))
+    var forearm_upper:Vector3=forearm_rig.joint_basis.shoulder_near.inverse()*(forearm_rig.point3("elbow_near")-forearm_rig.point3("shoulder_near"))
+    check(fit_forearm.y>base_forearm.y and is_equal_approx(fit_forearm.x,base_forearm.x) and is_equal_approx(fit_forearm.z,base_forearm.z),"forearm length only extends its bone axis")
+    check(forearm_upper.is_equal_approx(base_upper),"forearm length does not change upper arm")
     var changed_palette:Dictionary=Profile.defaults()
     changed_palette.palette[0][0]=0
     check(skin.make(r,moving,changed_palette)==old,"palette has no geometry effect")
