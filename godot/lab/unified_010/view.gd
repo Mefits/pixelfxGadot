@@ -12,6 +12,14 @@ const SCALE:int=3
 const WIDTH:int=792
 const HEIGHT:int=360
 const FLOOR:int=300
+# Native raster at either 3 or 2 pixels/unit. The canvas stays fixed
+# within a recording; the wider view fits the original v21 jump arcs.
+var extended:bool=false
+var density:int=3
+var canvas_height:int=HEIGHT
+var floor_px:int=FLOOR
+var art_width:int=Aura.WIDTH
+var art_height:int=Aura.HEIGHT
 var body=Body.new(2)
 var render_rigs:Array=[Body.make_rig(),Body.make_rig()]
 var drives:Array=[Drive.new(),Drive.new()]
@@ -59,23 +67,42 @@ func update_motion_fx(w)->void:
         drives[i].sample(w.tick,action+":"+str(p.serial) if allowed else "",limb,allowed,local,world)
 
 func offset()->Vector2:
-    return Vector2(float(WIDTH)/2./SCALE-camera_mid,float(FLOOR)/SCALE)
+    return Vector2(float(WIDTH)/2./density-camera_mid,float(floor_px)/density)
+
+func camera(w)->void:
+    canvas_height=420 if extended else HEIGHT
+    density=3
+    if extended:
+        var top:float=minf(w.point(0,"head").y,w.point(1,"head").y)-8.
+        if top<-104. or absf(w.root_x(1)-w.root_x(0))>200.:density=2
+    floor_px=canvas_height-24 if extended else FLOOR
+    floor_px=(floor_px/density)*density
+    var aw:int=WIDTH/density
+    var ah:int=canvas_height/density
+    if aw!=art_width or ah!=art_height:
+        art_width=aw
+        art_height=ah
+        ink=Painter.new(aw,ah)
+        for hand in hands:
+            hand.seed=Painter.new(aw,ah)
+            hand.detail=Painter.new(aw,ah)
+    camera_mid=(w.root_x(0)+w.root_x(1))*.5
 
 func render(w)->Image:
     if raster==null or native_aura==null:return null
     update_motion_fx(w)
     var start:int=Time.get_ticks_usec()
-    var out:=Image.create(WIDTH,HEIGHT,false,Image.FORMAT_RGBA8)
+    camera(w)
+    var out:=Image.create(WIDTH,canvas_height,false,Image.FORMAT_RGBA8)
     out.fill(Color("#24313d"))
-    out.fill_rect(Rect2i(0,FLOOR,WIDTH,2),Color("#83949c"))
-    out.fill_rect(Rect2i(0,FLOOR+2,WIDTH,HEIGHT-FLOOR-2),Color("#19252f"))
-    camera_mid=(w.root_x(0)+w.root_x(1))*.5
+    out.fill_rect(Rect2i(0,floor_px,WIDTH,2),Color("#83949c"))
+    out.fill_rect(Rect2i(0,floor_px+2,WIDTH,canvas_height-floor_px-2),Color("#19252f"))
     var sources:Array=[]
     var positions:Array=[]
     for i in 2:
         var p=w.players[i]
         var parts:Array
-        if w.presentation_phase(i) in ["FALL","DOWN","RECOVERY"]:
+        if w.uses_down_geometry(i):
             var pose:Dictionary=w.presentation_pose(i)
             var rr=render_rigs[i]
             rr.evaluate(pose)
@@ -88,14 +115,20 @@ func render(w)->Image:
         Depth.apply(parts,p.style)
         for k in [0,2,3,8,9]:parts[k].material_id=1 if i==0 else 3
         for k in [5,6,7,11,12,13,15,17]:parts[k].material_id=2
-        var q:Dictionary=raster.render(Studio.CFG,parts)
+        var config:Dictionary=Studio.CFG.duplicate(true)
+        config.width=160*density
+        config.height=90*density
+        config.origin=[80*density,73*density]
+        config.density=density
+        config.outline=density
+        var q:Dictionary=raster.render(config,parts)
         if not q.get("ok",false):return null
         var im:=Image.create_from_data(q.width,q.height,false,Image.FORMAT_RGBA8,q.rgba)
-        var ox:int=240
+        var ox:int=80*density
         if i==1:
             im.flip_x()
-            ox=239
-        var pos:=Vector2i(roundi((w.root_x(i)+offset().x)*SCALE)-ox,FLOOR-219+roundi(float(w.actors[i].y)*SCALE))
+            ox=80*density-1
+        var pos:=Vector2i(roundi((w.root_x(i)+offset().x)*density)-ox,floor_px-73*density+roundi(float(w.actors[i].y)*density))
         out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)
         sources.append(im)
         positions.append(pos)
@@ -111,10 +144,10 @@ func render(w)->Image:
             var im:Image=sources[i]
             var pos:Vector2i=positions[i]
             var hip:Vector2=w.point(i,"hips")+offset()
-            var cfg:=PackedFloat64Array([Aura.WIDTH,Aura.HEIGHT,SCALE,im.get_width(),im.get_height(),pos.x,pos.y,float(FLOOR)/SCALE,hip.x,w.facing(i),w.tick,0.,2.3,.085])
+            var cfg:=PackedFloat64Array([art_width,art_height,density,im.get_width(),im.get_height(),pos.x,pos.y,float(floor_px)/density,hip.x,w.facing(i),w.tick,0.,2.3,.085])
             var result:Array=native_aura.render(out.get_data(),im.get_data(),hand.seed.color,hand.detail.color,cfg)
             if result.size()!=3:return null
-            out=Image.create_from_data(WIDTH,HEIGHT,false,Image.FORMAT_RGBA8,result[0])
+            out=Image.create_from_data(WIDTH,canvas_height,false,Image.FORMAT_RGBA8,result[0])
         # Existing ability geometry, purely presentation. No second contact.
         ink.clear()
         for e in w.entities:
@@ -145,8 +178,8 @@ func render(w)->Image:
             for j in 7:
                 var b:Vector2=a+Vector2.from_angle(float(j)*TAU/7.)*(3.+age*1.6)
                 ink.line(a.x,a.y,b.x,b.y,col,maxf(.1,1.-age/7.))
-        var rgb:=Image.create_from_data(Aura.WIDTH,Aura.HEIGHT,false,Image.FORMAT_RGBA8,ink.rgba_bytes())
-        rgb.resize(WIDTH,HEIGHT,Image.INTERPOLATE_NEAREST)
-        out.blend_rect(rgb,Rect2i(0,0,WIDTH,HEIGHT),Vector2i.ZERO)
+        var rgb:=Image.create_from_data(art_width,art_height,false,Image.FORMAT_RGBA8,ink.rgba_bytes())
+        rgb.resize(WIDTH,canvas_height,Image.INTERPOLATE_NEAREST)
+        out.blend_rect(rgb,Rect2i(0,0,WIDTH,canvas_height),Vector2i.ZERO)
     fx_us=Time.get_ticks_usec()-start
     return out

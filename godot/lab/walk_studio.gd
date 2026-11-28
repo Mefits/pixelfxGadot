@@ -1,4 +1,5 @@
 extends Node2D
+const SharedConfig=preload("res://lab/unified_motion/workshop_config.gd")
 const Jump=preload("res://lab/jump_control.gd")
 const AttackRepeat=preload("res://lab/attack_repeat.gd")
 const AttackPolish=preload("res://lab/attack_polish_panel.gd")
@@ -92,6 +93,7 @@ func _ready()->void:
     polish.position=Vector2(32,125)
     polish.z_index=20
     add_child(polish)
+    SharedConfig.bind_jump(polish)
     polish.jump_requested.connect(start_jump)
     polish.pause_requested.connect(toggle_pause)
     polish.step_requested.connect(step_once)
@@ -106,6 +108,7 @@ func _ready()->void:
     attack_polish.position=Vector2(32,125)
     attack_polish.z_index=20
     add_child(attack_polish)
+    SharedConfig.bind_attacks(attack_polish)
     attack_polish.settings_changed.connect(sync_attack_settings)
     attack_polish.attack_requested.connect(start_polished_attack)
     attack_polish.pause_requested.connect(toggle_pause)

@@ -45,10 +45,14 @@ func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
         command.speed=1.85
     return command
 
+# Optional owner for a controlled player flight; forced hit/chase still use
+# this integrator. The default preserves all existing Combat009 traces.
+func owns_controlled_flight(_slot:int)->bool:return false
+
 func advance_positions()->void:
     for i in 2:
         var s:Dictionary=actors[i]
-        if float(s.y)<0. or float(s.vy)<0.:
+        if not owns_controlled_flight(i) and (float(s.y)<0. or float(s.vy)<0.):
             s.y=float(s.y)+float(s.vy)
             s.vy=float(s.vy)+Skills.GRAVITY
             if float(s.y)>=0.:

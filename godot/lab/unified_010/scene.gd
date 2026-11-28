@@ -1,5 +1,5 @@
 extends Node2D
-const World=preload("res://lab/unified_010/world.gd")
+const World=preload("res://lab/unified_motion/workshop_world.gd")
 const View=preload("res://lab/unified_010/view.gd")
 var world
 var authored:Dictionary={}
@@ -19,7 +19,16 @@ var gap:float=52.
 var profile:int=2
 var tempo:int=2
 var arsenal:bool=true
-var knockdown:bool=false
+var knockdown:bool=true
+const SharedConfig=preload("res://lab/unified_motion/workshop_config.gd")
+const Polish=preload("res://lab/jump_polish_panel.gd")
+var polish
+var trace_overlay:Node2D
+var trajectory:Array=[]
+var playback_speed:float=1.
+var forced_direction:int=2
+var last_jump:int=0
+var measured_peak:float=0.
 const Policy=preload("res://lab/combat_study_002/policy.gd")
 var last_result:String=""
 const Bot=preload("res://lab/combat_study_009/bot.gd")
@@ -32,8 +41,9 @@ var history:Array=[]
 func _ready()->void:
     sprite=Sprite2D.new()
     sprite.centered=false
-    sprite.position=Vector2(84,98)
-    sprite.scale=Vector2(1.,1.)
+    view.extended=true
+    sprite.scale=Vector2.ONE*(360./420.)
+    sprite.position=Vector2((960.-792.*sprite.scale.x)*.5,98.)
     sprite.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
     add_child(sprite)
     hud=Label.new()
@@ -43,16 +53,36 @@ func _ready()->void:
     var hint=Label.new()
     hint.position=Vector2(16,467)
     hint.add_theme_font_size_override("font_size",14)
-    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal | X VFX | F8 pause | F9 M jab | F10 down | Z smear | . step | R reset | +/- gap | Esc menu"
+    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal | X VFX | F3 jump | F8 pause | F9 M jab | F10 down | Z smear | . step | R reset | +/- gap | Esc menu"
     add_child(hint)
+    trace_overlay=Node2D.new()
+    trace_overlay.z_index=1
+    trace_overlay.draw.connect(draw_trajectory)
+    add_child(trace_overlay)
+    polish=Polish.new()
+    polish.scale=Vector2.ONE*.68
+    polish.position=Vector2(8,92)
+    polish.z_index=20
+    add_child(polish)
+    SharedConfig.bind_jump(polish)
+    polish.jump_requested.connect(panel_jump)
+    polish.pause_requested.connect(func():paused=not paused;redraw())
+    polish.step_requested.connect(func():paused=true;advance();redraw())
+    polish.speed_changed.connect(func(v):playback_speed=v;accum=0.)
+    polish.trace_changed.connect(trace_overlay.queue_redraw)
+    polish.hide()
     reset()
 
 func _draw()->void:
     draw_rect(Rect2(0,0,960,540),Color("#111923"))
-    draw_rect(Rect2(83,97,794,362),Color("#40515d"),false,1.)
+    draw_rect(Rect2(139,97,682,362),Color("#40515d"),false,1.)
 
 func reset()->void:
-    world=World.new(gap,true,profile,arsenal,1,authored,knockdown)
+    world=World.new(gap,true,profile,arsenal,1,authored,knockdown,polish.settings())
+    trajectory=[]
+    last_jump=0
+    measured_peak=0.
+    forced_direction=2
     view.reset()
     pending=[0,0]
     accum=0.
@@ -63,13 +93,26 @@ func reset()->void:
 func advance()->void:
     var a:Dictionary={"edge":pending[0],"forward":Input.is_physical_key_pressed(KEY_D),"back":Input.is_physical_key_pressed(KEY_A),"guard":Input.is_physical_key_pressed(KEY_S),"modifier":Input.is_physical_key_pressed(KEY_SHIFT)}
     var b:Dictionary={"edge":pending[1],"forward":Input.is_physical_key_pressed(KEY_LEFT),"back":Input.is_physical_key_pressed(KEY_RIGHT),"guard":Input.is_physical_key_pressed(KEY_DOWN),"modifier":Input.is_physical_key_pressed(KEY_CTRL)}
+    if forced_direction!=2:
+        a.forward=forced_direction>0
+        a.back=forced_direction<0
+        forced_direction=2
     pending=[0,0]
+    world.configure_workshop(polish.settings())
     history.append(Bot.observe(world))
     var obs:Dictionary=history[maxi(0,history.size()-7)]
     if demo:a=Bot.command(obs,0,0,world.tick) if arsenal else OldBot.command(obs,0,0,world.tick)
     if bot_enabled or demo:b=Bot.command(obs,1,bot_style,world.tick) if arsenal else OldBot.command(obs,1,bot_style,world.tick)
     if history.size()>7:history.pop_front()
     world.step(a,b)
+    var j=world.jumps[0]
+    if j.state!=0 and last_jump==0:
+        trajectory=[]
+        measured_peak=0.
+    if j.state!=0 or last_jump!=0:
+        trajectory.append(Vector2(world.root_x(0),float(world.actors[0].y)))
+        measured_peak=maxf(measured_peak,j.altitude)
+    last_jump=j.state
     view.update_motion_fx(world)
     for e in world.events:last_result="%s %s %s"%[e.attacker+1,e.attack,e.result]
 
@@ -83,14 +126,29 @@ func redraw()->void:
     var data:Dictionary=diagnostic_view.hud(world)
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
-    hud.text="UNIFIED 0.10 | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
+    hud.text="UNIFIED 0.10b | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
     hud.text+=" | Jab: "+authored_source+" | Smear: "+str(view.stylized)
-    if knockdown:hud.text+="\nDOWN EXP (upright hurtbox): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
+    if knockdown:hud.text+="\nDOWN (torso geometry): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
     if not authored_status.is_empty():hud.text+=" | "+authored_status
+    var j=world.jumps[0]
+    polish.set_status(paused,j.state==0 and world.actors[0].stun==0 and not world.airborne(0) and world.actors[0].remaining==0,"P1 · %s · высота %.1f · пик %.1f"%[["Земля","Подготовка","Полёт"][j.state],j.altitude,measured_peak],j.can_second())
+    trace_overlay.queue_redraw()
+
+func panel_jump(direction:int)->void:
+    pending[0]=256
+    forced_direction=direction
+    if paused:advance();redraw()
+
+func draw_trajectory()->void:
+    if polish==null or not polish.visible or not polish.trace_box.button_pressed:return
+    var points:=PackedVector2Array()
+    for p in trajectory:points.append(sprite.position+(Vector2(p)+view.offset())*float(view.density)*sprite.scale.x)
+    if points.size()>1:trace_overlay.draw_polyline(points,Color("#7cdbbf"),1.5,true)
+    for i in range(0,points.size(),6):trace_overlay.draw_circle(points[i],2.,Color("#7cdbbf"))
 
 func _process(dt:float)->void:
     if paused:return
-    accum+=minf(dt,.1)
+    accum+=minf(dt,.1)*playback_speed
     var changed:bool=false
     while accum>=1./60.:
         advance()
@@ -121,7 +179,8 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_E:pending[0]=int(pending[0])|512
         KEY_M:pending[1]=int(pending[1])|512
         KEY_X:view.enabled=not view.enabled;redraw()
-        KEY_F8:paused=not paused
+        KEY_F3:polish.visible=not polish.visible;redraw()
+        KEY_F8:paused=not paused;redraw()
         KEY_F9:toggle_authoring()
         KEY_F10:knockdown=not knockdown;reset()
         KEY_Z:view.stylized=not view.stylized;redraw()

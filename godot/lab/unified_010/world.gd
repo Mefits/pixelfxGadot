@@ -121,6 +121,7 @@ func after_resolve(ev:Dictionary)->void:
     s.push_v=maxf(float(s.push_v),Fist.PUSH)
     if float(s.y)==0. and float(s.vy)==0.:s.vy=Fist.LIFT
     s.impulse=Fist.RECOIL
+    begin_knockdown(int(ev.target),ATTACK)
     impulses.append({"tick":tick,"slot":ev.target,"vx":-facing(ev.target)*float(s.push_v),"vy":s.vy,"point":ev.point})
 
 func save()->PackedByteArray:

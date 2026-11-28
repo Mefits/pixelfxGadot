@@ -1,4 +1,5 @@
-﻿extends SceneTree
+extends SceneTree
+const SharedConfig=preload("res://lab/unified_motion/workshop_config.gd")
 var failures:Array[String]=[]
 var out:String=""
 func _initialize()->void:call_deferred("run")
@@ -26,6 +27,8 @@ func open_route(code:Key)->void:
 func run()->void:
     var args:=OS.get_cmdline_user_args()
     if not args.is_empty():out=args[0];DirAccess.make_dir_recursive_absolute(out)
+    SharedConfig.path="user://unified_ui_test.cfg"
+    if FileAccess.file_exists(SharedConfig.path):DirAccess.remove_absolute(ProjectSettings.globalize_path(SharedConfig.path))
     check(ClassDB.class_exists("PixelFXBodyRaster"),"native body")
     check(ClassDB.class_exists("PixelFXAuraRaster"),"native aura")
     check(ClassDB.class_exists("MotionPhysics099D"),"native Box2D isolated studio")
@@ -71,15 +74,23 @@ func run()->void:
     c._unhandled_input(key(KEY_F9))
     check(not c.authored.is_empty() and c.world.authoring_error.is_empty(),"C M jab switch")
     c._unhandled_input(key(KEY_F9))
+    c._unhandled_input(key(KEY_F3))
+    check(c.polish.visible and is_equal_approx(c.polish.sliders.height_scale.value,1.5) and is_equal_approx(c.polish.sliders.flight_seconds.value,.9),"T F3 values shared with C")
     c._unhandled_input(key(KEY_SPACE))
     c.advance()
-    check(c.world.jump_log.size()==1,"C jump keyboard")
+    check(c.world.jump_log.size()==1 and c.world.jumps[0].flight_ticks==54 and is_equal_approx(c.world.jumps[0].height_scale,1.5),"C F3 drives actual jump")
+    for k in 22:c.advance()
+    c.redraw()
+    await capture("C-F3")
     var before:PackedByteArray=c.world.save()
     c._unhandled_input(key(KEY_X))
     c._unhandled_input(key(KEY_Z))
     check(before==c.world.save(),"C VFX and smear switches read-only")
     c._unhandled_input(key(KEY_F10))
-    check(c.world.knockdown_enabled,"C optional experimental down")
+    check(not c.world.knockdown_enabled,"C down toggle")
+    c._unhandled_input(key(KEY_F10))
+    check(c.world.knockdown_enabled,"C down enabled")
     await capture("C")
     print("UNIFIED_UI ",JSON.stringify({"failures":failures,"run_speed":speed,"F3_height":1.5,"F3_flight_ticks":54}))
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(SharedConfig.path))
     quit(0 if failures.is_empty() else 1)
