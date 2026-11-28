@@ -1,5 +1,6 @@
 extends SceneTree
 const W=preload("res://lab/unified_motion/spatial_world.gd")
+const View=preload("res://lab/unified_010/view.gd")
 var failures:Array=[]
 func _initialize()->void:call_deferred("run")
 func check(ok:bool,label:String)->void:
@@ -8,7 +9,7 @@ func check(ok:bool,label:String)->void:
 func make():
     return W.new(150.,true,2,true,1,{},false,{},[{},{}],true,true)
 
-func trace(id:String,slot:int,forward:bool)->Dictionary:
+func trace(id:String,slot:int,forward:bool,out:String="")->Dictionary:
     var w=make()
     var reference=make()
     var states:Array=[]
@@ -21,6 +22,11 @@ func trace(id:String,slot:int,forward:bool)->Dictionary:
     var max_step:float=0.
     var previous:Dictionary={}
     var prev_x:float=0.
+    var view=View.new() if not out.is_empty() else null
+    if view!=null:
+        view.extended=true
+        check(DirAccess.make_dir_recursive_absolute(out)==OK,"capture directory")
+    var frames:int=0
     for t in 125:
         var cmd:Array=[{},{}]
         var ref:Array=[{},{}]
@@ -48,6 +54,12 @@ func trace(id:String,slot:int,forward:bool)->Dictionary:
             reference.step(ref[0],ref[1])
             check(w.players[slot].final_pose==reference.players[slot].final_pose and w.root_x(slot)==reference.root_x(slot),"braking matches original motor")
             if t>=22 and absf(w.walkers[slot].ground_speed)<.01 and stopped<0:stopped=t
+        if view!=null:
+            var before:PackedByteArray=w.save()
+            var im:Image=view.render(w)
+            check(im!=null and im.save_png(out.path_join("frame-%03d.png"%t))==OK,"brake native PNG")
+            check(before==w.save(),"brake render read only")
+            frames+=1
     check(absf(speed)>100. and stopped>=22 and start>stopped and start<=stopped+2,"actual sprint then attack without idle")
     check(entry<.001 and max_step<12.,"bounded brake entry")
     check(w.contacts.size()==1 and w.contacts[0].tick==start+w.spatial_clips[id].marker and w.contacts[0].result=="miss","unmodified real marker at distant target")
@@ -59,13 +71,16 @@ func trace(id:String,slot:int,forward:bool)->Dictionary:
             fresh.step(inputs[t][0],inputs[t][1])
             check(fresh.events==events[t],"brake replay events")
             check(fresh.save()==(states[t+1] if t<124 else final),"brake replay state")
-    return {"id":id,"slot":slot,"forward":forward,"speed":speed,"stopped":stopped,"started":start,"entry":entry,"step":max_step,"contacts":w.contacts,"reject":w.bridge_reject[slot]}
+    return {"id":id,"slot":slot,"forward":forward,"speed":speed,"stopped":stopped,"started":start,"entry":entry,"step":max_step,"contacts":w.contacts,"reject":w.bridge_reject[slot],"captured_frames":frames}
 
 func run()->void:
+    var args:=OS.get_cmdline_user_args()
+    var out:String=args[0] if not args.is_empty() else ""
     var cases:Array=[]
     for id in W.SPATIAL_ACTIONS:
         for slot in 2:
             for forward in [true,false]:
-                cases.append(trace(id,slot,forward))
+                var folder:String=out.path_join(id+"_brake") if not out.is_empty() and slot==0 and forward else ""
+                cases.append(trace(id,slot,forward,folder))
     print("WORKSHOP_SPATIAL_BRAKE ",JSON.stringify({"cases":cases,"failures":failures}))
     quit(0 if failures.is_empty() else 1)
