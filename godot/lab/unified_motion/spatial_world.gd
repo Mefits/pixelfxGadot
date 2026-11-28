@@ -8,11 +8,15 @@ const SpatialTraining=preload("res://lab/training_control.gd")
 const SpatialBridge=preload("res://lab/unified_motion/spatial_workshop_bridge.gd")
 const SpatialFK=preload("res://lab/spatial_lab/spatial_fk.gd")
 const SpatialBody=preload("res://lab/spatial_lab/spatial_body.gd")
+const SpatialMeshCache=preload("res://lab/unified_motion/spatial_parts_cache.gd")
 const SPATIAL_ACTIONS=["spatial_g20","spatial_hook"]
 var spatial_clips:Dictionary={}
 var spatial_slots:Array=[{},{}]
 var spatial_enabled:bool=false
 var bridge_cache:Array=[{},{}]
+## Derived, bounded single-entry memo per fighter. Not serialized; identical
+## seed+clip rebuilds exactly the same samples if the memo is cold.
+var bridge_memo:Array=[{},{}]
 var bridge_preflight:Array=[{},{}]
 var bridge_reject:Array=["",""]
 const INTERRUPT_BLEND:int=8
@@ -53,6 +57,23 @@ func rule_for(action:String)->Dictionary:
     if action in SPATIAL_ACTIONS:return super.rule_for("kick") if spatial_enabled else {}
     return super.rule_for(action)
 
+func capture(slot:int,cmd:Dictionary)->void:
+    var s:Dictionary=actors[slot]
+    var requested:String=str(cmd.get("action",""))
+    var braking:bool=workshop_enabled and owned[slot] and walkers[slot].sprint_active and absf(walkers[slot].ground_speed)>.01
+    var neutral:bool=not bool(cmd.get("forward",false)) and not bool(cmd.get("back",false)) and not bool(cmd.get("guard",false)) and not queued[slot]
+    super.capture(slot,cmd)
+    if not spatial_enabled:return
+    if s.buffer in SPATIAL_ACTIONS and not neutral:
+        # No hidden auto-brake or delayed ground move after a jump/guard.
+        s.buffer=""
+        return
+    if requested in SPATIAL_ACTIONS and braking and neutral and not airborne(slot) and s.stun==0 and s.remaining==0 and not s.interrupt:
+        # The ordinary 12-tick buffer cannot span the 16-tick sprint
+        # brake. Allow the real WalkControl brake to finish, then run
+        # stationary preflight; the attack's own marker is not retimed.
+        s.expires=tick+maxi(BUFFER,ceili(absf(walkers[slot].ground_speed)/(Walk.RUN_BRAKE/60.))+2)
+
 func can_start(slot:int,action:String)->bool:
     if action in SPATIAL_ACTIONS:
         if not spatial_enabled or actors[slot].remaining!=0 or actors[slot].guard or airborne(slot) or owns_controlled_flight(slot) or uses_down_geometry(slot) or absf(walkers[slot].ground_speed)>=.01 or float(actors[slot].push_v)!=0.:return false
@@ -65,6 +86,11 @@ func prepare_bridge(slot:int,id:String)->bool:
     var seed:Dictionary={"pose":p.final_pose.duplicate(true),"previous":p.previous.duplicate(true),"lead":walkers[slot].guard_lead}
     var cached:Dictionary=bridge_preflight[slot]
     if cached.get("id","")==id and cached.get("seed",{})==seed:return cached.accepted
+    var memo:Dictionary=bridge_memo[slot]
+    if memo.get("id","")==id and memo.get("seed",{})==seed:
+        bridge_preflight[slot]=memo
+        bridge_reject[slot]=""
+        return true
     var bridge=SpatialBridge.new()
     var lifted:Dictionary=bridge.lifted(seed.pose)
     var xy:float=0.
@@ -74,6 +100,7 @@ func prepare_bridge(slot:int,id:String)->bool:
     var accepted:bool=xy<.0001 and bridge.bake(spatial_clips[id],seed)
     bridge_reject[slot]="" if accepted else ("incompatible planar profile" if xy>=.0001 else bridge.error)
     bridge_preflight[slot]={"seed":seed,"id":id,"accepted":accepted,"samples":bridge.samples,"parts":{},"max_step":bridge.max_step,"anchor_error":bridge.max_anchor_error,"bone_error":bridge.max_bone_error}
+    if accepted:bridge_memo[slot]=bridge_preflight[slot]
     return accepted
 
 func can_cancel(slot:int)->bool:
@@ -139,8 +166,10 @@ func spatial_parts(slot:int)->Array:
             var q:Dictionary=bridge_cache[slot].samples[s.age]
             SpatialEntry.write_exact(bridge_rigs[slot],q)
             cache[s.age]=bridge_bodies[slot].make(bridge_rigs[slot],q.pose)
-        # Caller may recolor the top-level primitive dictionaries.
-        return cache[s.age].duplicate(true)
+            SpatialMeshCache.freeze(cache[s.age])
+        # View now copies only changed material headers. The derived mesh
+        # itself is immutable, including nested coordinates.
+        return cache[s.age]
     return spatial_clips[s.id].parts(s.age)
 
 func spatial_sample(slot:int)->Dictionary:
@@ -216,7 +245,11 @@ func restore(bytes:PackedByteArray)->void:
         var state:Dictionary=spatial_slots[i]
         if state.get("bridge",false):
             if bridge_cache[i].get("id","")!=state.id or bridge_cache[i].get("seed",{})!=state.seed:
-                var bridge=SpatialBridge.new()
-                assert(bridge.bake(spatial_clips[state.id],state.seed))
-                bridge_cache[i]={"seed":state.seed,"id":state.id,"samples":bridge.samples,"parts":{},"max_step":bridge.max_step,"anchor_error":bridge.max_anchor_error,"bone_error":bridge.max_bone_error}
+                if bridge_memo[i].get("id","")==state.id and bridge_memo[i].get("seed",{})==state.seed:
+                    bridge_cache[i]=bridge_memo[i]
+                else:
+                    var bridge=SpatialBridge.new()
+                    assert(bridge.bake(spatial_clips[state.id],state.seed))
+                    bridge_cache[i]={"seed":state.seed,"id":state.id,"accepted":true,"samples":bridge.samples,"parts":{},"max_step":bridge.max_step,"anchor_error":bridge.max_anchor_error,"bone_error":bridge.max_bone_error}
+                    bridge_memo[i]=bridge_cache[i]
         else:bridge_cache[i]={}
