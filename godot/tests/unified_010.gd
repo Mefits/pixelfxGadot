@@ -140,4 +140,3 @@ func run():
         f.store_string(JSON.stringify(metrics,"\t"))
     print("UNIFIED_010 ",JSON.stringify({"hp":metrics.hit.hp,"peak":metrics.hit.peak,"travel":metrics.hit.target_travel,"jump":metrics.jump.jump,"hit_render_p95_us":metrics.hit.cpu_render_p95_us,"hit_png_p95_us":metrics.hit.png_p95_us,"failures":failures}))
     quit(0 if failures.is_empty() else 1)
-
