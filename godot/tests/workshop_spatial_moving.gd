@@ -69,10 +69,42 @@ func trace(id:String,run_ticks:int,gap:float,slot:int,opponent:int=-1,validate:b
                 check(fresh.events==events[t],"moving replay events")
                 check(fresh.save()==(states[t+1] if t<total-1 else final),"moving replay bytes")
     return {"id":id,"run":run_ticks,"gap":gap,"slot":slot,"opponent":opponent,"speed":speed,"start":start,"travel":travel,"bridge":bridge,"world_step":max_world_step,"min_gap":min_gap,"contacts":w.contacts,"hp":w.actors[1-slot].hp}
+func corridor(id:String,run_ticks:int,gap:float,slot:int,validate:bool=false)->Dictionary:
+    var w=make(gap)
+    var started:bool=false
+    var cancelled:int=-1
+    var min_gap:float=INF
+    var states:Array=[]
+    var inputs:Array=[]
+    var events:Array=[]
+    for t in run_ticks+65:
+        var pair:Array=[{},{}]
+        if t<=run_ticks:pair[slot]={"forward":true,"sprint":true}
+        if t==run_ticks:pair[slot].action=id
+        if t<=run_ticks+24:pair[1-slot]={"forward":true,"sprint":true}
+        if validate:states.append(w.save());inputs.append(pair)
+        w.step(pair[0],pair[1])
+        if validate:events.append(w.events.duplicate(true))
+        if t==run_ticks:started=w.spatial_slots[slot].get("seed",{}).has("entry_travel")
+        if t>=run_ticks and cancelled<0 and w.spatial_slots[slot].get("recover",false):cancelled=t
+        min_gap=minf(min_gap,w.root_x(1)-w.root_x(0))
+    if validate:
+        check(started and cancelled>run_ticks and cancelled<run_ticks+w.spatial_clips[id].marker,"moving corridor cancelled before contact")
+        check(w.contacts.is_empty() and w.actors[slot].hp==100 and w.actors[1-slot].hp==100,"corridor cancellation produces no fake hit")
+        check(min_gap>=w.PUSH_GAP-.0001 and not w.spatial_active(slot),"corridor preserves pushbox and recovers")
+        var final:PackedByteArray=w.save()
+        var fresh=make(gap)
+        fresh.restore(states[cancelled-1])
+        for t in range(cancelled-1,inputs.size()):
+            fresh.step(inputs[t][0],inputs[t][1])
+            check(fresh.events==events[t],"corridor replay events")
+            check(fresh.save()==(states[t+1] if t<inputs.size()-1 else final),"corridor replay bytes")
+    return {"id":id,"gap":gap,"slot":slot,"started":started,"cancelled":cancelled,"min_gap":min_gap,"contacts":w.contacts}
 func run()->void:
     var args:=OS.get_cmdline_user_args()
     var out:String=args[0] if not args.is_empty() else ""
     var results:Array=[]
+    var corridors:Array=[]
     for id in W.SPATIAL_ACTIONS:
         var found:Dictionary={}
         for run_ticks in range(20,35):
@@ -89,13 +121,23 @@ func run()->void:
         # an opponent approaching only after the root corridor settles.
         var hit:Dictionary={}
         for gap in [60.,65.,70.,75.,80.]:
-            for opponent in [16,18,20]:
+            for opponent in [4,8,12,16,18,20]:
                 var r:Dictionary=trace(id,found.run,gap,0,opponent)
                 if r.start>=0 and r.contacts.size()==1 and r.contacts[0].result=="hit":
                     hit=r
                     break
             if not hit.is_empty():break
         if not hit.is_empty():
-            for slot in 2:results.append(trace(id,hit.run,hit.gap,slot,hit.opponent,true))
-    print("WORKSHOP_SPATIAL_MOVING ",JSON.stringify({"cases":results,"failures":failures}))
+            for slot in 2:results.append(trace(id,hit.run,hit.gap,slot,hit.opponent,true,out.path_join(id+"_hit") if slot==0 and not out.is_empty() else ""))
+        check(id!="spatial_hook" or not hit.is_empty(),"qualified moving Hook contact retained")
+        var blocked:Dictionary={}
+        for gap in ([106.,107.,108.,109.,110.] if id=="spatial_g20" else [72.,73.,74.,75.,76.]):
+            var r:Dictionary=corridor(id,found.run,gap,0)
+            if r.started and r.cancelled>=0:
+                blocked=r
+                break
+        if not blocked.is_empty():
+            for slot in 2:corridors.append(corridor(id,found.run,blocked.gap,slot,true))
+        else:print("CORRIDOR_NOT_QUALIFIED ",id)
+    print("WORKSHOP_SPATIAL_MOVING ",JSON.stringify({"cases":results,"corridors":corridors,"failures":failures}))
     quit(0 if failures.is_empty() else 1)

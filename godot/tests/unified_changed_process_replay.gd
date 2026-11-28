@@ -4,7 +4,7 @@ extends SceneTree
 const W=preload("res://lab/unified_motion/spatial_world.gd")
 const Punch=preload("res://lab/training_punch.gd")
 const View=preload("res://lab/unified_010/view.gd")
-const CASES:Dictionary={"g20":[22.,90,19],"hook":[52.,90,10],"chain":[26.,105,23],"low":[26.,155,61],"brake":[150.,125,30]}
+const CASES:Dictionary={"g20":[22.,90,19],"hook":[52.,90,10],"chain":[26.,105,23],"low":[26.,155,61],"brake":[150.,125,30],"moving_hook":[70.,115,20],"moving_g20":[150.,123,28]}
 var failures:Array[String]=[]
 func _initialize()->void:call_deferred("run")
 func check(ok:bool,label:String)->void:
@@ -22,7 +22,7 @@ func read_json(path:String)->Dictionary:
     f.close()
     return d if d is Dictionary else {}
 func make(id:String):
-    var w=W.new(CASES[id][0],true,2,true,1,{},id=="low",{},[{},{}],true,id in ["g20","hook","brake"])
+    var w=W.new(CASES[id][0],true,2,true,1,{},id=="low",{},[{},{}],true,id in ["g20","hook","brake","moving_hook","moving_g20"])
     if id=="chain":
         var docs:Dictionary={}
         for i in 3:docs[i+1]=Punch.default_doc(Punch.IDS[i])
@@ -51,6 +51,11 @@ func pair(id:String,t:int,late:bool=true)->Array:
             if t<22:a={"forward":true,"sprint":true}
             if t==22:a.action="spatial_g20"
             if t==30 and not late:a={"back":true}
+        "moving_hook","moving_g20":
+            var start:int=20 if id=="moving_hook" else 28
+            if t<=start:a={"forward":true,"modifier":true}
+            if t==start and late:a.action="spatial_hook" if id=="moving_hook" else "spatial_g20"
+            if id=="moving_hook" and t>=36:b={"forward":true,"sprint":true}
     return [a,b]
 func state_hash(w)->String:return w.save().hex_encode().sha256_text()
 func event_hash(w)->String:return JSON.stringify(w.events).sha256_text()
@@ -80,8 +85,10 @@ func authority(id:String)->Dictionary:
             check(old==w.save(),"read-only native render "+id)
         states.append(state_hash(w));events.append(event_hash(w))
     var results:Array=w.contacts.map(func(e):return e.result)
-    var expected:Dictionary={"g20":[100,"block"],"hook":[82,"hit"],"chain":[78,"miss"],"low":[49,"hit"],"brake":[100,"miss"]}
+    var expected:Dictionary={"g20":[100,"block"],"hook":[82,"hit"],"chain":[78,"miss"],"low":[49,"hit"],"brake":[100,"miss"],"moving_hook":[82,"hit"],"moving_g20":[100,"miss"]}
     check(w.actors[1].hp==expected[id][0] and not results.is_empty() and results[-1]==expected[id][1],"real contact outcome "+id)
+    if id.begins_with("moving_"):
+        check(mid_at>=0,"cold moving bridge checkpoint "+id)
     return {"states":states,"events":events,"snapshot":snapshot,"mid":mid,"mid_at":mid_at,"hp":w.actors[1].hp,"contacts":w.contacts,"final":state_hash(w)}
 func replay(id:String,a:Dictionary)->Dictionary:
     var same=make(id)
