@@ -17,6 +17,10 @@ class CandidateWorld extends W:
             k.angles.hips=float(candidate.hips)
             k.angles.chest=float(candidate.chest)
             k.angles.head=-minf(65.,float(candidate.hips)+float(candidate.chest)-15.)
+            var p:Dictionary={"angles":k.angles,"root":k.root}
+            for side in Leg.SIDES:
+                k.angles["thigh_"+side]=float(candidate.get("thigh",-65.))
+                Leg.put(p,side,float(candidate.get("bend",105.)),float(candidate.get("ankle",0.)))
         return d
     var observed:Array=[]
     func outcome(e:Dictionary,stun:int)->void:
@@ -80,10 +84,20 @@ func run():
     var hits:Array=[]
     var safe_hits:Array=[]
     var cases:int=0
-    for y in [8.,10.,12.,14.,16.,18.,20.]:
-        for hips in [35.,45.,55.,65.,75.]:
-            for chest in [15.,25.,35.,45.]:
+    for y in [5.,6.,7.,8.]:
+        for hips in [75.,80.,85.,90.]:
+            for chest in [35.,45.,55.,65.]:
                 var r:Dictionary=measure({"y":y,"hips":hips,"chest":chest})
+                cases+=1
+                if r.hit:hits.append(r)
+                if r.hit and r.safe:safe_hits.append(r)
+                print("FLOOR_CANDIDATE ",JSON.stringify(r))
+    # Asset.build's ordinary support solver owns knee/ankle final angles;
+    # explicitly measure if raw authored leg variation has any influence.
+    for bend in [85.,105.,125.]:
+        for ankle in [-20.,0.,20.]:
+            for thigh in [-85.,-65.,-45.]:
+                var r:Dictionary=measure({"y":8.,"hips":75.,"chest":45.,"bend":bend,"ankle":ankle,"thigh":thigh})
                 cases+=1
                 if r.hit:hits.append(r)
                 if r.hit and r.safe:safe_hits.append(r)
