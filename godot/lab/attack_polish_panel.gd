@@ -19,6 +19,7 @@ var speed_choice:OptionButton
 var trace_box:CheckBox
 var previous_trace_box:CheckBox
 var pause_button:Button
+var step_button:Button
 var launch:Button
 var repeat_button:Button
 var repeat_delay:SpinBox
@@ -87,7 +88,7 @@ func _ready()->void:
     speed_choice.item_selected.connect(func(i:int):speed_changed.emit(float(SPEEDS[i])))
     pause_button=button(row,"Пауза (P)")
     pause_button.pressed.connect(func():pause_requested.emit())
-    var step_button:Button=button(row,"Кадр (N)")
+    step_button=button(row,"Кадр (N)")
     step_button.pressed.connect(func():step_requested.emit())
     launch=button(col,"Выполнить атаку")
     launch.pressed.connect(func():attack_requested.emit(index))

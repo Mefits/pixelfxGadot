@@ -11,6 +11,7 @@ var diagnostic_view=Diagnostic.new()
 var view=View.new()
 var sprite:Sprite2D
 var hud:Label
+var hint:Label
 var pending:Array=[0,0]
 const CommandMap=preload("res://lab/combat_study_006/control.gd")
 var paused:bool=false
@@ -59,7 +60,7 @@ func _ready()->void:
     hud.position=Vector2(16,7)
     hud.add_theme_font_size_override("font_size",14)
     add_child(hud)
-    var hint=Label.new()
+    hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
     hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\n1/2 arsenal | X VFX | F3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial | Z smear | . step | R reset | +/- gap | Esc"
@@ -73,6 +74,7 @@ func _ready()->void:
     polish.position=Vector2(8,96)
     polish.z_index=20
     add_child(polish)
+    polish.step_button.text="Кадр +1 (.)"
     SharedConfig.bind_jump(polish)
     polish.jump_requested.connect(panel_jump)
     polish.pause_requested.connect(func():paused=not paused;redraw())
@@ -85,6 +87,7 @@ func _ready()->void:
     attack_polish.position=Vector2(8,96)
     attack_polish.z_index=20
     add_child(attack_polish)
+    attack_polish.step_button.text="Кадр (.)"
     SharedConfig.bind_attacks(attack_polish)
     attack_polish.attack_requested.connect(panel_kick)
     attack_polish.pause_requested.connect(func():paused=not paused;redraw())
@@ -169,6 +172,7 @@ func advance()->void:
     for e in world.events:last_result="%s %s %s"%[e.attacker+1,e.attack,e.result]
 
 func redraw()->void:
+    hint.visible=not polish.visible and not attack_polish.visible
     var im:Image=view.render(world)
     if im==null:
         hud.text="Native render error"
@@ -185,6 +189,7 @@ func redraw()->void:
     if not authored_status.is_empty():hud.text+=" | "+authored_status
     var j=world.jumps[0]
     polish.set_status(paused,j.state==0 and world.actors[0].stun==0 and not world.airborne(0) and world.actors[0].remaining==0,"P1 · %s · высота %.1f · пик %.1f"%[["Земля","Подготовка","Полёт"][j.state],j.altitude,measured_peak],j.can_second())
+    polish.pause_button.text="Продолжить" if paused else "Пауза (F8)"
     attack_polish.pause_button.text="Продолжить" if paused else "Пауза"
     attack_polish.launch.disabled=world.actors[0].remaining>0 or world.actors[0].stun>0 or world.airborne(0)
     var k:Dictionary=world.kick_active[0]
