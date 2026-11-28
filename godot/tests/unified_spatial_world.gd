@@ -25,7 +25,7 @@ func trace(action:String,gap:float,mirror:bool=false,block:bool=false,replay:boo
     for t in 90:
         var pair:Array=[{},{}]
         if t==0:pair[slot]={"action":action}
-        pair[target]={"guard":block,"forward":run_target,"sprint":run_target}
+        pair[target]={"guard":block,"forward":run_target and t>=10,"sprint":run_target and t>=10}
         states.append(w.save())
         commands.append(pair)
         w.step(pair[0],pair[1])
@@ -70,8 +70,9 @@ func trace(action:String,gap:float,mirror:bool=false,block:bool=false,replay:boo
 func run()->void:
     for action in W.SPATIAL_ACTIONS:
         var hook:bool=action=="spatial_hook"
-        var hit:Dictionary=trace(action,22.,false,false,true,hook)
-        var mirrored:Dictionary=trace(action,22.,true,false,true,hook)
+        var hit_gap:float=52. if hook else 22.
+        var hit:Dictionary=trace(action,hit_gap,false,false,true,hook)
+        var mirrored:Dictionary=trace(action,hit_gap,true,false,true,hook)
         var miss:Dictionary=trace(action,90.,false,false,true)
         check(hit.hp==82 and hit.event.result=="hit","actual hit "+action)
         check(mirrored.hp==82 and mirrored.event.result=="hit" and is_equal_approx(hit.event.distance,mirrored.event.distance),"mirror "+action)

@@ -54,3 +54,5 @@ On experiment/astra-body-raster-054 ONLY, docs/ASTRA_BODY_RASTER_TASK_RU.md and 
 
 ## Unified 0.10 local candidate
 Before work on local/unified-010 read docs/UNIFIED_010_RU.md. Preserve frozen v14/v21 packages and original T/M. C is a bounded integration scene, not a replacement, no full v21 parity, no automatic push/merge, no N main changes. Single authoritative World; presentation-only FX, optional down, isolated Box2D; explicit open gates remain.
+
+0.10b–e supersedes the separate T/C movement limitation: original Walk/Jump run inside Combat, F3/F4 shared, K/L live sampled actions, one resolver. Read the latest section of UNIFIED_010_RU.md. Preserve measured free-motion parity and pushbox regression, current opt-in Spatial/down gates, independent process replay and native capture provenance. Never infer Windows/Linux determinism or visual acceptance from these local tests.

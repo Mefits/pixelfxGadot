@@ -2,7 +2,7 @@ extends SceneTree
 const W=preload("res://lab/unified_motion/spatial_world.gd")
 const V=preload("res://lab/unified_010/view.gd")
 const Training=preload("res://lab/training_control.gd")
-const CASES={"run_jump":[200.,130],"k":[28.,80],"l":[28.,80],"air_cross":[26.,85],"fist":[52.,95],"down":[26.,110],"g20":[22.,75],"hook":[22.,85]}
+const CASES={"run_jump":[200.,130],"k":[28.,80],"l":[28.,80],"air_cross":[26.,85],"fist":[52.,95],"down":[26.,110],"g20":[22.,75],"hook":[52.,85]}
 var failures:Array=[]
 var results:Dictionary={}
 var out:String=""
@@ -32,7 +32,7 @@ func pair(id:String,t:int)->Array:
             if t==0:a.action="spatial_g20"
         "hook":
             if t==0:a.action="spatial_hook"
-            b={"forward":true,"sprint":true}
+            b={"forward":t>=10,"sprint":t>=10}
     return [a,b]
 func trace(id:String,capture:bool)->Dictionary:
     var spec:Array=CASES[id]

@@ -517,3 +517,6 @@ A exact 089; B same legs, root, torso and schedule, restored 087 arm arc through
 
 ## Unified Combat Lab 0.10 (local)
 Current handoff: docs/UNIFIED_010_RU.md. Main T/M retained; C is new interactive candidate. Baseline package evidence and old failing guard gate recorded, corrected ankle quantization. Bounded free jump, M jab, Aura003, optional 095 knockdown, visual smear. Full v21 control parity, spatial authoring, physics/hurt geometry, performance and PvP remain open.
+
+## Unified 0.10b–e (local candidate, latest)
+Read the latest section of docs/UNIFIED_010_RU.md first. T's actual Walk/Jump now drive C, shared F3/F4 with original K/L, M jab opt-in and one Combat resolver. C has verified free-jump air_cross, fixed blocked-sprint velocity, separate opt-in Spatial G20/Hook and down geometry. Original authoring and frozen v14/v21 remain intact. Spatial entry/exit, Hook contact qualification, grounded low hits, artistic acceptance and cross-platform rollback remain explicit gates. Do not restart from historical 0.10a or replace T. Use START-UNIFIED.cmd in the local CoS workspace.
