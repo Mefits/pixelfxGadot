@@ -1,6 +1,11 @@
 extends "res://lab/unified_motion/authored_world.gd"
 const Toe=preload("res://lab/support_adaptation_077.gd")
 const KnockdownPose=preload("res://lab/unified_motion/knockdown_pose.gd")
+const LowLeg=preload("res://lab/leg_constraints_082.gd")
+const LowAction:String="ground_strike"
+const LowMarker:int=12
+const LowLength:int=26
+const LowRule:Dictionary={"damage":8,"hitstun":20,"blockstun":8,"freeze":3}
 const FALL_TICKS:int=10
 const DOWN_TICKS:int=18
 const RECOVERY_TICKS:int=12
@@ -15,6 +20,61 @@ func _init(gap:float=30.,stop_enabled:bool=true,profile:int=2,enabled:bool=true,
     super(gap,stop_enabled,profile,enabled,document)
     knockdown_enabled=knockdown
     for i in 2:down_state[i]={"pending":false,"age":-1,"entry":{}}
+    if knockdown_enabled:install_low_action()
+
+# A fixed authored crouching palm/uppercut, not a target-seeking hitbox.
+# The ordinary kernel still owns action age, transitions, FK/IK and marker.
+# Only explicit opt-in knockdown worlds expose this named research move.
+func low_document()->Dictionary:
+    var start:Dictionary=players[0].final_pose.duplicate(true)
+    var low:Dictionary=start.duplicate(true)
+    low.angles.hips=65.
+    low.angles.chest=25.
+    low.angles.head=-65.
+    low.angles.shoulder_turn=45.
+    low.angles.pelvis_turn=45.
+    low.angles.shoulder_near=-28.
+    low.angles.elbow_near=-16.
+    low.angles.shoulder_far=12.
+    low.angles.elbow_far=-65.
+    for side in LowLeg.SIDES:
+        low.angles["thigh_"+side]=-65.
+        LowLeg.put(low,side,105.,0.)
+    var keys:Array=[]
+    var mask:Array=Asset.CHANNELS+Asset.LEG_CHANNELS
+    for item in [[0,start,0.],[8,low,24.],[LowMarker,low,24.],[18,low,16.],[LowLength,start,0.]]:
+        var angles:Dictionary={}
+        for channel in mask:angles[channel]=float(item[1].angles[channel])
+        keys.append({"t":float(item[0])/60.,"angles":angles,"root":[float(item[2])*.25,float(item[2])]})
+    return {"version":2,"id":LowAction,"name":"Ground palm","kind":"action","duration":float(LowLength)/60.,"fps":60,"easing":"smooth","loop":false,"keys":keys,"events":[{"t":float(LowMarker)/60.,"kind":"strike","anchor":"hand_near"}],"goals":[{"joint":"hand_near","xy":[43.,-6.],"clock":"action","center":float(LowMarker)/LowLength,"width":.23,"weight":1.,"priority":2}]}
+
+func install_low_action()->void:
+    var doc:Dictionary=low_document()
+    assert(Asset.problem(doc)=="")
+    var asset:Dictionary=Asset.build(doc,60)
+    bank[LowAction]=asset.bank[LowAction]
+    for p in players:
+        if p.art.is_empty():p.art={"programs":{},"signature":""}
+        p.art.programs[LowAction]=asset.goals.duplicate(true)
+
+func rule_for(action:String)->Dictionary:
+    if action==LowAction:return LowRule if knockdown_enabled else {}
+    return super.rule_for(action)
+
+func can_start(slot:int,action:String)->bool:
+    if action==LowAction:return knockdown_enabled and not airborne(slot) and not uses_down_geometry(slot) and actors[slot].remaining==0
+    return super.can_start(slot,action)
+
+func can_cancel(slot:int)->bool:
+    if actors[slot].action==LowAction or actors[slot].buffer==LowAction:return false
+    return super.can_cancel(slot)
+
+func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
+    command=super.motion_command(slot,action,command)
+    if action==LowAction:
+        command.speed=0.
+        command.travel_limit=0.
+    return command
 
 func after_resolve(ev:Dictionary)->void:
     super.after_resolve(ev)
@@ -22,6 +82,15 @@ func after_resolve(ev:Dictionary)->void:
     var i:int=ev.target
     if ev.attack=="slam":
         begin_knockdown(i,"slam")
+    elif ev.attack==LowAction and uses_down_geometry(i) and not airborne(i):
+        # A successful low re-hit lifts using the same existing launch
+        # parameters and world gravity. Never create damage or a new marker.
+        var s:Dictionary=actors[i]
+        s.vy=Skills.EXTRA.launch.vy
+        s.push_v=maxf(float(s.push_v),float(Skills.EXTRA.launch.push))
+        s.juggled=false
+        down_state[i]={"pending":false,"age":-1,"entry":{}}
+        knockdown_log.append([tick,i,"ground_relaunch"])
     elif airborne(i):
         down_state[i]={"pending":false,"age":-1,"entry":{}}
 
