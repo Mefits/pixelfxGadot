@@ -77,6 +77,8 @@ func advance_positions()->void:pass
 func marker_event(ev:Dictionary,_a:Vector2,_b:Vector2,_blocking:bool,_kind:String)->Dictionary:return ev
 func collect_contacts(_pending:Array,_old_centers:Array,_old_tips:Array,_blocking:Array,_actions:Array)->void:pass
 func after_resolve(_event:Dictionary)->void:pass
+# Optional candidate collection, same authoritative resolution path.
+func collect_contacts(_pending:Array,_old_centers:Array,_old_tips:Array,_blocking:Array,_actions:Array)->void:pass
 func resolve_special(_event:Dictionary)->bool:return false
 func can_cancel(_slot:int)->bool:return false
 func started(_slot:int,_previous:String,_next:String,_cancelled:bool,_old_remaining:int)->void:pass
