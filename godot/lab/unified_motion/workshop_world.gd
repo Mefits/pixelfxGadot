@@ -99,6 +99,9 @@ func started(slot:int,previous_action:String,next:String,cancelled:bool,old_rema
     var baked:bool=clip.bake(w,kick_settings[int(roundhouse)],roundhouse,w.x+approach_budget)
     assert(baked)
     if not baked:return
+    # The immutable clip already captured incoming velocity. Do not let the
+    # live walk motor or its run-depth layer remain active during the strike.
+    w.suspend_motion()
     var timeline:Dictionary={"frames":[],"roots":[],"feet":[],"markers":{},"loop":false}
     # Source frame zero is entry; first simulated step is sample one.
     for age in range(1,clip.frames.size()):
@@ -220,6 +223,10 @@ func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
 func advance_positions()->void:
     super.advance_positions()
     if not workshop_enabled:return
+    # Shared pre-motion budget: both neutral motors may approach the same
+    # pushbox without running in place at their original sprint velocity.
+    # The inherited symmetric pushbox remains the final safety constraint.
+    var neutral_approach:float=maxf(0.,(root_x(1)-root_x(0)-PUSH_GAP)*.5)
     for i in 2:
         if not kick_active[i].is_empty():
             var k:Dictionary=kick_active[i]
@@ -252,7 +259,7 @@ func advance_positions()->void:
         var was_air:bool=j.state==2 and j.altitude>0.
         var command:int=0 if s.guard else inputs[i]
         if j.state!=0:j.step(w,command)
-        else:w.step(command,sprints[i] and not s.guard)
+        else:w.step(command,sprints[i] and not s.guard,old_x+neutral_approach)
         s.x=float(s.x)+(w.x-old_x)*facing(i)
         s.y=-j.altitude
         s.vy=float(s.y)-old_y if j.state==2 else 0.
