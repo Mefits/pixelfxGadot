@@ -20,6 +20,7 @@ var kick_settings:Array=[KickTuning.defaults(false),KickTuning.defaults(true)]
 var kick_active:Array=[{},{}]
 var kick_old_hips:Array=[]
 var kick_old_centers:Array=[]
+var strike_old_proximals:Array=[]
 const CONTROLLED_AIR_MOVES=["air_cross","slam","air_pulse"]
 const AIR_GROUND_SHOULDER_AIM:float=30.
 const AIR_GROUND_ELBOW_AIM:float=15.
@@ -235,6 +236,14 @@ func step(left:Dictionary,right:Dictionary)->void:
         return
     kick_old_hips=[point(0,"hips"),point(1,"hips")]
     kick_old_centers=[center(0),center(1)]
+    strike_old_proximals=[]
+    for i in 2:
+        strike_old_proximals.append({
+            "shoulder_near":point(i,"shoulder_near"),
+            "shoulder_far":point(i,"shoulder_far"),
+            "thigh_near":point(i,"thigh_near"),
+            "thigh_far":point(i,"thigh_far")
+        })
     var commands:Array=[left.duplicate(true),right.duplicate(true)]
     eligible=[false,false]
     air_overlay=["",""]
@@ -412,7 +421,56 @@ func tip(slot:int,id:String)->Vector2:
             return Vector2(root_x(slot)+q.x*facing(slot),q.y+float(actors[slot].y))
     return super.tip(slot,id)
 
+func authored_limb_contact(ev:Dictionary,a:Vector2,b:Vector2,blocking:bool,kind:String)->Dictionary:
+    # A single authored hand/foot marker can already be beyond the opponent
+    # at point-blank spacing. Resolve the actual limb capsule at that same
+    # marker tick, using the existing 7-unit hurt radius and Combat resolver.
+    # Ability projectiles and Aura Fist retain their own authored geometry.
+    var attack:String=str(ev.attack)
+    if kind!="strike" or ev.has("entity") or attack in ["avatar_fist","slam"] or attack.begins_with("workshop_combo_3_"):return ev
+    if strike_old_proximals.size()!=2 or kick_old_centers.size()!=2:return ev
+    var anchor:String=str(ev.get("anchor",""))
+    var proximal:String=""
+    var region:String=""
+    if anchor in ["hand_near","hand_far"]:
+        proximal="shoulder_"+anchor.trim_prefix("hand_")
+        region="arm"
+    elif anchor in ["foot_near","foot_far"]:
+        proximal="thigh_"+anchor.trim_prefix("foot_")
+        region="leg"
+    else:return ev
+    var attacker:int=int(ev.attacker)
+    var target:int=int(ev.target)
+    if (root_x(target)-root_x(attacker))*facing(attacker)<=0.:return ev
+    var old_origin:Vector2=Vector2(kick_old_centers[target])
+    var new_origin:Vector2=center(target)
+    var old_start:Vector2=Vector2(strike_old_proximals[attacker][proximal])-old_origin
+    var new_start:Vector2=point(attacker,proximal)-new_origin
+    var old_end:Vector2=a
+    var new_end:Vector2=b
+    var best:float=INF
+    var best_point:Vector2=Vector2(ev.get("point",new_origin))
+    # Sample the limb between the previous and current resolved pose. This
+    # catches a limb crossing the body between frames without enlarging reach.
+    for sample in 9:
+        var u:float=float(sample)/8.
+        var start:Vector2=old_start.lerp(new_start,u)
+        var finish:Vector2=old_end.lerp(new_end,u)
+        var nearest:Vector2=Geometry2D.get_closest_point_to_segment(Vector2.ZERO,start,finish)
+        var distance:float=nearest.length()
+        if distance<best:
+            best=distance
+            best_point=old_origin.lerp(new_origin,u)+nearest
+    var limb_radius:float=RADIUS+.5 if region=="leg" else RADIUS
+    if best<=limb_radius and best<float(ev.get("distance",INF)):
+        ev.distance=best
+        ev.point=best_point
+        ev.hurt_region=region
+        ev.result="block" if blocking else "hit"
+    return ev
+
 func marker_event(ev:Dictionary,a:Vector2,b:Vector2,blocking:bool,kind:String)->Dictionary:
+    ev=authored_limb_contact(ev,a,b,blocking,kind)
     # K is a low heel strike. The original centre circle models the upper
     # torso; additionally test the actual pelvis (including a fallen pose).
     # Select the closer of the two swept hurt circles, then let the SAME
@@ -420,21 +478,40 @@ func marker_event(ev:Dictionary,a:Vector2,b:Vector2,blocking:bool,kind:String)->
     var pelvis:bool=false
     if str(ev.attack).begins_with("workshop_k_") and kick_old_hips.size()==2:
         var target:int=ev.target
+        var attacker:int=ev.attacker
+        var side:String=str(ev.anchor).trim_prefix("foot_")
+        var proximal:String="thigh_"+side
         var old_center:Vector2=Vector2(kick_old_hips[target])
         var new_center:Vector2=point(target,"hips")
-        var k:Dictionary=kick_active[ev.attacker]
-        if not k.is_empty():
-            # a is old strike tip minus old torso centre. Derive the previous
-            # world tip from the pre-tick captured centre, not today's root.
-            var pa:Vector2=a+Vector2(kick_old_centers[target])-old_center
-            var pb:Vector2=Vector2(ev.point)-new_center
-            var dist:float=near_segment(pa,pb)
-            if dist<=5. and dist<float(ev.distance) and (root_x(target)-root_x(ev.attacker))*facing(ev.attacker)>0.:
-                ev.distance=dist
+        var k:Dictionary=kick_active[attacker]
+        if not k.is_empty() and strike_old_proximals.size()==2:
+            # The low kick can pass the pelvis with its foot tip at point blank.
+            # Sweep the same authored lower-leg segment against the pelvis
+            # hurt circle, keeping its original five-unit radius.
+            var old_torso:Vector2=Vector2(kick_old_centers[target])
+            var new_torso:Vector2=center(target)
+            var old_start:Vector2=Vector2(strike_old_proximals[attacker][proximal])-old_center
+            var new_start:Vector2=point(attacker,proximal)-new_center
+            var old_end:Vector2=a+old_torso-old_center
+            var new_end:Vector2=b+new_torso-new_center
+            var best:float=INF
+            var best_point:Vector2=Vector2(ev.get("point",new_center))
+            for sample in 9:
+                var u:float=float(sample)/8.
+                var start:Vector2=old_start.lerp(new_start,u)
+                var finish:Vector2=old_end.lerp(new_end,u)
+                var nearest:Vector2=Geometry2D.get_closest_point_to_segment(Vector2.ZERO,start,finish)
+                var distance:float=nearest.length()
+                if distance<best:
+                    best=distance
+                    best_point=old_center.lerp(new_center,u)+nearest
+            if best<=5. and best<float(ev.distance) and (root_x(target)-root_x(attacker))*facing(attacker)>0.:
+                ev.distance=best
+                ev.point=best_point
                 ev.result="block" if blocking else "hit"
                 ev.hurt_region="pelvis"
-                a=pa
-                b=pb
+                a=old_end
+                b=new_end
                 pelvis=true
     ev=super.marker_event(ev,a,b,blocking,kind)
     if pelvis and diagnostic and not samples.is_empty():

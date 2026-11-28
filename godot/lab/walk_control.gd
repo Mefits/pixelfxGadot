@@ -15,9 +15,11 @@ const LEAD_DEADBAND:float=.6
 const RUN_SPEED:float=128. # +15.3%; keep the authored 38.85-unit stride, raise cadence
 const RUN_ACCEL:float=360. # reach the new top speed in roughly the old time
 const RUN_BRAKE:float=480. # keep the faster run from feeling sluggish on release/reversal
+const RUN_REVERSE_ACCEL:float=1440. # reverse direction in about 0.18s at top speed
 const RUN_BLEND_TICKS:int=8
 var ground_speed:float=0.
 var sprint_active:bool=false
+var reverse_accelerating:bool=false
 var run_gait
 
 var profile:Dictionary
@@ -153,6 +155,7 @@ func walk_speed(dir:int)->float:
 func suspend_motion()->void:
     ground_speed=0.
     sprint_active=false
+    reverse_accelerating=false
     run_gait=null
 
 func run_intent(dir:int)->Dictionary:
@@ -210,16 +213,34 @@ func begin_run(dir:int)->void:
 func sprint_step(requested:int,sprint:bool,right:float)->void:
     ticks+=1
     transition_age+=1
-    var same:bool=requested==direction
-    var target:float=(RUN_SPEED if sprint else walk_speed(direction)) if same else 0.
-    var old:float=absf(ground_speed)
-    var rate:float=RUN_ACCEL if target>old else RUN_BRAKE
-    var speed:float=move_toward(old,target,rate/60.)
-    var next:float=clampf(x+direction*speed/60.,-travel_limit,right)
-    var distance:float=absf(next-x)
-    var blocked:bool=distance+0.00001<speed/60.
+    var target:float=0.
+    if requested!=0:
+        target=float(requested)*(RUN_SPEED if sprint else walk_speed(requested))
+    var reversing:bool=absf(ground_speed)>.01 and absf(target)>.01 and signf(ground_speed)!=signf(target)
+    if reversing:reverse_accelerating=true
+    elif target==0. or absf(target)<absf(ground_speed)-.00001:reverse_accelerating=false
+    var rate:float=RUN_REVERSE_ACCEL if reverse_accelerating else (RUN_ACCEL if absf(target)>absf(ground_speed) else RUN_BRAKE)
+    var velocity:float=move_toward(ground_speed,target,rate/60.)
+    # Keep the current gait orientation while momentum is still carrying the
+    # fighter forward. Switch to the backpedal pose only when velocity crosses
+    # zero, then blend the mirrored pose over the existing short transition.
+    var next_direction:int=direction
+    if absf(velocity)>.00001:
+        next_direction=1 if velocity>0. else -1
+    elif requested!=0:
+        next_direction=requested
+    if next_direction!=direction:
+        capture_transition()
+        direction=next_direction
+    var requested_step:float=velocity/60.
+    var next:float=clampf(x+requested_step,-travel_limit,right)
+    var actual_step:float=next-x
+    var distance:float=absf(actual_step)
+    var blocked:bool=absf(actual_step-requested_step)>.00001
     x=next
-    ground_speed=direction*distance*60.
+    ground_speed=actual_step*60.
+    if reverse_accelerating and requested!=0 and signf(ground_speed)==float(requested) and absf(ground_speed)>=absf(target)-.00001:
+        reverse_accelerating=false
     if distance>.00001:
         run_gait.move_distance(clampf(absf(ground_speed)/60.,1.,1.85),distance)
         var value:Dictionary=run_intent(direction)
@@ -233,12 +254,12 @@ func sprint_step(requested:int,sprint:bool,right:float)->void:
                 value.paths[i].pitch=Grid.scalar(lerpf(transition_pitch[i],value.paths[i].pitch,u))
                 value.paths[i].stance=false
         set_intent(value)
-    if blocked or speed<=.00001:
+    if blocked or (absf(ground_speed)<=.00001 and requested==0):
         suspend_motion()
         capture_transition()
         direction=0
         return
-    if same and not sprint and speed<=target+.00001:
+    if requested!=0 and signf(ground_speed)==float(requested) and not sprint and absf(ground_speed)<=absf(target)+.00001:
         # Match the authored walk at the same velocity and nearest phase.
         sprint_active=false
         run_gait=null

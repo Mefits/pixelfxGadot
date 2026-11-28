@@ -36,5 +36,14 @@ func run()->void:
                 advance(copy,jump,t,double_jump)
             check(var_to_bytes(Snapshot.save(copy,jump))==final,"final exact")
             count+=1
+    var legacy_source=Walk.new()
+    for _t in 80:legacy_source.step(1,true)
+    for _t in 3:legacy_source.step(-1,true)
+    var legacy:Dictionary=Snapshot.save(legacy_source,Jump.new(),true)
+    legacy.version=2
+    legacy.walk.erase("reverse_accelerating")
+    var legacy_copy=Walk.new()
+    check(Snapshot.restore(legacy_copy,Jump.new(),legacy),"legacy v2 snapshot restores")
+    check(not legacy_copy.reverse_accelerating,"legacy v2 reverse state defaults safely")
     print("WORKSHOP_SNAPSHOT ",JSON.stringify({"cutpoints":count,"failures":failures}))
     quit(0 if failures.is_empty() else 1)
