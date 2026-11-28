@@ -75,7 +75,6 @@ func can_start(slot:int,_action:String)->bool:return can_act(slot)
 func motion_command(_slot:int,_action:String,command:Dictionary)->Dictionary:return command
 func advance_positions()->void:pass
 func marker_event(ev:Dictionary,_a:Vector2,_b:Vector2,_blocking:bool,_kind:String)->Dictionary:return ev
-func collect_contacts(_pending:Array,_old_centers:Array,_old_tips:Array,_blocking:Array,_actions:Array)->void:pass
 func after_resolve(_event:Dictionary)->void:pass
 # Optional candidate collection, same authoritative resolution path.
 func collect_contacts(_pending:Array,_old_centers:Array,_old_tips:Array,_blocking:Array,_actions:Array)->void:pass
