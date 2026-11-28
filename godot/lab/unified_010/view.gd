@@ -71,10 +71,7 @@ func offset()->Vector2:
 
 func camera(w)->void:
     canvas_height=420 if extended else HEIGHT
-    density=3
-    if extended:
-        var top:float=minf(w.point(0,"head").y,w.point(1,"head").y)-8.
-        if top<-104. or absf(w.root_x(1)-w.root_x(0))>200.:density=2
+    density=2 if extended else 3
     floor_px=canvas_height-24 if extended else FLOOR
     floor_px=(floor_px/density)*density
     var aw:int=WIDTH/density

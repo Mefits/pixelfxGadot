@@ -62,6 +62,9 @@ func run()->void:
     t._input(key(KEY_SHIFT,false))
     t._input(key(KEY_F4))
     check(t.attack_polish.visible and not t.polish.visible,"F4 panel")
+    t.attack_polish.sliders.prep_ticks.value=16.
+    t.attack_polish.sliders.strike_ticks.value=6.
+    t.attack_polish.sliders.reach_scale.value=.8
     await capture("T-F4")
     await open_route(KEY_M)
     var m=current_scene
@@ -90,6 +93,14 @@ func run()->void:
     check(not c.world.knockdown_enabled,"C down toggle")
     c._unhandled_input(key(KEY_F10))
     check(c.world.knockdown_enabled,"C down enabled")
+    c._unhandled_input(key(KEY_F4))
+    check(c.attack_polish.visible and not c.polish.visible and c.attack_polish.sliders.prep_ticks.value==16. and c.attack_polish.sliders.strike_ticks.value==6.,"T F4 shared with C")
+    c.attack_polish.attack_requested.emit(0)
+    check(not c.world.kick_active[0].is_empty() and c.world.kick_active[0].marker==22,"F4 drives original attack")
+    for k in 15:c.advance()
+    c.redraw()
+    await capture("C-F4")
+    c._unhandled_input(key(KEY_F4))
     await capture("C")
     print("UNIFIED_UI ",JSON.stringify({"failures":failures,"run_speed":speed,"F3_height":1.5,"F3_flight_ticks":54}))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(SharedConfig.path))

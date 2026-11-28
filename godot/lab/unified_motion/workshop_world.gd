@@ -7,6 +7,14 @@ const Walk=preload("res://lab/walk_control.gd")
 const Jump=preload("res://lab/jump_control.gd")
 const Snapshot=preload("res://lab/unified_motion/workshop_snapshot.gd")
 const Profile=preload("res://lab/fighter_profile.gd")
+const KickClip=preload("res://lab/unified_motion/workshop_attack_clip.gd")
+const KickTuning=preload("res://lab/attack_tuning.gd")
+const KickPolicy=preload("res://lab/combat_study_002/policy.gd")
+const KickSkills=preload("res://lab/combat_study_003/skills.gd")
+var kick_settings:Array=[KickTuning.defaults(false),KickTuning.defaults(true)]
+var kick_active:Array=[{},{}]
+var kick_old_hips:Array=[]
+var kick_old_centers:Array=[]
 var walkers:Array=[]
 var jumps:Array=[]
 var origins:Array=[]
@@ -31,6 +39,74 @@ func _init(gap:float=52.,stop_enabled:bool=true,policy:int=2,abilities:bool=true
         jumps.append(Jump.new())
         origins.append(root_x(i))
         if workshop_enabled:publish_pose(i)
+        for kind in ["workshop_k","workshop_l"]:
+            bank[kind+"_"+str(i)]=bank.kick.duplicate(true)
+
+func configure_workshop_attacks(value:Array)->void:
+    if value.size()==2:kick_settings=value.duplicate(true)
+
+func is_workshop_kick(action:String)->bool:
+    return action.begins_with("workshop_k_") or action.begins_with("workshop_l_")
+
+func normalized_kick(action:String)->String:
+    return "kick" if is_workshop_kick(action) else action
+
+func normalize(slot:int,cmd:Dictionary)->Dictionary:
+    if workshop_enabled:
+        var edge:int=int(cmd.get("edge",0))
+        var name:String=str(cmd.get("action",""))
+        if edge in [1024,2048] or name in ["workshop_k","workshop_l"]:
+            var c:Dictionary=cmd.duplicate(true)
+            c.erase("edge")
+            c.action=("workshop_l" if edge==2048 or name=="workshop_l" else "workshop_k")+"_"+str(slot)
+            return super.normalize(slot,c)
+    return super.normalize(slot,cmd)
+
+func rule_for(action:String)->Dictionary:
+    if is_workshop_kick(action):return super.rule_for("kick") if workshop_enabled else {}
+    return super.rule_for(action)
+
+func can_cancel(slot:int)->bool:
+    var s:Dictionary=actors[slot]
+    if not is_workshop_kick(s.action) and not is_workshop_kick(s.buffer):return super.can_cancel(slot)
+    var used:Array=[]
+    for item in s.used:used.append(normalized_kick(item))
+    var a:String=normalized_kick(s.action)
+    var b:String=normalized_kick(s.buffer)
+    if KickSkills.EXTRA.has(a) or KickSkills.EXTRA.has(b):
+        return KickSkills.permits(mode,a,b,s.result,used,s.remaining,players[slot].age,s.marker)
+    return KickPolicy.permits(mode,a,b,s.result,used,s.remaining,players[slot].age,s.marker)
+
+func started(slot:int,previous_action:String,next:String,cancelled:bool,old_remaining:int)->void:
+    super.started(slot,previous_action,next,cancelled,old_remaining)
+    kick_active[slot]={}
+    if not is_workshop_kick(next):return
+    var w=walkers[slot]
+    w.x=(root_x(slot)-float(origins[slot]))*facing(slot)
+    if not owned[slot]:
+        var p=players[slot]
+        w.pose=p.final_pose.duplicate(true)
+        w.previous_pose=p.previous.duplicate(true)
+        w.paths=p.paths.duplicate(true)
+        w.rig.evaluate(w.pose)
+        w.suspend_motion()
+        w.capture_transition()
+    var clip=KickClip.new()
+    var roundhouse:bool=next.begins_with("workshop_l_")
+    # Bounded arena approach, original entry and authored support trajectory.
+    assert(clip.bake(w,kick_settings[int(roundhouse)],roundhouse,w.x+approach_budget))
+    var timeline:Dictionary={"frames":[],"roots":[],"feet":[],"markers":{},"loop":false}
+    # Source frame zero is entry; first simulated step is sample one.
+    for age in range(1,clip.frames.size()):
+        timeline.frames.append({})
+        timeline.roots.append([0.,0.])
+        timeline.feet.append({})
+    timeline.markers[clip.marker-1]=[{"kind":"strike","anchor":clip.anchor}]
+    bank[next]=timeline
+    actors[slot].remaining=timeline.frames.size()
+    kick_active[slot]={"id":next,"frames":clip.frames,"marker":clip.marker,"anchor":clip.anchor,"final":clip.final_state,"age":0,"root":0.}
+    owned[slot]=false
+    queued[slot]=false
 
 func configure_workshop(value:Dictionary)->void:
     var validated=Jump.new()
@@ -42,12 +118,16 @@ func owns_controlled_flight(slot:int)->bool:
 
 func can_start(slot:int,action:String)->bool:
     if owns_controlled_flight(slot):return false
+    if is_workshop_kick(action):
+        return workshop_enabled and action.ends_with("_"+str(slot)) and not airborne(slot) and not uses_down_geometry(slot)
     return super.can_start(slot,action)
 
 func step(left:Dictionary,right:Dictionary)->void:
     if not workshop_enabled:
         super.step(left,right)
         return
+    kick_old_hips=[point(0,"hips"),point(1,"hips")]
+    kick_old_centers=[center(0),center(1)]
     var commands:Array=[left.duplicate(true),right.duplicate(true)]
     eligible=[false,false]
     for i in 2:
@@ -67,10 +147,19 @@ func step(left:Dictionary,right:Dictionary)->void:
         if edge and not bool(c.get("guard",false)) and s.stun==0 and s.remaining==0 and not s.interrupt and (not airborne(i) or j.can_second()):
             queued[i]=true
     super.step(commands[0],commands[1])
+    for i in 2:
+        if not kick_active[i].is_empty() and actors[i].remaining==0:
+            kick_active[i]={}
 
 func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
     command=super.motion_command(slot,action,command)
     if not workshop_enabled:return command
+    if is_workshop_kick(action):
+        command.speed=0.
+        command.travel_limit=0.
+        retreat_steps[slot]=0.
+        eligible[slot]=false
+        return command
     var s:Dictionary=actors[slot]
     var free:bool=action.is_empty() and s.remaining==0 and s.stun==0 and not command.has("action") and float(s.push_v)==0. and not uses_down_geometry(slot) and (not airborne(slot) or owns_controlled_flight(slot))
     eligible[slot]=free
@@ -115,6 +204,25 @@ func advance_positions()->void:
     super.advance_positions()
     if not workshop_enabled:return
     for i in 2:
+        if not kick_active[i].is_empty():
+            var k:Dictionary=kick_active[i]
+            var p=players[i]
+            var w=walkers[i]
+            var age:int=clampi(p.age,1,k.frames.size()-1)
+            var sample:Dictionary=k.frames[age]
+            actors[i].x=float(actors[i].x)+(float(sample.root_delta)-float(k.root))*facing(i)
+            k.age=age
+            k.root=sample.root_delta
+            w.previous_pose=w.pose.duplicate(true)
+            w.pose=sample.pose.duplicate(true)
+            w.paths=sample.paths.duplicate(true)
+            w.support_load=sample.support_load.duplicate()
+            w.rig.evaluate(w.pose)
+            if age==k.frames.size()-1:
+                assert(Snapshot.restore(w,jumps[i],k.final))
+                owned[i]=true
+            publish_pose(i)
+            continue
         if not eligible[i]:continue
         var w=walkers[i]
         var j=jumps[i]
@@ -143,8 +251,47 @@ func publish_pose(slot:int)->void:
     p.anchors=p.world_anchors()
     p.style=clampf((absf(w.ground_speed)/60.-1.)/.85,0.,1.) if w.sprint_active and w.direction>0 else 0.
 
+func tip(slot:int,id:String)->Vector2:
+    if kick_active.size()==2 and not kick_active[slot].is_empty() and not uses_down_geometry(slot):
+        var k:Dictionary=kick_active[slot]
+        if id==k.anchor:
+            var q:Vector2=k.frames[k.age].tip
+            return Vector2(root_x(slot)+q.x*facing(slot),q.y+float(actors[slot].y))
+    return super.tip(slot,id)
+
+func marker_event(ev:Dictionary,a:Vector2,b:Vector2,blocking:bool,kind:String)->Dictionary:
+    # K is a low heel strike. The original centre circle models the upper
+    # torso; additionally test the actual pelvis (including a fallen pose).
+    # Select the closer of the two swept hurt circles, then let the SAME
+    # inherited classification/defense/HP resolver handle the one marker.
+    var pelvis:bool=false
+    if str(ev.attack).begins_with("workshop_k_") and kick_old_hips.size()==2:
+        var target:int=ev.target
+        var old_center:Vector2=Vector2(kick_old_hips[target])
+        var new_center:Vector2=point(target,"hips")
+        var k:Dictionary=kick_active[ev.attacker]
+        if not k.is_empty():
+            # a is old strike tip minus old torso centre. Derive the previous
+            # world tip from the pre-tick captured centre, not today's root.
+            var pa:Vector2=a+Vector2(kick_old_centers[target])-old_center
+            var pb:Vector2=Vector2(ev.point)-new_center
+            var dist:float=near_segment(pa,pb)
+            if dist<=5. and dist<float(ev.distance) and (root_x(target)-root_x(ev.attacker))*facing(ev.attacker)>0.:
+                ev.distance=dist
+                ev.result="block" if blocking else "hit"
+                ev.hurt_region="pelvis"
+                a=pa
+                b=pb
+                pelvis=true
+    ev=super.marker_event(ev,a,b,blocking,kind)
+    if pelvis and diagnostic and not samples.is_empty():
+        samples[-1].origin=point(ev.target,"hips")
+        samples[-1].radius=5.
+    return ev
+
 func interrupted(slot:int)->void:
     super.interrupted(slot)
+    kick_active[slot]={}
     if not workshop_enabled or jumps.size()!=2:return
     # Existing Combat y/vy retain the last exact controlled-flight
     # position and velocity. Subsequent impulse and gravity are Combat's.
@@ -156,16 +303,24 @@ func interrupted(slot:int)->void:
 func save()->PackedByteArray:
     var motion:Array=[]
     for i in 2:motion.append(Snapshot.save(walkers[i],jumps[i]))
-    return var_to_bytes([111,super.save(),workshop_enabled,settings,origins,owned,queued,held_jump,motion])
+    var timelines:Dictionary={}
+    for i in 2:
+        for kind in ["workshop_k","workshop_l"]:
+            var id:String=kind+"_"+str(i)
+            timelines[id]=bank[id]
+    return var_to_bytes([112,super.save(),workshop_enabled,settings,origins,owned,queued,held_jump,motion,kick_settings,kick_active,timelines])
 
 func restore(bytes:PackedByteArray)->void:
     var s:Array=bytes_to_var(bytes)
-    assert(s[0]==111 and s[2]==workshop_enabled)
+    assert(s[0]==112 and s[2]==workshop_enabled)
+    for id in s[11]:bank[id]=s[11][id]
     super.restore(s[1])
     settings=s[3]
     origins=s[4]
     owned=s[5]
     queued=s[6]
     held_jump=s[7]
+    kick_settings=s[9]
+    kick_active=s[10]
     for i in 2:
         assert(Snapshot.restore(walkers[i],jumps[i],s[8][i]))

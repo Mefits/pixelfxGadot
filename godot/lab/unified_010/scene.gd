@@ -22,7 +22,15 @@ var arsenal:bool=true
 var knockdown:bool=true
 const SharedConfig=preload("res://lab/unified_motion/workshop_config.gd")
 const Polish=preload("res://lab/jump_polish_panel.gd")
+const AttackPolish=preload("res://lab/attack_polish_panel.gd")
 var polish
+var attack_polish
+var kick_trace:Array=[]
+var previous_kick_trace:Array=[]
+var kick_serial:int=-1
+var kick_repeat:bool=false
+var kick_repeat_age:int=0
+var kick_impact:Vector2=Vector2.INF
 var trace_overlay:Node2D
 var trajectory:Array=[]
 var playback_speed:float=1.
@@ -51,17 +59,17 @@ func _ready()->void:
     hud.add_theme_font_size_override("font_size",14)
     add_child(hud)
     var hint=Label.new()
-    hint.position=Vector2(16,467)
-    hint.add_theme_font_size_override("font_size",14)
-    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal | X VFX | F3 jump | F8 pause | F9 M jab | F10 down | Z smear | . step | R reset | +/- gap | Esc menu"
+    hint.position=Vector2(16,463)
+    hint.add_theme_font_size_override("font_size",12)
+    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist | C/V original K/L\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | , / original K/L | B bot | N demo\n1/2 arsenal | X VFX | F3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | Z smear | . step | R reset | +/- gap | Esc menu"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
     trace_overlay.draw.connect(draw_trajectory)
     add_child(trace_overlay)
     polish=Polish.new()
-    polish.scale=Vector2.ONE*.68
-    polish.position=Vector2(8,92)
+    polish.scale=Vector2.ONE*.50
+    polish.position=Vector2(8,96)
     polish.z_index=20
     add_child(polish)
     SharedConfig.bind_jump(polish)
@@ -71,6 +79,20 @@ func _ready()->void:
     polish.speed_changed.connect(func(v):playback_speed=v;accum=0.)
     polish.trace_changed.connect(trace_overlay.queue_redraw)
     polish.hide()
+    attack_polish=AttackPolish.new()
+    attack_polish.scale=Vector2.ONE*.50
+    attack_polish.position=Vector2(8,96)
+    attack_polish.z_index=20
+    add_child(attack_polish)
+    SharedConfig.bind_attacks(attack_polish)
+    attack_polish.attack_requested.connect(panel_kick)
+    attack_polish.pause_requested.connect(func():paused=not paused;redraw())
+    attack_polish.step_requested.connect(func():paused=true;advance();redraw())
+    attack_polish.speed_changed.connect(func(v):playback_speed=v;accum=0.;polish.speed_choice.select(attack_polish.speed_choice.selected))
+    polish.speed_changed.connect(attack_polish.sync_speed)
+    attack_polish.trace_changed.connect(trace_overlay.queue_redraw)
+    attack_polish.repeat_changed.connect(func(on):kick_repeat=on;kick_repeat_age=0)
+    attack_polish.hide()
     reset()
 
 func _draw()->void:
@@ -79,6 +101,11 @@ func _draw()->void:
 
 func reset()->void:
     world=World.new(gap,true,profile,arsenal,1,authored,knockdown,polish.settings())
+    world.configure_workshop_attacks(attack_polish.profiles)
+    kick_trace=[]
+    previous_kick_trace=[]
+    kick_serial=-1
+    kick_impact=Vector2.INF
     trajectory=[]
     last_jump=0
     measured_peak=0.
@@ -99,12 +126,31 @@ func advance()->void:
         forced_direction=2
     pending=[0,0]
     world.configure_workshop(polish.settings())
+    world.configure_workshop_attacks(attack_polish.profiles)
+    if kick_repeat and attack_polish.visible and not demo and not paused and world.actors[0].remaining==0 and world.actors[0].stun==0 and not world.airborne(0):
+        kick_repeat_age+=1
+        if kick_repeat_age>=roundi(float(attack_polish.repeat_delay.value)*60.) and a.edge==0:
+            a.edge=1024 if attack_polish.index==0 else 2048
+            kick_repeat_age=0
+    else:kick_repeat_age=0
     history.append(Bot.observe(world))
     var obs:Dictionary=history[maxi(0,history.size()-7)]
     if demo:a=Bot.command(obs,0,0,world.tick) if arsenal else OldBot.command(obs,0,0,world.tick)
     if bot_enabled or demo:b=Bot.command(obs,1,bot_style,world.tick) if arsenal else OldBot.command(obs,1,bot_style,world.tick)
     if history.size()>7:history.pop_front()
     world.step(a,b)
+    if not world.kick_active[0].is_empty():
+        var k:Dictionary=world.kick_active[0]
+        var serial:int=world.players[0].serial
+        if serial!=kick_serial:
+            previous_kick_trace=kick_trace.duplicate()
+            kick_trace=[]
+            kick_impact=Vector2.INF
+            kick_serial=serial
+        if world.freeze==0 or kick_trace.is_empty():
+            kick_trace.append(world.tip(0,k.anchor))
+    for e in world.events:
+        if e.attacker==0 and world.is_workshop_kick(e.attack):kick_impact=e.point
     var j=world.jumps[0]
     if j.state!=0 and last_jump==0:
         trajectory=[]
@@ -126,12 +172,19 @@ func redraw()->void:
     var data:Dictionary=diagnostic_view.hud(world)
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
-    hud.text="UNIFIED 0.10b | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
+    hud.text="UNIFIED 0.10c | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
     hud.text+=" | Jab: "+authored_source+" | Smear: "+str(view.stylized)
     if knockdown:hud.text+="\nDOWN (torso geometry): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
     if not authored_status.is_empty():hud.text+=" | "+authored_status
     var j=world.jumps[0]
     polish.set_status(paused,j.state==0 and world.actors[0].stun==0 and not world.airborne(0) and world.actors[0].remaining==0,"P1 · %s · высота %.1f · пик %.1f"%[["Земля","Подготовка","Полёт"][j.state],j.altitude,measured_peak],j.can_second())
+    attack_polish.pause_button.text="Продолжить" if paused else "Пауза"
+    attack_polish.launch.disabled=world.actors[0].remaining>0 or world.actors[0].stun>0 or world.airborne(0)
+    var k:Dictionary=world.kick_active[0]
+    attack_polish.stats.text="P1 · "+last_result
+    if not k.is_empty():
+        attack_polish.stats.text+="\n%s · %d/%d · маркер %d\n%s"%[k.frames[k.age].phase,k.age,k.frames.size()-1,k.marker,k.anchor]
+    else:attack_polish.stats.text+="\nТраектория: %d кадров"%kick_trace.size()
     trace_overlay.queue_redraw()
 
 func panel_jump(direction:int)->void:
@@ -139,8 +192,20 @@ func panel_jump(direction:int)->void:
     forced_direction=direction
     if paused:advance();redraw()
 
+func panel_kick(index:int)->void:
+    pending[0]=1024 if index==0 else 2048
+    if paused:advance();redraw()
+
 func draw_trajectory()->void:
-    if polish==null or not polish.visible or not polish.trace_box.button_pressed:return
+    if polish==null:return
+    if attack_polish!=null and attack_polish.visible:
+        for t in [0,1]:
+            if (t==0 and not attack_polish.trace_box.button_pressed) or (t==1 and not attack_polish.previous_trace_box.button_pressed):continue
+            var line:=PackedVector2Array()
+            for p in (kick_trace if t==0 else previous_kick_trace):line.append(sprite.position+(Vector2(p)+view.offset())*float(view.density)*sprite.scale.x)
+            if line.size()>1:trace_overlay.draw_polyline(line,Color("#7cdbbf" if t==0 else "#efac67"),1.5,true)
+        if kick_impact.is_finite() and attack_polish.trace_box.button_pressed:trace_overlay.draw_circle(sprite.position+(kick_impact+view.offset())*float(view.density)*sprite.scale.x,3.,Color("#ffdc83"))
+    if not polish.visible or not polish.trace_box.button_pressed:return
     var points:=PackedVector2Array()
     for p in trajectory:points.append(sprite.position+(Vector2(p)+view.offset())*float(view.density)*sprite.scale.x)
     if points.size()>1:trace_overlay.draw_polyline(points,Color("#7cdbbf"),1.5,true)
@@ -162,7 +227,11 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_1:arsenal=false;reset()
         KEY_2:arsenal=true;reset()
         KEY_B:bot_enabled=not bot_enabled;demo=false
-        KEY_V:bot_style=(bot_style+1)%3
+        KEY_F2:bot_style=(bot_style+1)%3
+        KEY_C:pending[0]=1024
+        KEY_V:pending[0]=2048
+        KEY_COMMA:pending[1]=1024
+        KEY_SLASH:pending[1]=2048
         KEY_N:demo=not demo;reset()
         KEY_F:pending[0]=int(pending[0])|CommandMap.LIGHT
         KEY_G:pending[0]=int(pending[0])|CommandMap.HEAVY
@@ -179,7 +248,8 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_E:pending[0]=int(pending[0])|512
         KEY_M:pending[1]=int(pending[1])|512
         KEY_X:view.enabled=not view.enabled;redraw()
-        KEY_F3:polish.visible=not polish.visible;redraw()
+        KEY_F3:polish.visible=not polish.visible;attack_polish.hide();redraw()
+        KEY_F4:attack_polish.visible=not attack_polish.visible;polish.hide();redraw()
         KEY_F8:paused=not paused;redraw()
         KEY_F9:toggle_authoring()
         KEY_F10:knockdown=not knockdown;reset()
