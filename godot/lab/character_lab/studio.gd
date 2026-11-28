@@ -40,6 +40,14 @@ var tick:int=0
 var ui_updating:bool=false
 var filename_dialog:FileDialog
 var profile_dialog:FileDialog
+var look_buttons:Dictionary={}
+var hair_colors:Array=[]
+var guide:Control
+var guide_segments:Array=[]
+var guide_points:Array=[]
+var show_joints:bool=false
+var density:float=4.5
+var reference_behind:bool=false
 
 func label(parent:Node,t:String)->Label:
     var l:=Label.new()
@@ -133,11 +141,45 @@ func _ready()->void:
                     d.palette[i][j]=pack(c)
                     dirty=true)
         colors.append(pickers)
+    label(panel,"Внешность (пробные 3D слои)")
+    for key in ["joints","collar","hair"]:
+        var toggle:=CheckButton.new()
+        toggle.text={"joints":"Заполнение стыков","collar":"Воротник","hair":"Короткие волосы"}[key]
+        panel.add_child(toggle)
+        look_buttons[key]=toggle
+        toggle.toggled.connect(func(on:bool):
+            if not ui_updating:
+                d.appearance=Profile.look(d)
+                d.appearance[key]=on
+                dirty=true)
+    var hair_row:=HBoxContainer.new()
+    panel.add_child(hair_row)
+    label(hair_row,"Волосы")
+    for j in 4:
+        var picker:=ColorPickerButton.new()
+        picker.edit_alpha=false
+        picker.custom_minimum_size=Vector2(38,24)
+        hair_row.add_child(picker)
+        hair_colors.append(picker)
+        picker.color_changed.connect(func(c:Color):
+            if not ui_updating:
+                d.appearance=Profile.look(d)
+                d.appearance.hair_palette[j]=pack(c)
+                dirty=true)
     label(panel,"Совмещение изображения")
     slider(panel,"Прозрачность",0.,1.,.01,.35,func(v:float):reference_alpha=v;layout_reference())
     slider(panel,"Масштаб",.2,3.,.01,1.,func(v:float):reference_scale=v;layout_reference())
     slider(panel,"Сдвиг X",-300.,300.,1.,0.,func(v:float):reference_offset.x=v;layout_reference())
     slider(panel,"Сдвиг Y",-225.,225.,1.,0.,func(v:float):reference_offset.y=v;layout_reference())
+    var behind:=CheckButton.new()
+    behind.text="Референс за моделью"
+    behind.toggled.connect(func(on:bool):reference_behind=on;layout_reference())
+    panel.add_child(behind)
+    var guides:=CheckButton.new()
+    guides.text="Показать суставы"
+    guides.toggled.connect(func(on:bool):show_joints=on;dirty=true)
+    panel.add_child(guides)
+    slider(panel,"Масштаб модели",3.,6.5,.1,4.5,func(v:float):density=v;dirty=true)
     var right:=VBoxContainer.new()
     right.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     row.add_child(right)
@@ -148,6 +190,9 @@ func _ready()->void:
     button(motion,"Hook",func():select_mode(2))
     button(motion,"Пуск/пауза",func():playing=not playing)
     button(motion,"Кадр +",func():playing=false;advance())
+    button(motion,"0°",func():angle_slider.value=0.)
+    button(motion,"90°",func():angle_slider.value=90.)
+    button(motion,"180°",func():angle_slider.value=180.)
     angle_slider=slider(right,"Поворот",-180.,180.,1.,0.,func(v:float):angle=roundi(v);dirty=true)
     var preview_bg:=ColorRect.new()
     preview_bg.color=Color("#35434e")
@@ -167,6 +212,13 @@ func _ready()->void:
     overlay.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     overlay.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     preview.add_child(overlay)
+    guide=Control.new()
+    guide.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    guide.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    preview.add_child(guide)
+    guide.draw.connect(func():
+        for pair in guide_segments:guide.draw_line(pair[0],pair[1],Color("#74e4dc"),1.5,true)
+        for point in guide_points:guide.draw_circle(point,3.,Color("#ffe9b1")))
     status=label(right,"Загрузка")
     status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     label(outer,"Только предпросмотр внешности. Длины костей и опоры боевой симуляции не меняются.")
@@ -176,6 +228,8 @@ func _ready()->void:
     filename_dialog.filters=PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Изображения"])
     filename_dialog.file_selected.connect(open_reference)
     add_child(filename_dialog)
+    var references:String=ProjectSettings.globalize_path("res://../../../visual-results/_references").simplify_path()
+    if DirAccess.dir_exists_absolute(references):filename_dialog.current_dir=references
     profile_dialog=FileDialog.new()
     profile_dialog.access=FileDialog.ACCESS_USERDATA
     profile_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE
@@ -204,6 +258,9 @@ func sync_controls()->void:
     for key in params:params[key].value=d.shape[key]
     for i in 3:
         for j in 4:colors[i][j].color=unpack(int(d.palette[i][j]))
+    var look:Dictionary=Profile.look(d)
+    for key in look_buttons:look_buttons[key].button_pressed=look[key]
+    for j in 4:hair_colors[j].color=unpack(int(look.hair_palette[j]))
     profile_id.text=d.id
     profile_name.text=d.name
     ui_updating=false
@@ -224,10 +281,7 @@ func save_profile()->void:
     var path:String=PROFILE_FOLDER+str(candidate.id)+".json"
     # Keep preset and previous versions, require a fresh id on save.
     if FileAccess.file_exists(path):status.text="Такой ID уже сохранён; выберите новый.";return
-    var f:=FileAccess.open(path,FileAccess.WRITE)
-    if f==null:status.text="Не удалось записать профиль";return
-    f.store_string(JSON.stringify(candidate,"  ",true,true))
-    f.close()
+    if Profile.persist(path,candidate)!=OK:status.text="Не удалось записать профиль; проверьте ID и папку";return
     var loaded:=Profile.load_profile(path)
     if loaded.is_empty():status.text="Ошибка контрольной загрузки";return
     d=loaded
@@ -254,6 +308,7 @@ func layout_reference()->void:
     overlay.size=original*ratio
     overlay.position=(Vector2(CFG.width,CFG.height)-overlay.size)*.5+reference_offset
     overlay.modulate=Color(1,1,1,reference_alpha)
+    preview.move_child(overlay,0 if reference_behind else 1)
 
 func select_mode(m:int)->void:
     playing=false
@@ -305,31 +360,32 @@ func source_pose()->Dictionary:
         rig=player.rig
         art=player.art
     # Presentation-only camera orbit, copy solved rig; never write into source.
-    var display=FK.new()
-    display.spatial_enabled=true
-    var u:int=roundi(angle*FK.TURN/360.)
-    var basis:Basis=FK.yaw_basis(u)
-    display.yaw_units=rig.yaw_units+u
-    var center:Vector3=rig.point3("hips")
-    for id in rig.ids_in_order():
-        var p:Vector3=center+basis*(rig.point3(id)-center)
-        display.joint_xyz[id]=p
-        display.points[id]=Vector2(p.x,p.y)
-        display.joint_basis[id]=basis*rig.joint_basis[id]
-    for side in ["far","near"]:
-        if rig.foot_basis_override.has(side):
-            display.foot_basis_override[side]=basis*rig.foot_basis_override[side]
-    return {"rig":display,"art":art}
+    return {"rig":Body.orbit(rig,angle),"art":art}
 
 func redraw()->void:
     if raster==null:status.text="Требуется нативный PixelFXBodyRaster";return
     var source:=source_pose()
     if source.is_empty():status.text="Ошибка пространственной опоры";return
     var cfg:=CFG.duplicate(true)
-    cfg.materials=d.palette.duplicate(true)
+    cfg.materials=Profile.materials(d)
+    cfg.density=density
     var result:Dictionary=raster.render(cfg,body.make(source.rig,source.art,d))
     if not result.get("ok",false):status.text="Raster: "+str(result);return
     var im:=Image.create_from_data(result.width,result.height,false,Image.FORMAT_RGBA8,result.rgba)
     if picture.texture==null:picture.texture=ImageTexture.create_from_image(im)
     else:picture.texture.update(im)
-    status.text="%s · %d° · %d пикселей · %d мкс (только ядро растеризации)"%[d.name,angle,result.body_pixels,result.cpu_us]
+    guide_segments.clear()
+    guide_points.clear()
+    if show_joints:
+        var q=body.preview_rig(source.rig,d,source.art)
+        var origin:=Vector2(cfg.origin[0],cfg.origin[1])
+        for id in q.ids_in_order():
+            var pos:Vector2=origin+q.point(id)*density
+            guide_points.append(pos)
+            var par:String=q.parent_id(id)
+            if not par.is_empty():guide_segments.append([origin+q.point(par)*density,pos])
+    guide.queue_redraw()
+    var bounds:=im.get_used_rect()
+    var clipped:bool=bounds.position.x<=0 or bounds.position.y<=0 or bounds.end.x>=CFG.width or bounds.end.y>=CFG.height
+    status.text="%s · %d° · %d пикселей · %d мкс (растр)"%[d.name,angle,result.body_pixels,result.cpu_us]
+    if clipped:status.text+=" — край кадра, уменьшите масштаб"

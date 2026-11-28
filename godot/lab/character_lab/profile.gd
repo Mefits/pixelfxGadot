@@ -5,6 +5,15 @@ const MIN_SCALE:float=.70
 const MAX_SCALE:float=1.30
 const MAX_BYTES:int=16384
 const PALETTE=[[0xffe6ded7,0xffbdb3a8,0xff9e9081,0xff746759],[0xffa09d74,0xff827d50,0xff656139,0xff4a4628],[0xff655a4c,0xff50473b,0xff3c342c,0xff29231e]]
+const LOOK={"collar":false,"hair":false,"joints":false,"hair_palette":[0xff625346,0xff45382e,0xff30251f,0xff211a17]}
+
+static func look(d:Dictionary)->Dictionary:
+    return d.get("appearance",LOOK).duplicate(true)
+
+static func materials(d:Dictionary)->Array:
+    var p:Array=d.palette.duplicate(true)
+    p.append(look(d).hair_palette)
+    return p
 
 static func defaults()->Dictionary:
     var shape:Dictionary={}
@@ -16,7 +25,7 @@ static func number(v)->bool:
 
 static func problem(d:Dictionary)->String:
     if not number(d.get("version")) or d.version!=1:return "Unsupported character profile version"
-    if d.size()!=5:return "Expected version, id, name, shape, palette"
+    if d.size()!=5 and not (d.size()==6 and d.has("appearance")):return "Expected version, id, name, shape, palette, optional appearance"
     var id=d.get("id")
     if not id is String or id.length()<1 or id.length()>48:return "Invalid profile id"
     for i in id.length():
@@ -35,6 +44,15 @@ static func problem(d:Dictionary)->String:
         if not row is Array or row.size()!=4:return "Expected four packed colors per material"
         for color in row:
             if not number(color) or float(color)<0. or float(color)>4294967295. or float(color)!=floor(float(color)):return "Invalid packed uint32 color"
+    if d.has("appearance"):
+        var a=d.appearance
+        if not a is Dictionary or a.size()!=4:return "Invalid appearance"
+        for key in ["hair","collar","joints"]:
+            if not a.get(key) is bool:return "Invalid appearance: "+key
+        var ramp=a.get("hair_palette")
+        if not ramp is Array or ramp.size()!=4:return "Invalid hair palette"
+        for color in ramp:
+            if not number(color) or float(color)<0. or float(color)>4294967295. or float(color)!=floor(float(color)):return "Invalid hair color"
     return ""
 
 static func load_profile(path:String)->Dictionary:
@@ -46,7 +64,30 @@ static func load_profile(path:String)->Dictionary:
     for key in SHAPE_KEYS:parsed.shape[key]=float(parsed.shape[key])
     for row in parsed.palette:
         for i in row.size():row[i]=int(row[i])
+    if parsed.has("appearance"):
+        for i in 4:parsed.appearance.hair_palette[i]=int(parsed.appearance.hair_palette[i])
     return parsed
+
+# Save a new profile atomically enough for this single-writer studio.
+# Reject existing IDs, including an interrupted prior staging file.
+static func persist(path:String,d:Dictionary)->Error:
+    if not problem(d).is_empty():return ERR_INVALID_DATA
+    var staging:String=path+".tmp"
+    if FileAccess.file_exists(path) or FileAccess.file_exists(staging):return ERR_ALREADY_EXISTS
+    var f:=FileAccess.open(staging,FileAccess.WRITE)
+    if f==null:return FileAccess.get_open_error()
+    f.store_string(JSON.stringify(d,"  ",true,true))
+    var err:Error=f.get_error()
+    f.close()
+    if err!=OK or load_profile(staging).is_empty():
+        DirAccess.remove_absolute(staging)
+        return ERR_FILE_CORRUPT
+    if FileAccess.file_exists(path):
+        DirAccess.remove_absolute(staging)
+        return ERR_ALREADY_EXISTS
+    err=DirAccess.rename_absolute(staging,path)
+    if err!=OK:DirAccess.remove_absolute(staging)
+    return err
 
 static func unit_shape(shape:Dictionary)->bool:
     for key in SHAPE_KEYS:

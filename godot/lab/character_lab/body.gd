@@ -5,7 +5,9 @@ const Profile=preload("res://lab/character_lab/profile.gd")
 const SpatialBody=preload("res://lab/spatial_lab/spatial_body.gd")
 const FK=preload("res://lab/spatial_lab/spatial_fk.gd")
 const Support=preload("res://lab/spatial_lab/spatial_support.gd")
+const Appearance=preload("res://lab/character_lab/appearance.gd")
 var spatial=SpatialBody.new()
+var appearance=Appearance.new()
 
 static func scale_for(id:String,s:Dictionary)->Vector3:
     match id:
@@ -88,8 +90,29 @@ static func apply_shape(parts:Array,s:Dictionary)->void:
 
 func make(r,pose:Dictionary,d:Dictionary)->Array:
     if not Profile.problem(d).is_empty() or not r.spatial_enabled:return []
-    if Profile.unit_shape(d.shape):return spatial.make(r,pose)
+    var look:Dictionary=Profile.look(d)
+    var unit:bool=Profile.unit_shape(d.shape)
+    if unit and not look.hair and not look.collar and not look.joints:return spatial.make(r,pose)
     var q=preview_rig(r,d,pose)
     var parts:Array=spatial.shape_rows(pose)
-    apply_shape(parts,d.shape)
-    return spatial.make_from_rows(q,pose,parts,float(d.shape.hand),float(d.shape.foot))
+    if not unit:apply_shape(parts,d.shape)
+    var out:Array=spatial.make_from_rows(q,pose,parts,float(d.shape.hand),float(d.shape.foot))
+    appearance.append_layers(out,q,parts,look)
+    return out
+
+static func orbit(r,angle:float):
+    var display=FK.new()
+    display.spatial_enabled=true
+    var u:int=roundi(angle*FK.TURN/360.)
+    var basis:Basis=FK.yaw_basis(u)
+    display.yaw_units=r.yaw_units+u
+    var center:Vector3=r.point3("hips")
+    for id in r.ids_in_order():
+        var p:Vector3=center+basis*(r.point3(id)-center)
+        display._rest[id]=r.rest_offset_xyz(id)
+        display.joint_xyz[id]=p
+        display.points[id]=Vector2(p.x,p.y)
+        display.joint_basis[id]=basis*r.joint_basis[id]
+    for side in ["far","near"]:
+        if r.foot_basis_override.has(side):display.foot_basis_override[side]=basis*r.foot_basis_override[side]
+    return display
