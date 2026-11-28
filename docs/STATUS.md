@@ -1,8 +1,35 @@
-# Status — 2026-11-24, verified implementation 0ba5552
+# Status — 2026-11-29, native development branch `local/pixelfx-native-engine`
+Current parent baseline: `dffa9d4`; original PixelFX submodule and public upstream `main` both resolve to `5294518ce7c72e48b6100a744596e0acf57f2826` (v0.3.1). The original source is current and remains untouched.
+
+## Current native development result — 2026-11-29
+- Added an exact native algorithmic port of `impacts/crit-hit`, including shared RNG interleaving, 120 Hz state stepping through Native Runtime, starburst keyframes, segmented shock ring, flare, sparks, shards and additive lights.
+- Added reusable `impact_shapes.gd` geometry derived from the upstream impact helpers.
+- Extended ordered C++ Painter batch with `glow_line` and `glow_ring`; GDScript fallback replays both operations in order. Added deferred shared batching (`render_batch_many`) so multiple effect instances reuse one color/light buffer detach and one extension call.
+- Golden fixture is generated from the locked upstream JavaScript (`tools/make_crit_hit_fixture.mjs`). Local Windows Godot 4.4.1 result: 28 frames, zero mismatched packed color/light pixels in GDScript and C++ modes. C++ mode: 25 accelerated batches, zero rejected; observed p95 draw CPU 3.835–5.027 ms vs 26.971–30.819 ms GDScript on one 216×136 effect.
+- Added a two-fighter fixture: two independently seeded, mirrored Critical Hit instances with overlapping shock rings compose into one 360×136 Painter. All 28 combined color/light frames match upstream exactly; shared C++ batch p95 draw CPU 8.048–9.703 ms, 25 native calls for 50 effect groups, zero rejects; GDScript p95 46.348 ms in the latest run. Older per-effect batching used 50 native calls and measured 14.186 ms p95 in one run.
+- Added `lab/crit_hit.tscn` to the existing toolkit lab (`T` shortcut), with live Native Runtime/Surface preview and backend/mirror/replay controls. Local headless scene smoke passed.
+- Added single/multi effect fixture tests and scene smoke to verify, C++, package and fast-core workflows. These workflow edits are not yet verified by a GitHub Actions run.
+- Timings measure draw CPU only in golden tests (not update or Surface.present); the preview measures update + draw + Surface.present CPU submission. GPU completion is not measured. These are local Windows host results, not target-hardware or full-game FPS claims.
+
+## Current limitations
+- Seven native authored effect implementations are tracked: Ball Lightning, Chain Lightning, Electrified, Critical Hit, Sword Slash, Blunt Hit, Arcane Beam. This is not a 244-effect native rewrite; 244/244 effect and 73/73 act smoke checks belong to the original QuickJS compatibility route.
+- Sword/Blunt local Godot 4.4.1 reference: 104/104 exact frames including seed-37 mirror/rotation/light. Arcane Beam: 63/72 exact, remaining 13 packed RGB differences at most 1/255, no alpha/light differences. Local GDScript default draw p95 in first run: Sword 14.44 ms; Blunt 14.364 ms; Beam 69.867 ms. Simulation update p95 0.635, 0.536, 0.031 ms respectively. New C++ commands and captures not yet verified. Beam is pure analytic, not cached atlas; optional adjustable length is adaptation.
+- Frost Nova and Small Explosion remain next implementation targets: layered ice crystal growth/melt and multi-stage fire/debris/smoke/brand lifecycle respectively. No new native parity claim for either.
+- The original actor rig/poses and full `act.js` choreography are not natively ported. Native Actor currently supports stock masks and image-derived masks.
+- Native Runtime is an effect lifecycle wrapper, not yet a handle/pool/snapshot/restore manager. Motion/Combat should own deterministic simulation and feed events/transforms into VFX.
+- Native simulation uses host caps (512 particles, 512 bits, 64 lights) and a floor callback, not arbitrary wall/shape collision.
+- Callback `shade` and soft-disc paths remain GDScript; C++ batch covers selected raster operations only.
+- Surface uses separate color/light textures; transparent composition, GPU upload, cold first cast, full two-fighter combat scene and target-hardware stress are not yet proven. Two simultaneous effect instances have exact CPU-buffer parity only.
+
+Historical cross-platform CI evidence is listed below. The new Critical Hit and batch opcode changes still require a GitHub Actions run before claiming Windows/Linux CI parity.
+
+---
+
+## Historical baseline — 2026-11-24
 Latest implementation test: https://github.com/Mefits/pixelfxGadot/actions/runs/45382920708
 Portable package: https://github.com/Mefits/pixelfxGadot/actions/runs/45382920708/artifacts/14913418629
 
-## Verified
+## Verified historical baseline
 - Original pinned commit 5294518ce7c72e48b6100a744596e0acf57f2826; MIT notices retained. Portable snapshot contains 300 original files (effect sources, core, tools, docs/skill), seven exported clips. Offline regeneration from snapshot verified.
 - Six Node unit tests; seven original exports / 614 frames. Max CPU composition difference 0 on three opaque backgrounds.
 - Godot 4.4.1 clip smoke: all seven clips. Actual GL capture of Chain Lightning at three times on two backgrounds: max RGB difference 1/255.
@@ -12,10 +39,8 @@ Portable package: https://github.com/Mefits/pixelfxGadot/actions/runs/4538292070
 - Live interactive lab: automated scene smoke passed. Full visual quality judgment and representative hardware test still needed.
 ## Performance (Linux GitHub-hosted runner, headless CPU)
 Benchmark: 160x112, one seeded bolt + steady sparks, 120 measured frames, excluding GPU upload. Original GDScript port p95 23.957 ms (55a24ca); first optimized p95 17.874 ms (73d9a8d); current p95 18.251 ms, p50 15.089, p99 18.586, max 23.022. Current stage p95: shape/clear 0.591 ms, ink/glow 16.120 ms, particles 1.561 ms, conversion 0.011 ms. Values are not target laptop FPS. The GDScript reference remains slow; the optional compiled bolt kernel is measured below. Use original offline clips when dynamic endpoints are unnecessary.
-## Remaining
-- Port remaining Painter primitives, callbacks, sprite/mask/text, native effect lifecycle, actor rig and moves, Blazes and other helpers; complete authored native effects.
-- Accelerate ink/glow while preserving golden fixtures. Next priority: optional compiled GDExtension kernel (C++), with GDScript reference as fallback; benchmark before choosing default. The compiled bolt kernel is implemented and verified below.
-- Add actual multi-instance GPU stress test, first-cast warmup, in-game collision adaptation and human visual review.
+## Historical remaining at 2026-11-24 (superseded by current limitations above)
+- Full native actor rig/act port, multi-instance GPU stress test, first-cast warmup, in-game collision adaptation and human visual review.
 - Combined front/back in offline atlas; stock actor pixels in actor-dependent clips; per-clip multi-effect blend order may differ from original shared frame. These are known limitations, not parity claims.
 
 ## Compiled raster — verified 2026-11-24

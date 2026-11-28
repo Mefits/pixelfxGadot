@@ -1,26 +1,63 @@
-# Native reference runtime
-Direct ports of locked PixelFX (MIT, Patch/Hugo Duprez): math/hash/RNG; integer palette operations; Painter's Bayer writes, true alpha blending, transform, line, radial glow and constant-color circle/disc/ellipse/ring/rect/beam; lightning zigzag/bowed/stroke/crackle; all 12 particle types, Lights and Bits.
-Native tests compare original JS output, including exact packed color and light. See STATUS.md for measured results and limitations. Remaining Painter API, full effect lifecycle, actor masks/rig and complete authored native effect ports are not finished.
-Native Surface uses two persistent textures and packed int32 bulk conversion. Live lightning scene (L from lab) is a custom moving-endpoint composition using these source primitives, not original Chain Lightning choreography. Particle cap is host policy; tests stay below cap. Current CPU reference remains expensive: ink/glow is the next optimization target. Do not use for many simultaneous effects until profiled. Original offline player remains the preferred production path where interactivity is unnecessary.
-Run node tools/make_native_fixture.mjs, node tools/make_particles_fixture.mjs and node tools/make_bits_fixture.mjs after setup, then Godot headless scripts res://tests/native.gd, res://tests/particles.gd and res://tests/bits.gd. Benchmark res://tests/native_benchmark.gd. No GPU upload measured by the benchmark.
+# Native PixelFX engine
 
+This is the native Godot implementation of the locked upstream PixelFX source (`original/pixelfx`, MIT, commit `5294518ce7c72e48b6100a744596e0acf57f2826`). The submodule matches upstream `main`/v0.3.1; do not advance or edit it as part of native development.
 
-## Compiled raster — verified 2026-11-24
-C++ stroke/crackle preserves the original priority ink, dither, additive light and double-precision coordinate transforms. GDScript geometry/particles are unchanged. It remains optional; no binary is necessary for offline clips or reference mode.
-Build and tests (both Linux x86-64 and Windows x86-64): https://github.com/Mefits/pixelfxGadot/actions/runs/45385289890 (implementation 87585dd).
-- Original JS fixtures: 3 seeded bolts, exact color and light buffers; 6 successful C++ calls, no rejection on each OS.
-- Extra layered comparison versus tested GDScript reference: 32/32 cases, 64 accelerated calls, no rejection on each OS.
-- Same-job benchmark, 160x112, 120 measured frames, one bolt plus steady sparks, no GPU upload:
-  - Linux: GDScript p95 13.940 ms, C++ 1.800 ms; ink/glow 12.265 → 0.229 ms.
-  - Windows: GDScript p95 14.832 ms, C++ 2.021 ms; ink/glow 13.147 → 0.314 ms.
-- Windows cached-geometry raster-only p95 (320x180): 1/4/8/16 bolts = 0.200/0.675/1.334/3.115 ms. Linux = 0.153/0.435/0.963/1.939 ms.
-- New standalone kernel fixtures (714cc8e) add 32 direct upstream JS cases, including transform, clipping and shared buffers; standalone compile/test passed on both OS. Full subsequent workflow: https://github.com/Mefits/pixelfxGadot/actions/runs/45385382698.
-These are host-runner CPU measurements, not the user's laptop FPS. Particle rendering is the next largest cost; GPU upload, first cast, style switch and visual review remain to be measured in a representative game.
+## Native capabilities
 
-Use lightning.enable_acceleration(true) to select the tested optional backend. It exposes accelerated_calls and rejected_calls for validation. The lab chooses C++ automatically when installed; A switches. No accelerated particle rendering yet.
+- **Painter:** local/world transform, mirror/rotation, 4x4 Bayer ordered dither, true-alpha blend, pixel/line/rect/circle/ellipse/ring/beam/polygon/arc operations, callback shade/disc, sprites, masks, outline, text and additive light buffer.
+- **Math and colour:** upstream-compatible 32-bit hash/RNG, seeded streams, ramps, easing, value/noise/fBm and looping noise.
+- **Simulation:** all 12 upstream particle kinds, shared seeded RNG support, Bits (shard/chunk/drip), Lights, Blazes, ground callbacks and the upstream 120 Hz update contract.
+- **Geometry:** lightning path generation/stroke/crackle, simulation shapes and reusable impact geometry (`impact_shapes.gd`).
+- **Lifecycle:** `native/runtime.gd` provides option resolution, create/update/draw/back/front/stop/done; `effect_player.gd` adds time seeking for pure effects.
+- **Rendering:** persistent two-buffer Surface; optional C++ raster and ordered Painter batch with GDScript fallback.
 
-## Ordered Painter batch (development)
-Batch.gd records the unchanged particle, debris and light draw calls in order; a single C++ call handles dot/blend/line/glow/circle/disc. Physics, color logic and ordering stay in the reference implementation. Use var draw=batch.begin(painter); particles.draw(draw); lights.draw(draw); batch.finish(). Do not alter painter transform/fade or draw directly to painter while recording. Unsupported binaries return the original Painter; rejected batches replay the exact commands. Test counts ensure benchmarks actually use C++. Verification pending.
+## Authored native effect coverage
 
-## First full authored effect (development)
-Native effects/ball_lightning.gd is a direct port of original lightning/ball-lightning.js, including deterministic loop, wake, cycle motes, skin arcs, floor zap and physical spark flight. No actor required. Lab O opens it, A toggles backend. Golden fixture checks 120 frames of both color and light against actual upstream. CI verification pending.
+| Original ID | Native implementation | Verified reference |
+|---|---|---|
+| `lightning/ball-lightning` | `effects/ball_lightning.gd` | 120 frames, exact color + light |
+| `lightning/chain-lightning` | `effects/chain_lightning.gd` | 54 frames, exact color + light |
+| `lightning/electrified` | `effects/electrified.gd` | 120 frames, exact across two actor masks |
+| `impacts/crit-hit` | `effects/crit_hit.gd` | 28 frames, exact color + light; GDScript and C++ batch |
+| `melee/sword-slash` | `effects/sword_slash.gd` | 48/48 exact in local GDScript (default + transformed) |
+| `impacts/blunt-hit` | `effects/blunt_hit.gd` | 56/56 exact in local GDScript (default + transformed) |
+| `arcane/arcane-beam` | `effects/arcane_beam.gd` | 72 frames; 13 RGB rounding differences (max 1/255); alpha and light exact |
+
+This is a representative native port set, not a claim that all 244 upstream effects have been rewritten. The QuickJS compatibility backend can execute the original catalog; Native is the path being expanded and optimized for editable gameplay effects. Offline atlases remain suitable for fixed, non-interactive effects.
+
+## Ordered C++ Painter batch
+
+`native/batch.gd` records ordered commands and sends them to `PixelFXRaster` when available. Current operations: `dot/px`, `blend`, `line`, radial `glow`, `circle`, soft `disc`, `glow_line`, and `glow_ring`. The GDScript Painter is the fallback and the reference implementation. A rejected batch replays the same commands through that Painter. For multiple effects, inject one Batch via `_batch`, set `defer_finish=true`, draw each effect group, then call `flush()` once; `render_batch_many` changes transform per group while detaching the color/light buffers only once. Older extensions fall back to one `render_batch` call per group. Do not change Painter transform/fade, inspect buffers, or draw directly into Painter while recording.
+
+The `crit-hit` reference tests exercise both new glow operations and shared-RNG simulation. On this Windows Godot 4.4.1 host, one effect matched all 28 original frames exactly; observed p95 draw CPU was 27.0–30.8 ms in GDScript and 3.8–5.0 ms with C++ batch (25 accelerated calls, zero rejected). Two independently seeded, mirrored effects whose shock rings overlap in one shared 360x136 Painter also matched all 28 combined frames exactly; shared `render_batch_many` p95 draw CPU was 8.0–9.7 ms (25 native calls for 50 effect groups, zero rejected), versus 46.3 ms GDScript in the latest run. Before shared batching, the same test made 50 native calls and reached 14.2 ms p95 in one run. These timings exclude update and Surface.present/GPU upload; they are one local host, not target-hardware or full-combat FPS claims.
+
+The effect is available in the existing interactive toolkit lab: press `T` in `lab/main.tscn`. The preview uses Native Runtime, Surface and the optional C++ batch; `A` toggles backend, `M` mirrors, `Space` replays, `P` pauses and `Esc` returns.
+
+## Known limitations
+
+New reusable commands: tilted tapered crescent, radial alpha profile, hard ring, two-colour line profile. Organic shape helpers also include faceted rocks and polar lumpy blobs; these still use direct Painter writes. The original effects' act/pose metadata is preview choreography, never gameplay authority. Runtime.set_placement and set_actor allow host-supplied socket coordinates and masks. Beam length/width can be changed through set_dimensions, which is a game-specific adaptation outside the reference fixture.
+
+The three new effects are independently compared through tools/make_native_effects_fixture.mjs and tests/native_effects.gd. Fixtures preserve default and seed-37 mirrored/rotated color/light buffers. Beam alone permits at most 24 packed RGB differences per case, all channels <=1/255, with exact alpha/light; --strict disables that allowance. CPU measurements separate draw and update. New compiled kernels and cross-platform capture require CI verification.
+
+- Native `Actor` currently supports stock masks and image-derived masks; the original 3D IK/yaw/depth rig and full `act.js` choreography are not a Godot Skeleton2D port.
+- Native runtime is a small effect lifecycle wrapper, not yet a full handle/pool/snapshot/restore manager. Motion/Combat should own game simulation and feed deterministic transforms/events into VFX.
+- Native simulation caps (currently 512 particles, 512 bits, 64 lights) are host policy; upstream lists are not equivalently capped. Tests stay below those caps.
+- Ground callbacks model a floor as `y=f(x)`; arbitrary wall/shape collision is not implemented.
+- `shade` and callback-driven soft discs remain GDScript paths; not every Painter operation is accelerated by C++.
+- Surface has separate color/light textures. Transparent-background color+light composition and in-game GPU upload costs need further parity/stress tests.
+- Two simultaneous effect instances have exact CPU-buffer parity, but no target-laptop, cold-first-cast, full two-fighter combat scene or multi-instance GPU-upload performance claim exists yet.
+
+## Validation
+
+Generate golden fixtures from the immutable upstream source, never from Native output:
+
+```sh
+node tools/make_crit_hit_fixture.mjs
+node tools/make_crit_hit_multi_fixture.mjs
+godot --headless --path godot --script res://tests/crit_hit.gd
+godot --headless --path godot --script res://tests/crit_hit.gd -- --cpp
+godot --headless --path godot --script res://tests/crit_hit_multi.gd -- --cpp
+godot --headless --path godot --scene res://lab/crit_hit.tscn --quit-after 5
+```
+
+The full project workflows also verify original runtime, Painter, math, simulation, particles, Bits, native effects, C++ batch and package provenance. See `docs/STATUS.md` and `.github/workflows/` for the exact current evidence. All performance numbers must state host, frame size, CPU/GPU scope, and instance count.

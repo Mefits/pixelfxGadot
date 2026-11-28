@@ -41,6 +41,13 @@ struct Frame {
         int dx=std::abs(ex-sx),dy=-std::abs(ey-sy),stepx=sx<ex?1:-1,stepy=sy<ey?1:-1,err=dx+dy;
         while(true){put_screen(sx,sy,c,a);if(sx==ex&&sy==ey)break;int e2=2*err;if(e2>=dy){err+=dy;sx+=stepx;}if(e2<=dx){err+=dx;sy+=stepy;}}
     }
+    void line_profile(double x,double y,double bx,double by,uint32_t c0,uint32_t c1,double cut,double fade_at){
+        int sx=cell_x(x,y),sy=cell_y(x,y),ex=cell_x(bx,by),ey=cell_y(bx,by);
+        int dx=std::abs(ex-sx),dy=-std::abs(ey-sy),stepx=sx<ex?1:-1,stepy=sy<ey?1:-1,err=dx+dy;
+        int n=std::max(1,std::max(dx,-dy)),i=0;
+        while(true){double u=double(i++)/n;put_screen(sx,sy,u<cut?c0:c1,u<fade_at?1.:1.+fade_at-u);
+            if(sx==ex&&sy==ey)break;int e2=2*err;if(e2>=dy){err+=dy;sx+=stepx;}if(e2<=dx){err+=dx;sy+=stepy;}}
+    }
     void circle(double x,double y,double r,uint32_t c,double a,bool soft){
         if(r<(soft?.5:.6)){if(soft)blend_screen(cell_x(x,y),cell_y(x,y),c,a);else put(x,y,c,a);return;}
         double ax=INFINITY,ay=INFINITY,bx=-INFINITY,by=-INFINITY;
@@ -58,18 +65,96 @@ struct Frame {
         double cx=to_x(x,y),cy=to_y(x,y);
         int sx0=std::max(ox,int(std::floor(cx-r))),sx1=std::min(ox+w-1,int(std::ceil(cx+r)));
         int sy0=std::max(oy,int(std::floor(cy-r))),sy1=std::min(oy+h-1,int(std::ceil(cy+r)));
-        double factor=fade*light_k;
         for(int sy=sy0;sy<=sy1;++sy) {
             double dy=(sy+.5-cy)/r,dy2=dy*dy;
             for(int sx=sx0;sx<=sx1;++sx) {
                 double dx=(sx+.5-cx)/r,d=dx*dx+dy2;
                 if(d>=1) continue;
-                double f=1-std::sqrt(d),strength=f*f*k; strength*=factor;
-                if(strength<=.004) continue;
-                auto &prior=light[(sy-oy)*w+sx-ox];
-                auto channel=[&](int shift){return uint32_t(std::min(255.,double((prior>>shift)&255)+double((c>>shift)&255)*strength));};
-                prior=0xff000000u|(channel(16)<<16)|(channel(8)<<8)|channel(0);
+                double f=1-std::sqrt(d);
+                add_light(sx,sy,c,f*f*k);
             }
+        }
+    }
+    void add_light(int sx,int sy,uint32_t c,double strength) {
+        strength*=fade*light_k;
+        if(strength<=.004||sx<ox||sy<oy||sx>=ox+w||sy>=oy+h)return;
+        auto &prior=light[(sy-oy)*w+sx-ox];
+        auto channel=[&](int shift){return uint32_t(std::min(255.,double((prior>>shift)&255)+double((c>>shift)&255)*strength));};
+        prior=0xff000000u|(channel(16)<<16)|(channel(8)<<8)|channel(0);
+    }
+    void glow_line(double x0,double y0,double x1,double y1,double r,uint32_t c,double k) {
+        if(r<1||k<=.004)return;
+        double ax=to_x(x0,y0),ay=to_y(x0,y0),bx=to_x(x1,y1),by=to_y(x1,y1);
+        double dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy;
+        if(l2==0)l2=1e-9;
+        int x0s=std::max(ox,int(std::floor(std::min(ax,bx)-r))),x1s=std::min(ox+w-1,int(std::ceil(std::max(ax,bx)+r)));
+        int y0s=std::max(oy,int(std::floor(std::min(ay,by)-r))),y1s=std::min(oy+h-1,int(std::ceil(std::max(ay,by)+r)));
+        for(int sy=y0s;sy<=y1s;++sy)for(int sx=x0s;sx<=x1s;++sx){
+            double px=sx+.5,py=sy+.5;
+            double u=std::clamp(((px-ax)*dx+(py-ay)*dy)/l2,0.,1.);
+            double ex=ax+dx*u-px,ey=ay+dy*u-py,d=std::sqrt(ex*ex+ey*ey)/r;
+            if(d<1){double f=1-d;add_light(sx,sy,c,f*f*k);}
+        }
+    }
+    void glow_ring(double x,double y,double radius,double r,uint32_t c,double k) {
+        if(r<1||k<=.004)return;
+        double cx=to_x(x,y),cy=to_y(x,y),e=radius+r;
+        int x0s=std::max(ox,int(std::floor(cx-e))),x1s=std::min(ox+w-1,int(std::ceil(cx+e)));
+        int y0s=std::max(oy,int(std::floor(cy-e))),y1s=std::min(oy+h-1,int(std::ceil(cy+e)));
+        for(int sy=y0s;sy<=y1s;++sy)for(int sx=x0s;sx<=x1s;++sx){
+            double dx=sx+.5-cx,dy=sy+.5-cy;
+            double d=std::abs(std::sqrt(dx*dx+dy*dy)-radius)/r;
+            if(d<1){double f=1-d;add_light(sx,sy,c,f*f*k);}
+        }
+    }
+    void radial_profile(double cx,double cy,double r,uint32_t c,double a,double shape,bool soft) {
+        if(soft&&r<.5){blend_screen(cell_x(cx,cy),cell_y(cx,cy),c,a);return;}
+        if(r<=0)return;
+        double ax=INFINITY,ay=INFINITY,bx=-INFINITY,by=-INFINITY;
+        for(int j=0;j<4;++j){
+            double lx=cx+(j&1?r:-r),ly=cy+(j&2?r:-r),sx=to_x(lx,ly),sy=to_y(lx,ly);
+            ax=std::min(ax,sx);ay=std::min(ay,sy);bx=std::max(bx,sx);by=std::max(by,sy);
+        }
+        int x0=std::max(ox,int(std::floor(ax))),x1=std::min(ox+w-1,int(std::ceil(bx)));
+        int y0=std::max(oy,int(std::floor(ay))),y1=std::min(oy+h-1,int(std::ceil(by)));
+        double inner=std::max(0.,r-shape);
+        for(int sy=y0;sy<=y1;++sy)for(int sx=x0;sx<=x1;++sx){
+            double dx=((sx+.5-tx)*cs+(sy+.5-ty)*sn)*mirror-cx,dy=-(sx+.5-tx)*sn+(sy+.5-ty)*cs-cy;
+            double d2=dx*dx+dy*dy;
+            if(d2>r*r)continue;
+            if(soft){double d=std::sqrt(d2)/r;blend_screen(sx,sy,c,a*(1-d*d*shape));}
+            else if(d2>=inner*inner)put_screen(sx,sy,c,a);
+        }
+    }
+    void crescent(double cx,double cy,double radius,double width,double angle_start,double span,double direction,double age,double scale_y,double rotation,int ramp_size,const uint32_t *ramp) {
+        if(std::abs(span)<.02||width<.3||ramp_size<2||scale_y<=0)return;
+        double ca=std::cos(rotation),sa=std::sin(rotation),bounds=radius+2.;
+        double ax=INFINITY,ay=INFINITY,bx=-INFINITY,by=-INFINITY;
+        for(int j=0;j<4;++j){
+            double lx=cx+(j&1?bounds:-bounds),ly=cy+(j&2?bounds:-bounds);
+            double sx=to_x(lx,ly),sy=to_y(lx,ly);
+            ax=std::min(ax,sx);ay=std::min(ay,sy);bx=std::max(bx,sx);by=std::max(by,sy);
+        }
+        int x0=std::max(ox,int(std::floor(ax))),x1=std::min(ox+w-1,int(std::ceil(bx)));
+        int y0=std::max(oy,int(std::floor(ay))),y1=std::min(oy+h-1,int(std::ceil(by)));
+        constexpr double TAU=6.283185307179586476925286766559;
+        for(int sy=y0;sy<=y1;++sy)for(int sx=x0;sx<=x1;++sx){
+            double px=sx+.5,py=sy+.5;
+            double dx=((px-tx)*cs+(py-ty)*sn)*mirror-cx;
+            double dy=-(px-tx)*sn+(py-ty)*cs-cy;
+            double lx=dx*ca+dy*sa,ly=(-dx*sa+dy*ca)/scale_y;
+            double r=std::sqrt(lx*lx+ly*ly);
+            if(r>radius+.5||r<radius-width-1.)continue;
+            double u=std::fmod(direction*(std::atan2(ly,lx)-angle_start),TAU);
+            if(u<0)u+=TAU;
+            if(u>span)continue;
+            double v=u/span,w=width*std::pow(std::sin(3.1415926535897932384626433832795*std::pow(v,2.2)),.6);
+            if(w<.35)continue;
+            double q=(radius-r)/w;
+            if(q<0||q>1)continue;
+            int ci=(q<.22&&age<.5)?0:int(std::floor(q*(ramp_size-1)*.75+age*2.4-v*.8+.4+.5));
+            ci=std::clamp(ci,0,ramp_size-1);
+            put_screen(sx,sy,ramp[ramp_size-1-ci],std::min(1.,v/.4));
         }
     }
 };

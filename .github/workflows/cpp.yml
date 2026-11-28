@@ -1,7 +1,7 @@
 name: Optional C++ raster
 on:
   push:
-    branches: [main, feature/original-painter-fast]
+    branches: [main, feature/original-painter-fast, feature/native-pixelfx-engine]
     paths:
       - 'native_cpp/**'
       - 'godot/addons/pixelfx/**'
@@ -61,6 +61,8 @@ jobs:
       - run: node tools/make_particles_fixture.mjs
       - run: node tools/make_bits_fixture.mjs
       - run: node tools/make_ball_fixture.mjs
+      - run: node tools/make_crit_hit_fixture.mjs
+      - run: node tools/make_crit_hit_multi_fixture.mjs
       - if: runner.os == 'Linux'
         run: |
           curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
@@ -77,6 +79,27 @@ jobs:
           Set-Content -Path (Join-Path $exe.DirectoryName "godot.cmd") -Value ('@"' + $exe.FullName + '" %*')
           $exe.DirectoryName >> $env:GITHUB_PATH
       - run: godot --headless --path godot --editor --import
+      - run: node tools/make_native_effects_fixture.mjs
+      - run: godot --headless --path godot --script res://tests/native_effects.gd
+      - run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp
+      - name: Native and original GPU capture
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg
+          timeout 120s xvfb-run -a godot --path godot --rendering-method gl_compatibility --script res://tests/native_effects.gd -- --cpp --capture
+          for effect in sword_slash blunt_hit arcane_beam; do
+            for rate in 30 15; do
+              ffmpeg -v error -y -framerate "$rate" -i "reports/native-effects/${effect}_default/%04d.png" -vf "scale=iw*3:ih*3:flags=neighbor,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none" -loop 0 "reports/native-effects/${effect}-${rate}fps.gif"
+            done
+          done
+          printf '%s\n' "$GITHUB_SHA" > reports/native-effects/commit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-effects-${{ runner.os }}
+          path: reports/native-effects/
+          if-no-files-found: ignore
       - run: godot --headless --path godot --script res://tests/native.gd
       - run: godot --headless --path godot --script res://tests/original_accel.gd
       - run: godot --headless --path godot --script res://tests/original.gd
@@ -90,6 +113,11 @@ jobs:
       - run: godot --headless --path godot --script res://tests/bits.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/ball.gd
       - run: godot --headless --path godot --script res://tests/ball.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/crit_hit.gd
+      - run: godot --headless --path godot --script res://tests/crit_hit.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/crit_hit_multi.gd
+      - run: godot --headless --path godot --script res://tests/crit_hit_multi.gd -- --cpp
+      - run: godot --headless --path godot --scene res://lab/crit_hit.tscn --quit-after 5
       - run: godot --headless --path godot --script res://tests/chain.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/sim_helpers.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/electrified.gd -- --cpp
@@ -137,6 +165,8 @@ jobs:
       - run: node tools/make_particles_fixture.mjs
       - run: node tools/make_bits_fixture.mjs
       - run: node tools/make_ball_fixture.mjs
+      - run: node tools/make_crit_hit_fixture.mjs
+      - run: node tools/make_crit_hit_multi_fixture.mjs
       - run: npm install --no-package-lock --no-audit --no-fund
       - run: node tools/build_original_runtime.mjs
       - run: node tools/make_original_fixture.mjs
@@ -153,6 +183,9 @@ jobs:
           "$GODOT" --headless --path "$PROJECT" --script res://tests/painter_full.gd
           "$GODOT" --headless --path "$PROJECT" --script res://tests/core.gd
           "$GODOT" --headless --path "$PROJECT" --script res://tests/ball.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit_multi.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --scene res://lab/crit_hit.tscn --quit-after 5
           "$GODOT" --headless --path "$PROJECT" --script res://tests/chain.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/sim_helpers.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/electrified.gd -- --cpp

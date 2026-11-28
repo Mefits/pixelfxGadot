@@ -32,6 +32,9 @@ jobs:
       - run: node tools/make_particles_fixture.mjs
       - run: node tools/make_bits_fixture.mjs
       - run: node tools/make_ball_fixture.mjs
+      - run: node tools/make_crit_hit_fixture.mjs
+      - run: node tools/make_crit_hit_multi_fixture.mjs
+      - run: node tools/make_native_effects_fixture.mjs
       - run: node tools/package.mjs
       - name: Validate portable snapshot and regenerate one clip offline
         run: |
@@ -68,6 +71,14 @@ jobs:
         run: godot --headless --path godot --script res://tests/bits.gd
       - name: Full native Ball Lightning parity
         run: godot --headless --path godot --script res://tests/ball.gd
+      - name: Full native Critical Hit parity
+        run: godot --headless --path godot --script res://tests/crit_hit.gd
+      - name: Two-fighter native Critical Hit parity
+        run: godot --headless --path godot --script res://tests/crit_hit_multi.gd
+      - name: Native Critical Hit lab scene smoke
+        run: godot --headless --path godot --scene res://lab/crit_hit.tscn --quit-after 5
+      - name: Native combat and energy effect parity
+        run: godot --headless --path godot --script res://tests/native_effects.gd
       - name: Original custom effect replay
         run: godot --headless --path godot --script res://tests/custom.gd
       - name: Custom workshop smoke

@@ -33,7 +33,7 @@ func _ready() -> void:
     add_child(layer)
     var heading := Label.new()
     heading.position = Vector2(24, 14)
-    heading.text = "PIXELFX / ORIGINAL RENDER LAB"
+    heading.text = "PIXELFX / GODOT TOOLKIT LAB"
     heading.add_theme_font_size_override("font_size", 22)
     layer.add_child(heading)
     menu = OptionButton.new()
@@ -45,9 +45,9 @@ func _ready() -> void:
     layer.add_child(menu)
     status = Label.new()
     status.position = Vector2(24, 98)
-    status.text = "Click: play | B: background | M: mirror | Space: stress | C: clear | L: live | O: orb | K: workshop"
+    status.text = "Click: play | B: background | M: mirror | Space: stress | C: clear | L: live | O: orb | T: impact | K: workshop"
     if paths.is_empty():
-        status.text = "Run setup_windows.bat to export original effects, then reopen Godot."
+        status.text = "Original clips missing: run setup_windows.bat. Native previews: T impact | O orb | H chain | E electrified."
     layer.add_child(status)
     perf = Label.new()
     perf.position = Vector2(24, 124)
@@ -68,7 +68,7 @@ func _select(i: int) -> void:
     var clip = CLIP.read_clip(paths[i])
     if clip != null:
         clips[i] = clip
-        status.text = "Ready | Click: play | Space: stress | L: live | O: orb | K: workshop | H: chain | E: electrified | J: originals | B/M/C"
+        status.text = "Ready | Click: play | Space: stress | L: live | O: orb | T: impact | K: workshop | H: chain | E: electrified | J: originals | B/M/C"
     else:
         status.text = "Clip load failed; inspect import and manifest."
 
@@ -96,6 +96,8 @@ func _unhandled_input(event: InputEvent) -> void:
             get_tree().change_scene_to_file("res://lab/custom_effects.tscn")
         elif event.keycode == KEY_O:
             get_tree().change_scene_to_file("res://lab/ball_lightning.tscn")
+        elif event.keycode == KEY_T:
+            get_tree().change_scene_to_file("res://lab/crit_hit.tscn")
         elif event.keycode == KEY_L:
             get_tree().change_scene_to_file("res://lab/live_lightning.tscn")
         elif event.keycode == KEY_C:

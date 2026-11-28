@@ -39,8 +39,10 @@ var fire_ramp: Array
 var smoke_ramp: Array
 var hot: Array
 
-func _init(seed_value: int=1, ground_fn: Callable=Callable(), ramp: Array=[]) -> void:
-    rng=RNG.new(seed_value)
+func _init(seed_value: int=1, ground_fn: Callable=Callable(), ramp: Array=[], rng_override: Variant=null) -> void:
+    # Some original effects intentionally share one RNG between their choreography
+    # and particle births. Preserve that interleaving instead of silently forking it.
+    rng=rng_override if rng_override!=null else RNG.new(seed_value)
     ground=ground_fn
     var source: Array = ramp if not ramp.is_empty() else ["#fff3a6","#ffe26b","#ff8a2a","#f2561d"]
     sparks=PAL.fit(source,source.size())

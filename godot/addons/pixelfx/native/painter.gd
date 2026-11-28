@@ -40,6 +40,78 @@ func place(x: float, y: float, flip: bool = false, angle: float = 0.0) -> void:
     cs = cos(angle)
     sn = sin(angle)
 
+func restore_batch_config(cfg: PackedFloat64Array) -> void:
+    if cfg.size()!=11:
+        return
+    ox=int(cfg[2])
+    oy=int(cfg[3])
+    tx=cfg[4]
+    ty=cfg[5]
+    mirror=cfg[6]
+    cs=cfg[7]
+    sn=cfg[8]
+    fade=cfg[9]
+    light_k=cfg[10]
+
+func crescent(cx: float,cy: float,radius: float,width: float,angle_start: float,span: float,direction: float,age: float,scale_y: float,rotation: float,ramp: Array) -> void:
+    if absf(span)<0.02 or width<0.3 or ramp.size()<2 or scale_y<=0.0:
+        return
+    var n: int=ramp.size()
+    var ca: float=cos(rotation)
+    var sa: float=sin(rotation)
+    var bounds: float=radius+2.0
+    var ax: float=INF
+    var ay: float=INF
+    var bx: float=-INF
+    var by: float=-INF
+    for j in range(4):
+        var lx: float=cx+(bounds if (j&1)!=0 else -bounds)
+        var ly: float=cy+(bounds if (j&2)!=0 else -bounds)
+        var sx: float=to_x(lx,ly)
+        var sy: float=to_y(lx,ly)
+        ax=minf(ax,sx)
+        ay=minf(ay,sy)
+        bx=maxf(bx,sx)
+        by=maxf(by,sy)
+    var x0: int=maxi(ox,int(floor(ax)))
+    var x1: int=mini(ox+self.width-1,int(ceil(bx)))
+    var y0: int=maxi(oy,int(floor(ay)))
+    var y1: int=mini(oy+height-1,int(ceil(by)))
+    for sy in range(y0,y1+1):
+        var py: float=sy+0.5
+        for sx in range(x0,x1+1):
+            var px: float=sx+0.5
+            var dx: float=((px-tx)*cs+(py-ty)*sn)*mirror-cx
+            var dy: float=-(px-tx)*sn+(py-ty)*cs-cy
+            var lx: float=dx*ca+dy*sa
+            var ly: float=(-dx*sa+dy*ca)/scale_y
+            var r: float=sqrt(lx*lx+ly*ly)
+            if r>radius+0.5 or r<radius-width-1.0:
+                continue
+            var u: float=fmod(direction*(atan2(ly,lx)-angle_start),TAU)
+            if u<0.0:
+                u+=TAU
+            if u>span:
+                continue
+            var v: float=u/span
+            var w: float=width*pow(sin(PI*pow(v,2.2)),0.6)
+            if w<0.35:
+                continue
+            var q: float=(radius-r)/w
+            if q<0.0 or q>1.0:
+                continue
+            var ci: int=0 if q<0.22 and age<0.5 else int(floor(q*float(n-1)*0.75+age*2.4-v*0.8+0.9))
+            var c: int=int(ramp[n-1-clampi(ci,0,n-1)])
+            if c==0:
+                continue
+            var alpha: float=minf(1.0,v/0.4)*fade
+            if alpha<1.0 and alpha<=(float(BAYER[((sy&3)<<2)|(sx&3)])+0.5)/16.0:
+                continue
+            var index: int=(sy-oy)*self.width+(sx-ox)
+            if index>=0 and index<color.size():
+                var bits: int=c&0xffffffff
+                color[index]=bits-0x100000000 if bits>=0x80000000 else bits
+
 func to_x(x: float,y: float) -> float:
     return tx + x * mirror * cs - y * sn
 
@@ -139,6 +211,12 @@ func line(x0: float,y0: float,x1: float,y1: float,c: Variant,a: Variant=1.0) -> 
         if e2<=dx:
             err+=dx
             sy+=stepy
+
+## Two-step colour ramp and optional linear fading at the tail of a line.
+## Same Bresenham screen-cell progression as the general callback API.
+func line_profile(x0: float,y0: float,x1: float,y1: float,c0: int,c1: int,cut: float,fade_at: float=1.1) -> void:
+    line(x0,y0,x1,y1,func(u: float): return c0 if u<cut else c1,
+        func(u: float): return 1.0 if u<fade_at else 1.0+fade_at-u)
 
 func glow(x: float,y: float,r: float,c: int,k: float=0.5) -> void:
     if r<1.0 or k<=0.004:
@@ -242,6 +320,21 @@ func disc(cx: float,cy: float,r: float,c: Variant,a: Variant) -> void:
         blend(cx,cy,c,a)
     else:
         _radial(cx,cy,r,r,c,a,true)
+
+## Shared radial alpha profile: a*(1-d*d*falloff). No per-pixel Callable.
+func disc_profile(cx: float,cy: float,r: float,c: int,a: float,falloff: float=1.0) -> void:
+    if r<0.5:
+        blend(cx,cy,c,a)
+        return
+    var b: Rect2i=_bounds(cx-r,cy-r,cx+r,cy+r)
+    for sy in range(b.position.y,b.end.y):
+        for sx in range(b.position.x,b.end.x):
+            var dx: float=from_x(sx+0.5,sy+0.5)-cx
+            var dy: float=from_y(sx+0.5,sy+0.5)-cy
+            var d2: float=dx*dx+dy*dy
+            if d2<=r*r:
+                var d: float=sqrt(d2)/r
+                blend_px(sx,sy,c,a*(1-d*d*falloff))
 
 func ellipse(cx: float,cy: float,rx: float,ry: float,c: Variant,a: Variant=1.0) -> void:
     if c is Callable or a is Callable:
