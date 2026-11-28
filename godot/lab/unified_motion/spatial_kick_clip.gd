@@ -1,0 +1,59 @@
+extends RefCounted
+## Immutable sampled G20 kick. No runtime motion integrator or contact resolver.
+const Seq=preload("res://lab/spatial_lab/spatial_kick_014.gd")
+const Profile=preload("res://lab/spatial_lab/spatial_kick_profile_014.gd")
+const Entry=preload("res://lab/spatial_lab/spatial_motion_entry.gd")
+const FK=preload("res://lab/spatial_lab/spatial_fk.gd")
+const Body=preload("res://lab/spatial_lab/spatial_body.gd")
+const Support=preload("res://lab/spatial_lab/spatial_support.gd")
+var frames:Array=[]
+var marker:int=-1
+var rig=FK.new()
+var body=Body.new()
+var error:String=""
+
+func bake(art:Dictionary,mode:int=2,idle_phase:int=17)->bool:
+    frames=[]
+    error=""
+    marker=-1
+    if mode<1 or mode>3:return false
+    var seq=Seq.new()
+    seq.setup(art,mode,idle_phase)
+    for t in range(Seq.PRE+seq.attack_end+Seq.RECOVERY+1):
+        var q:Dictionary=seq.step(t)
+        if not q.accepted:
+            error="Rejected source sample %d"%t
+            frames=[]
+            return false
+        if t<Seq.PRE:continue
+        var s:Dictionary=seq.current.duplicate(true)
+        s.support_side=q.side
+        s.support_error=q.anchor_error
+        frames.append(s)
+    marker=Profile.HIT_TICKS[mode]
+    return true
+
+func sample(age:int)->Dictionary:
+    return frames[clampi(age,0,frames.size()-1)].duplicate(true)
+
+func load_frame(age:int)->Dictionary:
+    var s:Dictionary=sample(age)
+    Entry.write_exact(rig,s)
+    return s
+
+func point(age:int,id:String)->Vector2:
+    var s:Dictionary=sample(age)
+    var p:Vector3=s.xyz[id]
+    return Vector2(p.x,p.y)
+
+func toe(age:int,side:String)->Vector2:
+    var s:Dictionary=sample(age)
+    var p:Vector3=s.toes[side]
+    return Vector2(p.x,p.y)
+
+func parts(age:int)->Array:
+    var s:Dictionary=load_frame(age)
+    return body.make(rig,s.pose)
+
+func events(age:int)->Array:
+    return [{"kind":"strike","anchor":"foot_near"}] if age==marker else []
