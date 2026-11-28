@@ -2,6 +2,12 @@ extends Node2D
 const World=preload("res://lab/unified_010/world.gd")
 const View=preload("res://lab/unified_010/view.gd")
 var world
+var authored:Dictionary={}
+var authored_source:String="standard"
+var authored_status:String=""
+const Asset=preload("res://lab/authoring/asset.gd")
+const Diagnostic=preload("res://lab/combat_study_009/view.gd")
+var diagnostic_view=Diagnostic.new()
 var view=View.new()
 var sprite:Sprite2D
 var hud:Label
@@ -34,12 +40,12 @@ func _ready()->void:
     add_child(hud)
     var hint=Label.new()
     hint.position=Vector2(16,470)
-    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal off/on | X VFX | F8 pause | . step | R reset | +/- gap | Esc menu"
+    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal | X VFX | F8 pause | F9 M jab | . step | R reset | +/- gap | Esc menu"
     add_child(hint)
     reset()
     
 func reset()->void:
-    world=World.new(gap,true,profile,arsenal)
+    world=World.new(gap,true,profile,arsenal,1,authored)
     pending=[0,0]
     accum=0.
     last_result=""
@@ -65,18 +71,22 @@ func redraw()->void:
         return
     if sprite.texture==null:sprite.texture=ImageTexture.create_from_image(im)
     else:sprite.texture.update(im)
-    var data:Dictionary=preload("res://lab/combat_study_009/view.gd").new().hud(world)
+    var data:Dictionary=diagnostic_view.hud(world)
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
     hud.text="UNIFIED 0.10 | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
+    hud.text+=" | Jab: "+authored_source
+    if not authored_status.is_empty():hud.text+=" | "+authored_status
 
 func _process(dt:float)->void:
     if paused:return
     accum+=minf(dt,.1)
+    var changed:bool=false
     while accum>=1./60.:
         advance()
         accum-=1./60.
-    redraw()
+        changed=true
+    if changed:redraw()
 
 func _unhandled_input(e:InputEvent)->void:
     if not e is InputEventKey or not e.pressed or e.echo:return
@@ -102,6 +112,7 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_M:pending[1]=int(pending[1])|512
         KEY_X:view.enabled=not view.enabled;redraw()
         KEY_F8:paused=not paused
+        KEY_F9:toggle_authoring()
         KEY_PERIOD:
             if paused:advance();redraw()
         KEY_T:pending[0]=int(pending[0])|32
@@ -119,3 +130,23 @@ func _notification(what:int)->void:
     if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
         pending=[0,0]
         paused=true
+
+func toggle_authoring()->void:
+    if not authored.is_empty():
+        authored={}
+        authored_source="standard"
+        authored_status=""
+        reset()
+        return
+    var path:String=Asset.FOLDER+"jab.json"
+    if not FileAccess.file_exists(path):path=Asset.DIR+"jab.json"
+    var doc:Dictionary=Asset.read(path)
+    var problem:String=World.document_problem(doc)
+    if not problem.is_empty():
+        authored_status="M jab rejected: "+problem
+        redraw()
+        return
+    authored=doc
+    authored_source="M user" if path.begins_with("user://") else "M source"
+    authored_status=""
+    reset()

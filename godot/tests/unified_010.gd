@@ -1,7 +1,8 @@
-﻿extends SceneTree
+extends SceneTree
 const W=preload("res://lab/unified_010/world.gd")
 const V=preload("res://lab/unified_010/view.gd")
-const P=preload("res://lab/unified_motion/world.gd")
+const P=preload("res://lab/unified_motion/authored_world.gd")
+const Asset=preload("res://lab/authoring/asset.gd")
 var failures:Array[String]=[]
 var out:String=""
 var metrics:Dictionary={}
@@ -109,6 +110,12 @@ func run():
     var off=W.new(52.,true,2,false)
     for t in 40:off.step({"edge":512} if t==12 else {},{})
     check(off.fist_events.is_empty() and off.actors[1].hp==100,"arsenal disabled")
+    var doc:Dictionary=Asset.read(Asset.DIR+"jab.json")
+    var authored=W.new(26.,true,2,true,1,doc)
+    check(authored.authoring_error.is_empty() and not authored.authored_signature.is_empty(),"M jab compiled")
+    for t in 60:authored.step({"edge":1} if t==0 else {},{})
+    check(authored.actors[1].hp==92 and authored.contacts.size()==1,"M jab real contact in unified")
+    metrics.authored_jab={"hp":authored.actors[1].hp,"contacts":authored.contacts,"signature":authored.authored_signature}
     metrics.failures=failures
     if visual:
         var f:=FileAccess.open(out.path_join("metrics.json"),FileAccess.WRITE)
