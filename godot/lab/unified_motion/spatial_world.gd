@@ -59,12 +59,26 @@ func rule_for(action:String)->Dictionary:
 
 func capture(slot:int,cmd:Dictionary)->void:
     var s:Dictionary=actors[slot]
+    var state:Dictionary=spatial_slots[slot]
+    if freeze==0 and not state.is_empty() and not state.get("recover",false) and state.get("seed",{}).has("entry_travel"):
+        var path:Array=state.seed.entry_travel
+        var age:int=int(state.age)+1
+        if age<path.size() and float(path[age])-float(path[age-1])>approach_budget+.000001:
+            # Opponent motion can invalidate a preflighted root corridor.
+            # Cancel before its next frame, not by sliding planted toes or
+            # forcing the existing pushbox to teleport a fighter.
+            s.action=""
+            s.remaining=0
+            s.buffer=""
+            s.interrupt=true
+            interrupted(slot)
     var requested:String=str(cmd.get("action",""))
     var braking:bool=workshop_enabled and owned[slot] and walkers[slot].sprint_active and absf(walkers[slot].ground_speed)>.01
     var neutral:bool=not bool(cmd.get("forward",false)) and not bool(cmd.get("back",false)) and not bool(cmd.get("guard",false)) and not queued[slot]
     super.capture(slot,cmd)
     if not spatial_enabled:return
-    if s.buffer in SPATIAL_ACTIONS and not neutral:
+    var direct:bool=requested in SPATIAL_ACTIONS and moving_request(slot) and not bool(cmd.get("guard",false)) and not queued[slot]
+    if s.buffer in SPATIAL_ACTIONS and not neutral and not direct:
         # No hidden auto-brake or delayed ground move after a jump/guard.
         s.buffer=""
         return
@@ -76,14 +90,44 @@ func capture(slot:int,cmd:Dictionary)->void:
 
 func can_start(slot:int,action:String)->bool:
     if action in SPATIAL_ACTIONS:
-        if not spatial_enabled or actors[slot].remaining!=0 or actors[slot].guard or airborne(slot) or owns_controlled_flight(slot) or uses_down_geometry(slot) or absf(walkers[slot].ground_speed)>=.01 or float(actors[slot].push_v)!=0.:return false
+        if not spatial_enabled or actors[slot].remaining!=0 or actors[slot].guard or actors[slot].interrupt or queued[slot] or airborne(slot) or owns_controlled_flight(slot) or uses_down_geometry(slot) or float(actors[slot].push_v)!=0.:return false
         if spatial_slots[slot].get("recover",false):return false
-        return prepare_bridge(slot,action)
+        var moving:bool=absf(walkers[slot].ground_speed)>=.01
+        if moving and not moving_request(slot):return false
+        return prepare_bridge(slot,action,moving)
     return super.can_start(slot,action)
 
-func prepare_bridge(slot:int,id:String)->bool:
+func moving_request(slot:int)->bool:
+    # First qualified direct entry: forward sprint, either fighter.
+    # Backpedal/flight retain the existing rejected or brake-first paths.
+    return workshop_enabled and owned[slot] and walkers[slot].sprint_active and walkers[slot].ground_speed>.01 and walkers[slot].direction==1 and inputs[slot]==1 and sprints[slot]
+
+func moving_seed(slot:int)->Dictionary:
+    var source=walkers[slot]
+    var w=Walk.new({},source.profile,source.programs)
+    w.snapshot_asset_signature=Snapshot.asset_signature(source)
+    if not Snapshot.restore(w,Jump.new(),Snapshot.save(source,jumps[slot],true)):return {}
+    w.x=(root_x(slot)-float(origins[slot]))*facing(slot)
+    var origin:float=w.x
+    var travel:Array=[]
+    var first_pose:Dictionary={}
+    for age in 18:
+        w.step(0,false)
+        travel.append(w.x-origin)
+        if age==0:first_pose=w.pose.duplicate(true)
+        if absf(w.ground_speed)<.01:
+            if travel.size()<2 or float(travel[-1])>approach_budget+.000001:return {}
+            return {"pose":first_pose,"previous":players[slot].final_pose.duplicate(true),"lead":source.guard_lead,"end_pose":w.pose.duplicate(true),"entry_travel":travel,"entry_speed":source.ground_speed}
+    return {}
+
+func prepare_bridge(slot:int,id:String,moving:bool=false)->bool:
     var p=players[slot]
     var seed:Dictionary={"pose":p.final_pose.duplicate(true),"previous":p.previous.duplicate(true),"lead":walkers[slot].guard_lead}
+    if moving:
+        seed=moving_seed(slot)
+        if seed.is_empty():
+            bridge_reject[slot]="incompatible moving root corridor"
+            return false
     var cached:Dictionary=bridge_preflight[slot]
     if cached.get("id","")==id and cached.get("seed",{})==seed:return cached.accepted
     var memo:Dictionary=bridge_memo[slot]
@@ -92,7 +136,7 @@ func prepare_bridge(slot:int,id:String)->bool:
         bridge_reject[slot]=""
         return true
     var bridge=SpatialBridge.new()
-    var lifted:Dictionary=bridge.lifted(seed.pose)
+    var lifted:Dictionary=bridge.lifted(p.final_pose)
     var xy:float=0.
     for joint in lifted.xyz:
         var q:Vector3=lifted.xyz[joint]
@@ -136,12 +180,16 @@ func advance_positions()->void:
                 continue
             spatial_slots[i].age=players[i].age-1
             var s:Dictionary=spatial_slots[i]
+            var travel:Array=s.seed.get("entry_travel",[])
+            if s.age<travel.size():
+                var delta:float=float(travel[s.age])-(0. if s.age==0 else float(travel[s.age-1]))
+                actors[i].x=float(actors[i].x)+delta*facing(i)
             if s.get("bridge",false) and s.age==spatial_clips[s.id].frames.size()-1:
                 # Exact aligned legacy endpoint. Hand ownership back to
                 # the original Walk controller without resetting to idle.
                 var w=walkers[i]
                 w.x=(root_x(i)-float(origins[i]))*facing(i)
-                w.pose=s.seed.pose.duplicate(true)
+                w.pose=s.seed.get("end_pose",s.seed.pose).duplicate(true)
                 w.previous_pose=w.pose.duplicate(true)
                 w.rig.evaluate(w.pose)
                 w.paths=SpatialTraining.Punch.pose_intent(w.pose,w.rig).paths
