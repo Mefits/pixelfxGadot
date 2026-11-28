@@ -18,6 +18,9 @@ All seven are verified offline exports. Chain Lightning and Electrified now also
 | lightning/chain-lightning | godot/addons/pixelfx/effects/chain_lightning.gd | 54/54 frames exact against original JS |
 | lightning/electrified | godot/addons/pixelfx/effects/electrified.gd | 120/120 frames exact across two actor masks |
 | impacts/crit-hit | godot/addons/pixelfx/effects/crit_hit.gd | 28/28 frames exact against original JS; GDScript and C++ batch on local Windows |
+| melee/sword-slash | godot/addons/pixelfx/effects/sword_slash.gd | 48/48 frames exact on Windows/Linux CI, both backends |
+| impacts/blunt-hit | godot/addons/pixelfx/effects/blunt_hit.gd | 56 frames, bounded RGB rounding variance (max 1/255); exact alpha/light |
+| arcane/arcane-beam | godot/addons/pixelfx/effects/arcane_beam.gd | 72 frames, bounded RGB rounding variance (max 1/255); exact alpha/light |
 
 Ball Lightning: size 136×104 art pixels, pivot (68,92), duration 4 s, 30 FPS, loops, seed/palette/spark palette. Open O in the main lab. Geometry follows the authored loop; it is not a collision-aware projectile yet.
 

@@ -2,18 +2,22 @@
 Current parent baseline: `dffa9d4`; original PixelFX submodule and public upstream `main` both resolve to `5294518ce7c72e48b6100a744596e0acf57f2826` (v0.3.1). The original source is current and remains untouched.
 
 ## Current native development result — 2026-11-29
+- Verified source checkpoint: `3f3403ed1754a2e2c22d5d8d40ad311715b642c2`, remote branch `feature/native-pixelfx-engine`. Native core CI run 46201041000 passed; Linux and Windows C++ jobs of run 46201041006 passed. Package job was still running at the time of recording.
+- Sword Slash (48 frames), Blunt Hit (56), Arcane Beam (72): independent original-JS fixtures, default and mirrored/rotated seed 37. Both CI backends and platforms show exact Sword buffers, Blunt 18/13 and Beam 13/0 differing packed RGB pixels per case, maximum channel delta 1/255; no alpha/light differences or rejected native calls. This is bounded visual parity, not strict byte parity for Blunt/Beam. Strict mode remains available.
+- Linux CI default draw p95 GDScript/C++ (ms): Sword 12.260/0.933; Blunt 13.436/5.786; Beam 56.769/12.775; Critical 32.106/5.677; two overlapping Critical Hits 60.442/11.517. Windows C++ respectively 1.173, 6.808, 15.742, 6.974, 14.301 ms. Draw only, excludes simulation and GPU presentation. Linux C++ update p95 for Sword/Blunt/Beam: 0.306/0.289/0.010 ms.
+- Actual Godot OpenGL comparative captures (original left, native right) and normal/half-speed GIFs: https://github.com/Mefits/pixelfxGadot/actions/runs/46201041006/artifacts/15285860847 . Linux artifact is from verified checkpoint above. Local Windows captures at f3a0939 are separately saved under visual-results/Native PixelFX/f3a0939-20261128T231712Z.
 - Added an exact native algorithmic port of `impacts/crit-hit`, including shared RNG interleaving, 120 Hz state stepping through Native Runtime, starburst keyframes, segmented shock ring, flare, sparks, shards and additive lights.
 - Added reusable `impact_shapes.gd` geometry derived from the upstream impact helpers.
 - Extended ordered C++ Painter batch with `glow_line` and `glow_ring`; GDScript fallback replays both operations in order. Added deferred shared batching (`render_batch_many`) so multiple effect instances reuse one color/light buffer detach and one extension call.
 - Golden fixture is generated from the locked upstream JavaScript (`tools/make_crit_hit_fixture.mjs`). Local Windows Godot 4.4.1 result: 28 frames, zero mismatched packed color/light pixels in GDScript and C++ modes. C++ mode: 25 accelerated batches, zero rejected; observed p95 draw CPU 3.835–5.027 ms vs 26.971–30.819 ms GDScript on one 216×136 effect.
 - Added a two-fighter fixture: two independently seeded, mirrored Critical Hit instances with overlapping shock rings compose into one 360×136 Painter. All 28 combined color/light frames match upstream exactly; shared C++ batch p95 draw CPU 8.048–9.703 ms, 25 native calls for 50 effect groups, zero rejects; GDScript p95 46.348 ms in the latest run. Older per-effect batching used 50 native calls and measured 14.186 ms p95 in one run.
 - Added `lab/crit_hit.tscn` to the existing toolkit lab (`T` shortcut), with live Native Runtime/Surface preview and backend/mirror/replay controls. Local headless scene smoke passed.
-- Added single/multi effect fixture tests and scene smoke to verify, C++, package and fast-core workflows. These workflow edits are not yet verified by a GitHub Actions run.
+- Added single/multi effect fixture tests and scene smoke to verify, C++, package and fast-core workflows. Both OS native C++ jobs and fast-core run passed at 3f3403e; package completion not yet recorded.
 - Timings measure draw CPU only in golden tests (not update or Surface.present); the preview measures update + draw + Surface.present CPU submission. GPU completion is not measured. These are local Windows host results, not target-hardware or full-game FPS claims.
 
 ## Current limitations
 - Seven native authored effect implementations are tracked: Ball Lightning, Chain Lightning, Electrified, Critical Hit, Sword Slash, Blunt Hit, Arcane Beam. This is not a 244-effect native rewrite; 244/244 effect and 73/73 act smoke checks belong to the original QuickJS compatibility route.
-- Sword/Blunt local Godot 4.4.1 reference: 104/104 exact frames including seed-37 mirror/rotation/light. Arcane Beam: 63/72 exact, remaining 13 packed RGB differences at most 1/255, no alpha/light differences. Local GDScript default draw p95 in first run: Sword 14.44 ms; Blunt 14.364 ms; Beam 69.867 ms. Simulation update p95 0.635, 0.536, 0.031 ms respectively. New C++ commands and captures not yet verified. Beam is pure analytic, not cached atlas; optional adjustable length is adaptation.
+- Sword/Blunt local Godot 4.4.1 reference: 104/104 exact frames including seed-37 mirror/rotation/light. Arcane Beam: 63/72 exact, remaining 13 packed RGB differences at most 1/255, no alpha/light differences. CI cross-platform rounding variance and compiled draw performance are recorded above. Beam is pure analytic, not cached atlas; optional adjustable length is adaptation.
 - Frost Nova and Small Explosion remain next implementation targets: layered ice crystal growth/melt and multi-stage fire/debris/smoke/brand lifecycle respectively. No new native parity claim for either.
 - The original actor rig/poses and full `act.js` choreography are not natively ported. Native Actor currently supports stock masks and image-derived masks.
 - Native Runtime is an effect lifecycle wrapper, not yet a handle/pool/snapshot/restore manager. Motion/Combat should own deterministic simulation and feed events/transforms into VFX.
@@ -21,7 +25,7 @@ Current parent baseline: `dffa9d4`; original PixelFX submodule and public upstre
 - Callback `shade` and soft-disc paths remain GDScript; C++ batch covers selected raster operations only.
 - Surface uses separate color/light textures; transparent composition, GPU upload, cold first cast, full two-fighter combat scene and target-hardware stress are not yet proven. Two simultaneous effect instances have exact CPU-buffer parity only.
 
-Historical cross-platform CI evidence is listed below. The new Critical Hit and batch opcode changes still require a GitHub Actions run before claiming Windows/Linux CI parity.
+Historical cross-platform CI evidence is listed below. The checkpoint above is verified independently of any newer worktree changes.
 
 ---
 
