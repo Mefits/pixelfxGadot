@@ -208,6 +208,8 @@ Composer VFX в первой интеграции поддерживает то�
 - эти изменения не входят в базовый commit `6cf8c20` и не должны быть затёрты, cherry-pick-нуты поверх или использованы как основание для скрытой миграции;
 - отдельная чистая ветка документа `local/character-vfx-contract` создана от commit `6cf8c20`; в ней не редактируются `character_lab/*`, `spatial_lab/*`, `Aura Lab`, `Creature SDK runtime`, `Project-N` или `main`.
 
+При финальной read-only перепроверке Character Lab оставался на том же HEAD `6cf8c20`, но активная работа продолжилась: появились дополнительные untracked `preview_poses.gd` и `character_legacy_parity.gd`, а существующий diff вырос. Это ещё одна причина не переносить и не интегрировать данный контракт автоматически.
+
 Правила до завершения текущего Character Lab этапа:
 
 1. Один writer продолжает Character Lab в `local/character-001`; его незакоммиченные изменения принадлежат ему.
