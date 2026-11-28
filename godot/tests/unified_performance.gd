@@ -75,7 +75,7 @@ func simulate(id:String,commands:Array,samples:Array)->Dictionary:
         samples.append(elapsed)
     return outcome(w)
 
-func render_cpu(id:String,commands:Array,samples:Array)->Dictionary:
+func render_cpu(id:String,commands:Array,samples:Array,body_samples:Array,fx_samples:Array,overhead_samples:Array)->Dictionary:
     var w=make_world(id)
     var v=V.new()
     v.extended=true
@@ -91,6 +91,9 @@ func render_cpu(id:String,commands:Array,samples:Array)->Dictionary:
         var im:Image=v.render(w)
         var elapsed:int=Time.get_ticks_usec()-start
         samples.append(elapsed)
+        body_samples.append(int(v.body_us))
+        fx_samples.append(int(v.fx_us))
+        overhead_samples.append(maxi(0,elapsed-int(v.body_us)-int(v.fx_us)))
         check(im!=null,"native render "+id)
     return outcome(w)
 
@@ -156,10 +159,13 @@ func benchmark(id:String)->Dictionary:
     # Full discarded warm-up of all paths, including first attacks and FX.
     var warm:Dictionary=simulate(id,commands,[])
     check_outcome(id,warm)
-    check(render_cpu(id,commands,[])==warm,"warm-up render parity "+id)
+    check(render_cpu(id,commands,[],[],[],[])==warm,"warm-up render parity "+id)
     rollback(id,commands,[],windows(),windows(),windows(),[])
     var simulation:Array=[]
     var render:Array=[]
+    var render_body:Array=[]
+    var render_fx:Array=[]
+    var render_overhead:Array=[]
     var saves:Array=[]
     var restores:Dictionary=windows()
     var resims:Dictionary=windows()
@@ -168,11 +174,11 @@ func benchmark(id:String)->Dictionary:
     for _pass in rounds:
         check(simulate(id,commands,simulation)==warm,"simulation repeat "+id)
     for _pass in rounds:
-        check(render_cpu(id,commands,render)==warm,"render repeat "+id)
+        check(render_cpu(id,commands,render,render_body,render_fx,render_overhead)==warm,"render repeat "+id)
     for _pass in rounds:
         rollback(id,commands,saves,restores,resims,totals,bytes)
     bytes.sort()
-    return {"outcome":warm,"ticks_per_pass":commands.size(),"simulation_only":stats(simulation),"cpu_render_only":stats(render),"snapshot":stats(saves),"snapshot_bytes":{"p50":bytes[ceili(bytes.size()*.5)-1],"max":bytes[-1]},"restore_by_ticks":window_stats(restores),"resim_by_ticks":window_stats(resims),"restore_plus_resim_by_ticks":window_stats(totals)}
+    return {"outcome":warm,"ticks_per_pass":commands.size(),"simulation_only":stats(simulation),"cpu_render_only":stats(render),"render_breakdown":{"body":stats(render_body),"fx":stats(render_fx),"view_overhead":stats(render_overhead)},"snapshot":stats(saves),"snapshot_bytes":{"p50":bytes[ceili(bytes.size()*.5)-1],"max":bytes[-1]},"restore_by_ticks":window_stats(restores),"resim_by_ticks":window_stats(resims),"restore_plus_resim_by_ticks":window_stats(totals)}
 
 func run()->void:
     var args:=OS.get_cmdline_user_args()
