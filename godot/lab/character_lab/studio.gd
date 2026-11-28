@@ -221,7 +221,7 @@ func save_profile()->void:
     candidate.name=profile_name.text.strip_edges()
     var problem:=Profile.problem(candidate)
     if not problem.is_empty():status.text=problem;return
-    var path:=PROFILE_FOLDER+candidate.id+".json"
+    var path:String=PROFILE_FOLDER+str(candidate.id)+".json"
     # Keep preset and previous versions, require a fresh id on save.
     if FileAccess.file_exists(path):status.text="Такой ID уже сохранён; выберите новый.";return
     var f:=FileAccess.open(path,FileAccess.WRITE)
