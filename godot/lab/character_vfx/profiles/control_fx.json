@@ -1,0 +1,221 @@
+{
+  "schema": 1,
+  "id": "control_fx",
+  "name": "Mist and spectral wings",
+  "character_profile_id": "control",
+  "ambient": [
+    {
+      "id": "head_haze",
+      "socket": "head",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          -2,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "render_pass": "front_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "head_haze",
+        "seed": 617,
+        "layers": [
+          {
+            "type": "smoke",
+            "enabled": true,
+            "anchor": "origin",
+            "follow": false,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#b6c8d6",
+            "size": 2.3,
+            "end_size": 5.9799999999999995,
+            "alpha": 0.67,
+            "end_alpha": 0,
+            "speed": 16,
+            "end_speed": 9,
+            "count": 24,
+            "spread": 48,
+            "angle": -90,
+            "gravity": -8,
+            "glow": 0,
+            "x": 0,
+            "y": 0,
+            "curve": "ease out",
+            "collision": false,
+            "emitter": {
+              "rate": 14,
+              "life": 1,
+              "life_jitter": 0.2,
+              "shape": "disc",
+              "radius": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "shoulder_near_haze",
+      "socket": "shoulder_surface_near",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "render_pass": "front_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0.4,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "shoulder_near_haze",
+        "seed": 731,
+        "layers": [
+          {
+            "type": "smoke",
+            "enabled": true,
+            "anchor": "origin",
+            "follow": false,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#91bbcb",
+            "size": 2.1,
+            "end_size": 5.460000000000001,
+            "alpha": 0.61,
+            "end_alpha": 0,
+            "speed": 16,
+            "end_speed": 9,
+            "count": 24,
+            "spread": 48,
+            "angle": -90,
+            "gravity": -8,
+            "glow": 0,
+            "x": 0,
+            "y": 0,
+            "curve": "ease out",
+            "collision": false,
+            "emitter": {
+              "rate": 12,
+              "life": 0.9,
+              "life_jitter": 0.2,
+              "shape": "disc",
+              "radius": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "shoulder_far_haze",
+      "socket": "shoulder_surface_far",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1
+      },
+      "render_pass": "behind_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0.7,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "shoulder_far_haze",
+        "seed": 821,
+        "layers": [
+          {
+            "type": "smoke",
+            "enabled": true,
+            "anchor": "origin",
+            "follow": false,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#779db0",
+            "size": 2.1,
+            "end_size": 5.460000000000001,
+            "alpha": 0.61,
+            "end_alpha": 0,
+            "speed": 16,
+            "end_speed": 9,
+            "count": 24,
+            "spread": 48,
+            "angle": -90,
+            "gravity": -8,
+            "glow": 0,
+            "x": 0,
+            "y": 0,
+            "curve": "ease out",
+            "collision": false,
+            "emitter": {
+              "rate": 12,
+              "life": 0.9,
+              "life_jitter": 0.2,
+              "shape": "disc",
+              "radius": 2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "attachments": [
+    {
+      "id": "energy_wings",
+      "kind": "spatial_surface",
+      "sockets": [
+        "back_near",
+        "back_far"
+      ],
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 0.92
+      },
+      "render_pass": "shared_depth",
+      "asset_id": "energy_wing_pair",
+      "animation_id": "idle_wings"
+    }
+  ]
+}
