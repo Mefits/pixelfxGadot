@@ -213,10 +213,10 @@ Composer VFX в первой интеграции поддерживает то�
 Правила до завершения текущего Character Lab этапа:
 
 1. Один writer продолжает Character Lab в `local/character-001`; его незакоммиченные изменения принадлежат ему.
-2. Character VFX работа ограничена этим отдельным документом/веткой. Не запускать Godot, native build или тесты параллельно с активным Character Lab прогоном.
+2. Character VFX работа ограничена собственной веткой. Владелец отдельно разрешил изолированный рабочий прототип совместимости; это не разрешение менять Character Lab или вливать ветки. Не запускать Godot, native build или тесты параллельно с активным Character Lab/Unified прогоном.
 3. Не менять `profile.gd`, `body.gd`, `studio.gd`, `appearance.gd`, `spatial_fk.gd`, `vfx_runtime.gd`, `vfx_bindings.gd` и Aura 0.03 в рамках этого контракта.
 4. Не создавать новые сокеты в основном риге и не менять его topology до согласования с Character Lab owner.
-5. После чистого Character Lab checkpoint передать этот документ его владельцу для согласования socket IDs и snapshot API. Только после этого начинать отдельную реализацию Character VFX/Attachments.
+5. Изолированный прототип может использовать последний чистый checkpoint и read-only адаптер. После чистого Character Lab checkpoint передать этот документ его владельцу для согласования socket IDs и snapshot API перед интеграцией.
 6. Никаких автоматических merge/push. Документальная ветка не заменяет ревью и не считается интеграцией.
 
 ## 11. Что подтверждено, а что пока нет
@@ -227,7 +227,46 @@ Composer VFX в первой интеграции поддерживает то�
 
 **Предложение, ещё требующее согласования:** sidecar schema, точный API `get_attachment_pose`, производные `back_*`/`neck_base` sockets, depth passes, формат attachment geometry и runtime для постоянных циклических эффектов.
 
-**Не реализовано и не проверено:** Character VFX runtime, крылья, smoke на реальном Character Lab персонаже, Character Lab UI для выбора VFX profile, interleaved depth для Composer, нагрузка нескольких персонажей, PvP rollback presentation.
+**Статус после реализации:** см. раздел 12 и отдельный handoff. Character Lab UI для выбора VFX profile, interleaved depth для Composer, два одновременно оснащённых VFX бойца, произвольные attachment assets, квалификация текущего незакоммиченного Character Lab и сетевого PvP ещё не выполнены.
+
+## 12. Изолированный compatibility prototype — 28.11.2026
+
+Разрешён владельцем отдельным заданием. Реализация живёт в `godot/lab/character_vfx/`, только в `local/character-vfx-contract`. Чистая база Character Lab: `6cf8c203d5bee5fbaa68a26c16377f71f961ef96`. Aura 0.03 зафиксирована на `71eab0e`, код `4946342a`. Закреплённая цепочка исходников перенесена отдельным коммитом `cd849a4` для локального совместного запуска; сам Aura World и contact resolver не переписаны. Не объединять этот snapshot с активными ветками автоматически.
+
+| Компонент | Работающий срез |
+|---|---|
+| `sockets.gd` | Снимок решённых Vector3/Basis, именованные суставы, производные neck_base, shoulder_surface_near/far и back_near/far. Плечевые эмиттеры ориентированы по грудному поясу, а не вращению руки. |
+| `bridge.gd` | Тот же размеренный риг и те же Character Lab mesh primitives для сокетов и тела; четырём существующим профилям обеспечена точная primitive parity. Для Aura — presentation-only lift planar solved points: сохраняет авторитетные X/Y и hand_far marker, реконструирует Z/Basis. В бою пока только unit anatomy. |
+| `profile.gd`, `profiles/control_fx.json` | Независимый sidecar, три smoke-эмиттера, один pair attachment. Строгие binding/transform/period checks, Composer P.valid, уникальные IDs и ограничение перекрытия окон. Character Lab profile не изменяется. |
+| `runtime.gd` | Фиксированный 60 Hz presentation clock, до 960 тиков истории сокетов, детерминированные seeds, несколько живых окон на эмиттере, follow/birth position, локальные transforms. Сохраняет корректный префикс при rewind, перестраивает визуальное представление без воздействия на World. При отсутствии старых samples история ограничивается доступными позициями (warm-start, не точная история за пределами окна). |
+| `wings.gd` | Две анимированные swept surfaces из XYZ-треугольников, стабильные part IDs 100/101, shared body raster depth. Материалы пока непрозрачные, не физическая мембрана. |
+| `view.gd` | За/перед телом — Composer smoke, shared depth — крылья, Aura hand geometry + штатный native aura compositor — кулак без повторного расчёта контакта. Original cloak выключен для этого среза, чтобы не обводить крылья. Exact pose cache и integer crop без изменения пиксельной сетки. |
+| `scene.tscn` | Отдельный интерактивный preview: T turn/duel, 1–3 timings, Q/W/E individual smoke, F wings, A fist visual, R reset, Space pause. Не редактирует редактор Character Lab. |
+
+### Доказательства
+
+Кандидат `c1d509e`: PASS, 466 PNG. Повторный кандидат `240a1d85ad087a91b091b7f69e13676679b0f820`: PASS, чистый HEAD, `artifacts/test-240a1d8-20261128T201208972463Z`. Реальный native Godot 4.4.1, Windows; DLL SHA256 `5ce19010bc005a2a0bf435148458fdca70eeab82afab50d131b8a51a0388c4a1` из проверенного локального Aura 003 baseline с совпадающими исходниками runtime extension. Не отдельный rebuild/межплатформенный CI.
+
+- 120 turn frames (360° и moving root), 3 × 115 duel frames, один off frame. Native 792×360, 60 ticks/s. В каждом сценарии исходные PNG сохранены.
+- 2 643 независимых пикселя пересечения body/wings, 0 ошибок native depth ownership. Видимость обеих сторон: 22 593 / 26 602 пикселя по выбранным кадрам. Максимум 462 примитива при лимите 512.
+- Независимые переключатели; off и repeated same-tick raster; 11 точных сравнений cropped/full; 4 существующих Character Lab profiles дают точную mesh parity, исходные rig/profile не меняются.
+- A/B/C: hit ticks 16/19/23, hit-stop 3/5/7, HP цели 76, отбрасывание 65.1 art px, максимальная высота 10.71 art px, приземление. Balanced miss/block — HP 100, без импульса. Byte-exact World state на каждом тике с рендером/без него, same-input restore/replay; 51 выбранный кадр после rollback совпадает побайтово. Нет утверждения о cross-platform/сетевом rollback.
+- До 45 живых частиц и 6 окон эмиссии одновременно; один оснащённый FX боец и один оппонент.
+
+### Производительность (локальный CPU capture, без PNG encode, не FPS игры)
+
+| Сценарий | p95 первого среза, мс | p95 повторного среза, мс | p99 повторного среза, мс |
+|---|---:|---:|---:|
+| A sharp | 61.634 | 40.687 | 45.816 |
+| B balanced | 45.080 | 35.956 | 38.087 |
+| C heavy | 45.561 | 38.467 | 41.462 |
+| Turn | 31.058 | 40.949 | 42.234 |
+
+Сравнение описательное: кроме exact cache/crop изменена интенсивность/ориентация плечевого дыма, так что не приписывать весь эффект одному механизму. У B p95 bridge 12.068 ms, body+wings 12.871 ms, smoke+composite 13.812 ms, fist 3.030 ms (p95 этапов не складываются как p95 кадра). Цель 60 FPS пока НЕ пройдена. Следующий технический приоритет — native/cache geometry и локальный/двухбуферный composite, отдельно измерить smoke draw vs compositing; не менять механику или artistic timing ради benchmark.
+
+### Границы
+
+Эффекты могут жить вместе, но художественный результат — геометрические бирюзовые крылья, мягкий серо-голубой дым, исходный оранжевый fist — ещё экспериментальный. Smoke имеет явные front/behind passes, не interleaved Z; крылья используют настоящий Z. Shape retarget боевого рига, transparent depth sorting, новые хвосты/крылья как assets, двусторонний FX stress, GPU upload, сетевой PvP, полная интеграция в Character Studio и 60 FPS не квалифицированы. Точную геометрию и события Aura менять только в её авторитетном модуле, не в presentation adapter.
 
 ## Источники
 
