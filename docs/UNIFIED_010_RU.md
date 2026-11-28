@@ -65,3 +65,59 @@ Spatial G20 и Choreography hook: импорт оригинальных Spatial0
 
 ### Remaining gates
 Not release or PvP proof. Test actual authored contact windows, complete original T combo/full M authoring, interruption coverage and movement near obstacles; continuous planar/spatial entry/exit and root/support transfer; low/grounded hit policy and recovery; aesthetic review of camera, aura, reaction, stylization. No Box2D authority, no cross-platform transport, no Aura004, no remote push/merge. Keep baseline packages and Project N main unchanged.
+
+## Итоговая квалификация 28.11.2026 — 0.10b–e candidate
+
+Проверенный кодовый SHA: `0bf6587158962925cacaa3bacc4175e7bd79112d`, чистая ветка local/unified-010. Следующий документационный commit не меняет код. Это запускаемый интеграционный кандидат, не объявление полной готовности 0.10e. Предыдущий раздел сохраняет историю; interruption coverage ниже уже выполнена.
+
+### Архитектурная карта
+T: original WalkControl / JumpControl / TrainingControl, F3/F4, M motion documents and fighter profile. T и C используют общие F3/F4 данные и исходные locomotion programs. C: spatial_world -> workshop_world -> unified_010/world -> knockdown_world -> authored_world -> unified_motion/world -> Combat009…001. В C оригинальные Walk/Jump управляют free motion; Hybrid091 ведёт боевые действия и forced flight. K/L sample adapter из живого entry, M jab compiler/arm IK, ограниченный upper-body air layer, optional Spatial clips -> один marker/collector -> Combat state/HP/stun/impulse. View -> нативный PixelFX, Aura003, Ability001 и smear по состоянию/событиям; P/Box2D вне authority. Snapshot включает оба мотора и timelines, restore/resim подтверждён локально. Не вводить третий мотор/второй damage resolver.
+
+### Интеграционные проверки
+27 test invocations + 2 graphical smoke invocations = 29 PASS, zero failed, все revision/result показывают чистый 0bf6587 до/после. Каталоги artifacts/test-0bf6587-20261128T160635199866Z … test-0bf6587-20261128T160922269359Z; launch-0bf6587-20261128T160932989257Z (menu), launch-0bf6587-20261128T160941650192Z (C). Godot 4.4.1, Windows, Intel Arc 140T OpenGL Compatibility. Это выбранная матрица, не все исторические CI workflow.
+
+- PASS: double_jump_v13 (zero leg/ankle/bend violations, прежний SHA траектории), dynamic_guard (load .441667–.558333, toe error .0006314, 22 poses), adaptive_jump, run_jump_entry, run_v14, adaptive_attack, attack_recovery, workshop_snapshot, workshop_world, workshop_movement_edges, workshop_air_combat, workshop_attack_clip, workshop_combat_kicks, workshop_authoring, workshop_interruptions, unified_motion, unified_authoring, unified_knockdown, unified_spatial_clip, unified_choreography_clip, unified_spatial_world, down_geometry, unified_process_replay, unified_010, unified_media (headless trace), hook_approach_scan --arg=--fixed, unified_ui --graphical --output.
+- 25a1dcb: F3/F4 выделена отдельная колонка, arena sprite x=230 when editor open, подсказка не перекрывается. Фактический max double jump обоих (1.7/1.4s/.8, второй импульс около вершины) проверен по точкам головы и нативному кадру, оба приземлились. P actual native scene opens. Скриншоты menu/T/M/C/P, C-F3, C-F4, C-high-double-jump, C-Spatial: artifacts/test-0bf6587-20261128T160922269359Z. Ранее открыты и осмотрены эквивалентные кадры 25a1dcb; не художественная приёмка.
+- 25a1dcb: workshop_authoring тестирует именно реальный C World, не только родительский authored_world. M jab hit20, edited marker21, mirrored hit, block/miss, IK goal deliberately causes miss (distance28.664), actual counter cross9 cancels pending jab. Fresh replay exact.
+- Worker QA f1c6f5dd43e44c77d69f0805250d64765faf69a5 -> Prime 0bf6587: 14 real cases, jump prep hit at tick20 with edge16, flight hit20 with edge11 and altitude4.625, landing37; both mirrors. air_pulse hits19 on controlled jump, live attacker freezes all three hitstop ticks, then lands. Sprint entry110 before K/L start22, actual hit33/34; counter jab30 interrupts each before marker (age9). Resumed retreat, exact frozen pose/root/y/vy/age and full motor state, fresh restore exact events/bytes.
+- Hook independent QA bd3426a -> 92cb98d; fixed mirrored trace tested on 0bf6587, distance6.100516, HP82, min gap14.00000037. Original marker40/radius7, valid miss at gap22 continuous sprint. No gameplay contact change after pushbox correction.
+- Replay on 0bf6587: authority PID12352, independent replay PID5352, 240 ticks, all state/event mismatch counts zero, late command changes prediction and corrected resim converges; artifacts/test-0bf6587-20261128T160859171221Z. Same Windows host only, not cross-platform or transport test.
+
+### Native media (после pushbox fix)
+Exact capture commit 4a04b3ffe2f11b97b164a99e8e79e40abe662677, artifacts/test-4a04b3f-20261128T160250983057Z. 740 original native PNGs, 16 decoded GIFs, metrics.json, 8 verification.json, revision/result/native provenance. PixelFX DLL SHA256 dbb83c6dc3f60f9cba1286f20a607946e7041c8a23a234af62a25bfc85d61fb6. Same World/view as 0bf6587 (git diff only scene/editor UI and tests), no reason to regenerate identical motion frames. Native render snapshot read-only across all cases. Each directory <case>-media has 1x.gif and half.gif. Actual frame counts and verified 1x/half ms:
+
+| case | frames | 1x/half ms | result |
+|---|---:|---:|---|
+| run_jump | 130 | 2170/4330 | exact T, first22, second43, land90 |
+| k | 80 | 1330/2670 | hit11 HP82 |
+| l | 80 | 1330/2670 | hit12 HP82 |
+| air_cross | 85 | 1420/2830 | hit19 HP92 |
+| fist | 95 | 1580/3170 | hit19 HP76 |
+| down | 110 | 1830/3670 | slam50/land58/ready88 HP57 |
+| g20 | 75 | 1250/2500 | hit19 HP82 |
+| hook | 85 | 1420/2830 | qualified hit40 HP82 |
+
+Visual inspection: hook/frame-040.png, fist/frame-019.png, down/frame-070.png; down and hook still experimental artistic poses. Files are local Windows, not uploaded to GitHub or sandbox.
+
+### Изолированный CPU benchmark
+Worker 8495a43 -> cc4407c, 4a04b3f -> 7a74ddb. Full nine scenarios PASS artifacts/test-8495a43-20261128T160038050295Z/performance.json, additional qualified Hook hit PASS artifacts/test-4a04b3f-20261128T160227701479Z/performance.json. One warmup + two passes, fixed 60Hz offline steps, separate CPU simulation/render/save/restore+resim windows 1/4/8/12, no PNG/GIF/UI/GPU upload/setup in timed sections. Exact native capture metrics separately record PNG. No concurrent heavy tests during benchmark.
+
+All times ms p95/p99/max; snapshot bytes p50/max:
+
+| scenario | sim | CPU render | save | restore+12 | snapshot bytes |
+|---|---|---|---|---|---|
+| idle | 1.647/2.266/2.550 | 14.011/17.172/18.917 | 3.287/3.734/3.917 | 25.927/28.341/28.341 | 73244/73244 |
+| run_jump | 2.101/2.643/4.275 | 12.351/13.331/14.090 | 3.824/4.385/5.072 | 26.122/27.497/27.497 | 77324/77344 |
+| K | 1.729/18.172/25.742 | 11.997/13.579/14.536 | 4.430/5.091/5.339 | 26.449/41.465/41.465 | 69520/115424 |
+| L | 1.419/10.526/12.082 | 12.863/13.621/14.173 | 5.068/5.867/6.133 | 19.139/19.667/19.667 | 73244/119828 |
+| air_cross | 1.802/2.963/3.231 | 12.755/14.094/15.305 | 3.853/4.805/5.283 | 24.158/24.972/24.972 | 76500/77376 |
+| fist | 1.079/1.534/2.010 | 15.837/18.212/21.521 | 2.879/3.951/4.991 | 21.173/24.440/24.440 | 75632/76104 |
+| down | 2.245/5.021/5.477 | 11.948/13.573/13.599 | 1.864/3.162/3.447 | 41.678/46.500/46.500 | 77652/78100 |
+| G20 | 1.398/1.982/2.112 | 21.694/22.707/23.754 | 3.904/4.493/4.759 | 18.576/23.820/23.820 | 74580/75400 |
+| Hook miss | 6.218/7.188/9.079 | 23.967/28.719/35.441 | 3.693/4.224/5.436 | 41.020/47.225/47.225 | 74752/75304 |
+| Hook hit | 5.243/5.945/6.840 | 27.460/29.842/31.016 | 4.144/4.641/4.824 | 37.403/39.465/39.465 | 75288/76364 |
+
+PNG write p95/p99/max in capture (ms): run_jump21.910/23.260/24.515; K23.345/24.387/24.899; L23.364/23.543/55.202; air_cross21.719/22.036/24.004; fist20.448/21.262/22.137; down21.844/22.224/22.973; G20 21.002/21.782/22.189; Hook24.313/27.500/28.247. Not gameplay costs. Earlier 0.10a p95 sim1.15–1.32/render13.6–16.99/PNG12.41–15.01 used different scenarios/view density, not controlled speedup comparison. Current regular CPU render p95 11.95–15.84 ms, spatial >16.67; K startup peak25.742ms. Every 12-tick rollback p95 above frame budget. Do not sum separate percentiles as end-to-end; no stable 60 FPS claim. Snapshot includes immutable data/logs; compact deterministic rollback state and render scheduling/caching are future specific tasks, not this integration.
+
+### Explicit unresolved gates
+Spatial entry/exit remain 20.73/23.60–29.56 rig units; worker attempted analysis but no validated compatible transition. Existing SpatialEntry reconstructs canonical 3D bone directions/lengths, whereas legacy rig uses projected girdles; cannot simply interpolate joints or discard active support. Fixed-entry G20/Hook only, no qualified cancel/air transition and no full spatial authoring. Keep F11 off by default. Knockdown F10 off by default: visual and existing torso/pelvis point geometry agree, but prone low-hit and re-hit policy unqualified (all tested standard high/heel attacks miss DOWN; recovery hits real). Free flight supports air_cross/air_pulse when both airborne, not arbitrary attacks. M bridge limited jab upper-body and saved locomotion, not all full-body authoring; original T combo/contact-window semantics not yet generalized. User's artistic acceptance, full hardware realtime frame proof, compact snapshots, Windows/Linux replay remain open. No claim of completed 0.10e. Current C candidate is ready for hands-on review using the existing launchers, no push/merge.
