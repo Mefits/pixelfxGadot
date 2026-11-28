@@ -1,5 +1,5 @@
 extends SceneTree
-const W=preload("res://lab/unified_motion/workshop_world.gd")
+const W=preload("res://lab/unified_motion/spatial_world.gd")
 const Body=preload("res://lab/body_ankle_069.gd")
 const Leg=preload("res://lab/leg_constraints_082.gd")
 const Toe=preload("res://lab/support_adaptation_077.gd")
@@ -81,6 +81,13 @@ func measure(c:Dictionary,slot:int=0)->Dictionary:
 func run():
     var base:Dictionary=measure({})
     print("FLOOR_BASE ",JSON.stringify(base))
+    if not "--scan" in OS.get_cmdline_user_args():
+        var mirror:Dictionary=measure({},1)
+        print("FLOOR_MIRROR ",JSON.stringify(mirror))
+        var passed:bool=base.hit and base.safe and mirror.hit and mirror.safe
+        print("GROUND_STRIKE_FLOOR ",JSON.stringify({"pass":passed,"left":base,"right":mirror}))
+        quit(0 if passed else 1)
+        return
     var hits:Array=[]
     var safe_hits:Array=[]
     var cases:int=0

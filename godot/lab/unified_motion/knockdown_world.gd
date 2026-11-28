@@ -29,7 +29,7 @@ func _init(gap:float=30.,stop_enabled:bool=true,profile:int=2,enabled:bool=true,
 func low_document()->Dictionary:
     var start:Dictionary=players[0].final_pose.duplicate(true)
     var low:Dictionary=start.duplicate(true)
-    low.angles.hips=75.
+    low.angles.hips=85.
     low.angles.chest=45.
     low.angles.head=-65.
     low.angles.shoulder_turn=45.
@@ -43,7 +43,7 @@ func low_document()->Dictionary:
         LowLeg.put(low,side,105.,0.)
     var keys:Array=[]
     var mask:Array=Asset.CHANNELS+Asset.LEG_CHANNELS
-    for item in [[0,start,0.],[8,low,8.],[LowMarker,low,8.],[18,low,8.*2./3.],[LowLength,start,0.]]:
+    for item in [[0,start,0.],[8,low,6.],[LowMarker,low,6.],[18,low,4.],[LowLength,start,0.]]:
         var angles:Dictionary={}
         for channel in mask:angles[channel]=float(item[1].angles[channel])
         keys.append({"t":float(item[0])/60.,"angles":angles,"root":[float(item[2])*.25,float(item[2])]})
