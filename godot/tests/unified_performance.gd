@@ -8,7 +8,7 @@ const V=preload("res://lab/unified_010/view.gd")
 const HZ:int=60
 const BUDGET_US:float=1000000./HZ
 const WINDOWS:Array=[1,4,8,12]
-const CASES:Dictionary={"idle":[52.,120],"run_jump":[200.,130],"k":[28.,80],"l":[28.,80],"air_cross":[26.,85],"fist":[52.,95],"down":[26.,110],"g20":[22.,75],"hook_miss":[22.,85],"hook_hit":[52.,85]}
+const CASES:Dictionary={"idle":[52.,120],"run_jump":[200.,130],"k":[28.,80],"l":[28.,80],"air_cross":[26.,85],"fist":[52.,95],"down":[26.,110],"g20":[22.,75],"hook_miss":[22.,85],"hook_hit":[52.,85],"low_rehit":[26.,155]}
 var failures:Array[String]=[]
 var rounds:int=2
 
@@ -43,6 +43,11 @@ func pair(id:String,t:int)->Array:
         "down":
             var route:Dictionary={8:"launch",22:"chase",26:"air_cross",35:"air_pulse",44:"slam"}
             if route.has(t):a.action=route[t]
+        "low_rehit":
+            var route:Dictionary={8:"launch",22:"chase",26:"air_cross",35:"air_pulse",44:"slam",61:W.LowAction}
+            if route.has(t):a.action=route[t]
+            if t in [59,60]:a={"forward":true,"sprint":true}
+            if t>=125:b.back=true
         "g20":
             if t==0:a.action="spatial_g20"
         "hook_miss","hook_hit":
@@ -53,7 +58,7 @@ func pair(id:String,t:int)->Array:
 func make_world(id:String):
     var settings:Dictionary={"height_scale":1.5,"flight_seconds":.9,"second_height_scale":.65,"second_speed_scale":1.3} if id=="run_jump" else {}
     var profile:Dictionary={"guard":{"width_scale":1.1}} if id=="run_jump" else {}
-    return W.new(CASES[id][0],true,2,true,1,{},id=="down",settings,[profile,profile],true,id in ["g20","hook_miss","hook_hit"])
+    return W.new(CASES[id][0],true,2,true,1,{},id in ["down","low_rehit"],settings,[profile,profile],true,id in ["g20","hook_miss","hook_hit"])
 
 func outcome(w)->Dictionary:
     return {"hp":[w.actors[0].hp,w.actors[1].hp],"contacts":w.contacts.duplicate(true),"jump_log":w.jump_log.duplicate(true),"down":w.knockdown_log.duplicate(true),"tick":w.tick}
@@ -132,11 +137,12 @@ func window_stats(values:Dictionary)->Dictionary:
 
 func check_outcome(id:String,actual:Dictionary)->void:
     var hp:Array=actual.hp
-    var expected:Dictionary={"idle":100,"run_jump":100,"k":82,"l":82,"air_cross":92,"fist":76,"down":57,"g20":82,"hook_miss":100,"hook_hit":82}
+    var expected:Dictionary={"idle":100,"run_jump":100,"k":82,"l":82,"air_cross":92,"fist":76,"down":57,"g20":82,"hook_miss":100,"hook_hit":82,"low_rehit":49}
     check(hp==[100,expected[id]],"expected actual HP "+id)
     check(int(actual.tick)==int(CASES[id][1]),"one world tick per step "+id)
     if id=="run_jump":check(actual.jump_log.size()==2,"two jump impulses")
     if id=="down":check(actual.down.size()==3,"slam and recovery")
+    if id=="low_rehit":check(actual.down==[[50,1,"slam"],[58,1,"land"],[74,1,"ground_relaunch"]],"real low relaunch")
     if id in ["g20","hook_miss","hook_hit"]:
         var contacts:Array=actual.contacts
         check(contacts.size()==1 and contacts[0].attack==("spatial_g20" if id=="g20" else "spatial_hook") and contacts[0].result==("miss" if id=="hook_miss" else "hit") and contacts[0].tick==(19 if id=="g20" else 40),"actual spatial contact "+id)

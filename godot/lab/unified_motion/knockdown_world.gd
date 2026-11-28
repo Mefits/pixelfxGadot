@@ -9,6 +9,7 @@ const LowRule:Dictionary={"damage":8,"hitstun":20,"blockstun":8,"freeze":3}
 const FALL_TICKS:int=10
 const DOWN_TICKS:int=18
 const RECOVERY_TICKS:int=12
+const RELAUNCH_BLEND_TICKS:int=12
 const TOTAL_TICKS:int=DOWN_TICKS+RECOVERY_TICKS
 var knockdown_enabled:bool=false
 var down_state:Array=[{},{}]
@@ -28,8 +29,8 @@ func _init(gap:float=30.,stop_enabled:bool=true,profile:int=2,enabled:bool=true,
 func low_document()->Dictionary:
     var start:Dictionary=players[0].final_pose.duplicate(true)
     var low:Dictionary=start.duplicate(true)
-    low.angles.hips=65.
-    low.angles.chest=25.
+    low.angles.hips=75.
+    low.angles.chest=45.
     low.angles.head=-65.
     low.angles.shoulder_turn=45.
     low.angles.pelvis_turn=45.
@@ -42,7 +43,7 @@ func low_document()->Dictionary:
         LowLeg.put(low,side,105.,0.)
     var keys:Array=[]
     var mask:Array=Asset.CHANNELS+Asset.LEG_CHANNELS
-    for item in [[0,start,0.],[8,low,24.],[LowMarker,low,24.],[18,low,16.],[LowLength,start,0.]]:
+    for item in [[0,start,0.],[8,low,8.],[LowMarker,low,8.],[18,low,8.*2./3.],[LowLength,start,0.]]:
         var angles:Dictionary={}
         for channel in mask:angles[channel]=float(item[1].angles[channel])
         keys.append({"t":float(item[0])/60.,"angles":angles,"root":[float(item[2])*.25,float(item[2])]})
@@ -89,9 +90,12 @@ func after_resolve(ev:Dictionary)->void:
         s.vy=Skills.EXTRA.launch.vy
         s.push_v=maxf(float(s.push_v),float(Skills.EXTRA.launch.push))
         s.juggled=false
-        down_state[i]={"pending":false,"age":-1,"entry":{}}
+        # At the hit marker the target is still lying. Keep the exact
+        # contacted silhouette through hitstop, then blend to the live
+        # airborne reaction instead of instantly standing it up.
+        down_state[i]={"pending":false,"age":-1,"entry":presentation_pose(i),"relaunch":true,"air_age":0}
         knockdown_log.append([tick,i,"ground_relaunch"])
-    elif airborne(i):
+    elif airborne(i) and not down_state[i].get("relaunch",false):
         down_state[i]={"pending":false,"age":-1,"entry":{}}
 
 # The same actual resolved hit starts this pose phase. No second damage or
@@ -99,7 +103,7 @@ func after_resolve(ev:Dictionary)->void:
 # and push_v are still owned by Combat.
 func begin_knockdown(slot:int,source:String)->void:
     if not knockdown_enabled:return
-    down_state[slot]={"pending":true,"age":-1,"entry":players[slot].final_pose.duplicate(true),"air_age":0}
+    down_state[slot]={"pending":true,"age":-1,"entry":presentation_pose(slot),"air_age":0}
     knockdown_log.append([tick,slot,source])
 
 func advance_positions()->void:
@@ -108,6 +112,10 @@ func advance_positions()->void:
     for i in 2:
         var d:Dictionary=down_state[i]
         var s:Dictionary=actors[i]
+        if d.get("relaunch",false):
+            d.air_age=int(d.air_age)+1
+            if d.air_age>=RELAUNCH_BLEND_TICKS:down_state[i]={"pending":false,"age":-1,"entry":{}}
+            continue
         if d.pending and s.evade_left>0:
             down_state[i]={"pending":false,"age":-1,"entry":{}}
             knockdown_log.append([tick,i,"escape"])
@@ -140,6 +148,7 @@ func advance_positions()->void:
 func presentation_phase(slot:int)->String:
     var d:Dictionary=down_state[slot]
     if not knockdown_enabled:return "NORMAL"
+    if d.get("relaunch",false):return "RELAUNCH_AIR"
     if d.pending:return "SLAM_AIR"
     if d.age<0:return "NORMAL"
     if d.age<FALL_TICKS:return "FALL"
@@ -150,6 +159,8 @@ func presentation_pose(slot:int)->Dictionary:
     var base:Dictionary=players[slot].final_pose
     var d:Dictionary=down_state[slot]
     if not knockdown_enabled or d.is_empty():return base.duplicate(true)
+    if d.get("relaunch",false):
+        return pose_adapter.blend(d.entry,base,smoothstep(0.,float(RELAUNCH_BLEND_TICKS),float(d.air_age)))
     if d.pending:
         var a:Dictionary=d.entry
         var b:Dictionary=pose_adapter.terminal(a)
@@ -167,7 +178,7 @@ func presentation_pose(slot:int)->Dictionary:
 # knockdown. Retain the original single torso-circle radius and resolver.
 func uses_down_geometry(slot:int)->bool:
     if not knockdown_enabled or down_state[slot].is_empty():return false
-    return bool(down_state[slot].pending) or int(down_state[slot].age)>=0
+    return bool(down_state[slot].pending) or int(down_state[slot].age)>=0 or bool(down_state[slot].get("relaunch",false))
 
 func point(slot:int,id:String)->Vector2:
     if not uses_down_geometry(slot):return super.point(slot,id)

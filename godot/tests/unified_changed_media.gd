@@ -146,7 +146,11 @@ func run()->void:
         push_error("Native classes missing")
         quit(1)
         return
-    for id in CASES:
+    var selected:Array=CASES.keys()
+    if args.size()>1:
+        if not CASES.has(args[1]):push_error("Unknown capture case");quit(2);return
+        selected=[args[1]]
+    for id in selected:
         results[id]=trace(id)
         print("CHANGED_MEDIA_CASE ",id," ",JSON.stringify(results[id]))
     if not out.is_empty():
