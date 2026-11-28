@@ -68,16 +68,47 @@ func landing_frame_for(world: Variant, slot: int) -> int:
             return int(landing[0])
     return -1
 
-func save_frame(view: Variant, world: Variant, folder: String, frame: int) -> bool:
+func metric_stats(samples: Array) -> Dictionary:
+    if samples.is_empty():
+        return {"n": 0, "p50_us": 0.0, "p95_us": 0.0, "p99_us": 0.0, "max_us": 0.0, "over_16667us": 0}
+    var sorted: Array = samples.duplicate()
+    sorted.sort()
+    var over_budget: int = 0
+    for sample in sorted:
+        if float(sample) > 16667.0:
+            over_budget += 1
+    return {
+        "n": sorted.size(),
+        "p50_us": float(sorted[ceili(sorted.size() * 0.50) - 1]),
+        "p95_us": float(sorted[ceili(sorted.size() * 0.95) - 1]),
+        "p99_us": float(sorted[ceili(sorted.size() * 0.99) - 1]),
+        "max_us": float(sorted[-1]),
+        "over_16667us": over_budget
+    }
+
+func metric_bundle(sim_samples: Array, render_samples: Array, png_samples: Array) -> Dictionary:
+    return {
+        "simulation": metric_stats(sim_samples),
+        "cpu_render": metric_stats(render_samples),
+        "png_write": metric_stats(png_samples),
+        "note": "Independent timings; percentiles are not summed. PNG write is capture I/O, not gameplay frame time."
+    }
+
+func save_frame(view: Variant, world: Variant, folder: String, frame: int) -> Dictionary:
     var before: PackedByteArray = world.save()
+    var render_start: int = Time.get_ticks_usec()
     var image: Image = view.render(world)
+    var render_us: int = Time.get_ticks_usec() - render_start
     if image == null:
-        return false
+        return {"ok": false}
     if image.get_width() != View.WIDTH or image.get_height() != 420:
-        return false
+        return {"ok": false}
     if before != world.save():
-        return false
-    return image.save_png(folder.path_join(FRAME_PATTERN % frame)) == OK
+        return {"ok": false}
+    var png_start: int = Time.get_ticks_usec()
+    var save_error: int = image.save_png(folder.path_join(FRAME_PATTERN % frame))
+    var png_us: int = Time.get_ticks_usec() - png_start
+    return {"ok": save_error == OK, "render_us": render_us, "png_us": png_us}
 
 func air_trace(slot: int, capture: bool, end_frame: int = -1, folder: String = "") -> Dictionary:
     var world = make_world(26.0)
@@ -93,6 +124,9 @@ func air_trace(slot: int, capture: bool, end_frame: int = -1, folder: String = "
     var hitstop_frames: int = 0
     var frames_written: int = 0
     var max_frame: int = end_frame
+    var sim_samples: Array[float] = []
+    var render_samples: Array[float] = []
+    var png_samples: Array[float] = []
 
     for frame in range(AIR_MAX_TICKS):
         var left: Dictionary = {}
@@ -114,7 +148,11 @@ func air_trace(slot: int, capture: bool, end_frame: int = -1, folder: String = "
                 right = command
 
         var target_grounded_before_step: bool = not world.airborne(1 - slot)
+        var sim_start: int = Time.get_ticks_usec()
         world.step(left, right)
+        var sim_us: int = Time.get_ticks_usec() - sim_start
+        if capture:
+            sim_samples.append(float(sim_us))
 
         if frame == AIR_ATTACK_TICK:
             started = (
@@ -137,10 +175,12 @@ func air_trace(slot: int, capture: bool, end_frame: int = -1, folder: String = "
             landing_frame = frame
 
         if capture:
-            var saved: bool = save_frame(view, world, folder, frame)
-            check(saved, "native PNG air_cross slot " + str(slot) + " frame " + str(frame))
-            if saved:
+            var saved: Dictionary = save_frame(view, world, folder, frame)
+            check(bool(saved.get("ok", false)), "native PNG air_cross slot " + str(slot) + " frame " + str(frame))
+            if bool(saved.get("ok", false)):
                 frames_written += 1
+                render_samples.append(float(saved.render_us))
+                png_samples.append(float(saved.png_us))
 
         if end_frame >= 0 and frame >= end_frame:
             break
@@ -161,6 +201,7 @@ func air_trace(slot: int, capture: bool, end_frame: int = -1, folder: String = "
         and hitstop_frames > 0
         and landing_frame > contact_frame
         and max_frame >= landing_frame + POST_LANDING_FRAMES
+        and (not capture or frames_written == max_frame + 1)
     )
 
     return {
@@ -179,6 +220,7 @@ func air_trace(slot: int, capture: bool, end_frame: int = -1, folder: String = "
         "last_frame": max_frame,
         "frames": frames_written,
         "expected_frames": max_frame + 1 if max_frame >= 0 else 0,
+        "metrics": metric_bundle(sim_samples, render_samples, png_samples),
         "render_read_only": true
     }
 
@@ -206,6 +248,9 @@ func m_jab_trace(capture: bool, end_frame: int = -1, folder: String = "") -> Dic
     var frames_written: int = 0
     var max_frame: int = end_frame
     var peak_sprint_speed: float = 0.0
+    var sim_samples: Array[float] = []
+    var render_samples: Array[float] = []
+    var png_samples: Array[float] = []
 
     for frame in range(M_MAX_TICKS):
         var command: Dictionary = {}
@@ -220,7 +265,11 @@ func m_jab_trace(capture: bool, end_frame: int = -1, folder: String = "") -> Dic
             peak_sprint_speed = maxf(peak_sprint_speed, absf(float(world.walkers[0].ground_speed)))
 
         var target_grounded_before_step: bool = not world.airborne(1)
+        var sim_start: int = Time.get_ticks_usec()
         world.step(command, {})
+        var sim_us: int = Time.get_ticks_usec() - sim_start
+        if capture:
+            sim_samples.append(float(sim_us))
 
         if frame == M_SPRINT_TICKS:
             action_started = world.actors[0].action == "jab"
@@ -249,10 +298,12 @@ func m_jab_trace(capture: bool, end_frame: int = -1, folder: String = "") -> Dic
             hitstop_frames += 1
 
         if capture:
-            var saved: bool = save_frame(view, world, folder, frame)
-            check(saved, "native PNG M jab frame " + str(frame))
-            if saved:
+            var saved: Dictionary = save_frame(view, world, folder, frame)
+            check(bool(saved.get("ok", false)), "native PNG M jab frame " + str(frame))
+            if bool(saved.get("ok", false)):
                 frames_written += 1
+                render_samples.append(float(saved.render_us))
+                png_samples.append(float(saved.png_us))
 
         if end_frame >= 0 and frame >= end_frame:
             break
@@ -277,6 +328,7 @@ func m_jab_trace(capture: bool, end_frame: int = -1, folder: String = "") -> Dic
         and int(world.actors[1].hp) == 92
         and hitstop_frames > 0
         and max_frame >= contact_frame + POST_LANDING_FRAMES
+        and (not capture or frames_written == max_frame + 1)
     )
 
     return {
@@ -300,6 +352,7 @@ func m_jab_trace(capture: bool, end_frame: int = -1, folder: String = "") -> Dic
         "last_frame": max_frame,
         "frames": frames_written,
         "expected_frames": max_frame + 1 if max_frame >= 0 else 0,
+        "metrics": metric_bundle(sim_samples, render_samples, png_samples),
         "render_read_only": true
     }
 
@@ -316,6 +369,9 @@ func wide_arena_trace(capture: bool, folder: String = "") -> Dictionary:
     var max_speed: Array[float] = [0.0, 0.0]
     var frames_written: int = 0
     var total_frames: int = WIDE_OUT_TICKS + WIDE_IN_TICKS
+    var sim_samples: Array[float] = []
+    var render_samples: Array[float] = []
+    var png_samples: Array[float] = []
 
     for frame in range(total_frames):
         var outward: bool = frame < WIDE_OUT_TICKS
@@ -325,15 +381,21 @@ func wide_arena_trace(capture: bool, folder: String = "") -> Dictionary:
         else:
             command.forward = true
 
+        var sim_start: int = Time.get_ticks_usec()
         world.step(command, command.duplicate(true))
+        var sim_us: int = Time.get_ticks_usec() - sim_start
+        if capture:
+            sim_samples.append(float(sim_us))
         for slot in 2:
             max_speed[slot] = maxf(max_speed[slot], absf(float(world.walkers[slot].ground_speed)))
 
         if capture:
-            var saved: bool = save_frame(view, world, folder, frame)
-            check(saved, "native PNG wide arena frame " + str(frame))
-            if saved:
+            var saved: Dictionary = save_frame(view, world, folder, frame)
+            check(bool(saved.get("ok", false)), "native PNG wide arena frame " + str(frame))
+            if bool(saved.get("ok", false)):
                 frames_written += 1
+                render_samples.append(float(saved.render_us))
+                png_samples.append(float(saved.png_us))
         else:
             view.camera(world)
 
@@ -356,6 +418,7 @@ func wide_arena_trace(capture: bool, folder: String = "") -> Dictionary:
         and max_speed[1] >= 120.0
         and min_gap >= float(world.PUSH_GAP) - 0.001
         and view.density == 2
+        and (not capture or frames_written == total_frames)
     )
 
     return {
@@ -373,6 +436,7 @@ func wide_arena_trace(capture: bool, folder: String = "") -> Dictionary:
         "close_density": 2,
         "frames": frames_written,
         "expected_frames": total_frames,
+        "metrics": metric_bundle(sim_samples, render_samples, png_samples),
         "render_read_only": true
     }
 
@@ -394,6 +458,7 @@ func write_manifest() -> void:
         "workspace_provenance": "workspace.cmd test unified-010 unified_010f_capture --native --output writes revision.json, native.json and result.json",
         "runner_provenance_files": ["revision.json", "native.json", "result.json"],
         "benchmark": false,
+        "timing_scope": "Per-frame simulation, CPU render and PNG write measured independently; save/restore and rollback are measured by unified_performance",
         "ffmpeg": false,
         "scenarios": results,
         "failures": failures

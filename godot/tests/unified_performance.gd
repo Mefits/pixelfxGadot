@@ -52,7 +52,10 @@ func pair(id:String,t:int)->Array:
             if t==0:a.action="spatial_g20"
         "hook_miss","hook_hit":
             if t==0:a.action="spatial_hook"
-            b={"forward":id=="hook_miss" or t>=10,"sprint":id=="hook_miss" or t>=10}
+            # At RUN_SPEED=128 the previous 111-speed hit fixture overshoots
+            # by one tick. Keep the authored Hook marker/radius and delay only
+            # the target's approach start; hook_miss remains the real miss.
+            b={"forward":id=="hook_miss" or t>=11,"sprint":id=="hook_miss" or t>=11}
     return [a,b]
 
 func make_world(id:String):
