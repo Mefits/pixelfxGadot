@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mefits.github.io/pixelfxGadot/character-vfx-profile-v1.schema.json",
+  "title": "Project N Character VFX Profile",
+  "description": "Draft sidecar profile. It does not extend the Creature SDK kind=vfx or Character Lab profile v1.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,48}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "character_profile_id": { "type": "string", "pattern": "^[a-z0-9_-]{1,48}$" },
+    "ambient": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/ambient" }
+    },
+    "attachments": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/attachment" }
+    }
+  },
+  "required": ["schema", "id", "name", "character_profile_id", "ambient", "attachments"],
+  "additionalProperties": false,
+  "$defs": {
+    "socket": {
+      "enum": [
+        "head", "chest", "hips",
+        "shoulder_near", "shoulder_far",
+        "elbow_near", "elbow_far",
+        "hand_near", "hand_far",
+        "thigh_near", "thigh_far",
+        "knee_near", "knee_far",
+        "foot_near", "foot_far",
+        "neck_base", "back_near", "back_far"
+      ]
+    },
+    "transform": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "array",
+          "items": { "type": "number", "minimum": -256, "maximum": 256 },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation_deg": {
+          "type": "array",
+          "items": { "type": "number", "minimum": -360, "maximum": 360 },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "scale": { "type": "number", "minimum": 0.1, "maximum": 4.0 }
+      },
+      "required": ["offset", "rotation_deg", "scale"],
+      "additionalProperties": false
+    },
+    "ambient": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,48}$" },
+        "socket": { "$ref": "#/$defs/socket" },
+        "enabled": { "type": "boolean" },
+        "transform": { "$ref": "#/$defs/transform" },
+        "render_pass": { "enum": ["behind_body", "front_body"] },
+        "playback": {
+          "type": "object",
+          "properties": {
+            "mode": { "enum": ["loop", "one_shot"] },
+            "phase": { "type": "number", "minimum": 0, "maximum": 10 },
+            "period": { "type": "number", "minimum": 0, "maximum": 10 }
+          },
+          "required": ["mode", "phase", "period"],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": { "properties": { "mode": { "const": "loop" } }, "required": ["mode"] },
+              "then": { "properties": { "period": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 } } }
+            },
+            {
+              "if": { "properties": { "mode": { "const": "one_shot" } }, "required": ["mode"] },
+              "then": { "properties": { "period": { "const": 0 } } }
+            }
+          ]
+        },
+        "preset": {
+          "type": "object",
+          "description": "A snapshot of an existing PixelFX Composer preset; runtime must additionally validate it with composer/preset.gd P.valid().",
+          "required": ["schema", "name", "seed", "layers"],
+          "properties": {
+            "schema": { "const": 1 },
+            "name": { "type": "string", "minLength": 1 },
+            "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+            "layers": { "type": "array", "minItems": 1, "maxItems": 12 }
+          },
+          "additionalProperties": true
+        }
+      },
+      "required": ["id", "socket", "enabled", "transform", "render_pass", "playback", "preset"],
+      "additionalProperties": false
+    },
+    "attachment": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,48}$" },
+        "kind": { "enum": ["spatial_surface", "procedural_surface"] },
+        "sockets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/socket" },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "enabled": { "type": "boolean" },
+        "transform": { "$ref": "#/$defs/transform" },
+        "render_pass": { "const": "shared_depth" },
+        "asset_id": { "type": "string", "pattern": "^[a-z0-9_-]{1,64}$" },
+        "animation_id": { "type": "string", "pattern": "^[a-z0-9_-]{1,64}$" }
+      },
+      "required": ["id", "kind", "sockets", "enabled", "transform", "render_pass", "asset_id", "animation_id"],
+      "additionalProperties": false
+    }
+  }
+}
