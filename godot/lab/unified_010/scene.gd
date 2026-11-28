@@ -63,7 +63,7 @@ func _ready()->void:
     hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
-    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\nOriginal T combo: P1 7/8/9 · P2 numpad 1/2/3 | 1/2 arsenal | X VFX | Z smear | . step | R reset | +/- gap | Esc\nF3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial"
+    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\nT combo: P1 7/8/9 · P2 numpad 1/2/3 | low: 0 / numpad 0 (F10) | 1/2 arsenal | X/Z FX | . step | R reset | +/- gap | Esc\nF3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
@@ -130,10 +130,10 @@ func advance()->void:
         a.back=forced_direction<0
         forced_direction=2
     for c in [a,b]:
-        if c.edge in [4096,8192]:
+        if c.edge in [4096,8192,131072]:
             var edge:int=c.edge
             c.erase("edge")
-            c.action="spatial_g20" if edge==4096 else "spatial_hook"
+            c.action="ground_strike" if edge==131072 else ("spatial_g20" if edge==4096 else "spatial_hook")
     pending=[0,0]
     world.configure_workshop(polish.settings())
     world.configure_workshop_attacks(attack_polish.profiles)
@@ -187,7 +187,7 @@ func redraw()->void:
     var data:Dictionary=diagnostic_view.hud(world)
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
-    hud.text="UNIFIED 0.10c | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
+    hud.text="UNIFIED 0.10e candidate | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
     hud.text+=" | Jab: "+authored_source+" | Smear: "+str(view.stylized)
     hud.text+=" | Spatial: "+("EXP" if spatial else "OFF")
     if knockdown:hud.text+="\nDOWN (torso geometry): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
@@ -257,6 +257,8 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_KP_1:pending[1]=16384
         KEY_KP_2:pending[1]=32768
         KEY_KP_3:pending[1]=65536
+        KEY_0:pending[0]=131072
+        KEY_KP_0:pending[1]=131072
         KEY_C:pending[0]=1024
         KEY_V:pending[0]=2048
         KEY_COMMA:pending[1]=1024
