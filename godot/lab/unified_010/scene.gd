@@ -37,14 +37,20 @@ func _ready()->void:
     sprite.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
     add_child(sprite)
     hud=Label.new()
-    hud.position=Vector2(16,10)
+    hud.position=Vector2(16,7)
+    hud.add_theme_font_size_override("font_size",14)
     add_child(hud)
     var hint=Label.new()
-    hint.position=Vector2(16,470)
+    hint.position=Vector2(16,467)
+    hint.add_theme_font_size_override("font_size",14)
     hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal | X VFX | F8 pause | F9 M jab | F10 down | Z smear | . step | R reset | +/- gap | Esc menu"
     add_child(hint)
     reset()
     
+func _draw()->void:
+    draw_rect(Rect2(0,0,960,540),Color("#111923"))
+    draw_rect(Rect2(83,97,794,362),Color("#40515d"),false,1.)
+
 func reset()->void:
     world=World.new(gap,true,profile,arsenal,1,authored,knockdown)
     view.reset()

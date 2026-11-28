@@ -514,3 +514,6 @@ A exact 089; B same legs, root, torso and schedule, restored 087 arm arc through
 Художественный порог 45°: A 31.75°, B 39.26° — проходят; C 45.61° — не проходит. Не снижать порог и не объявлять C художественно принятым. GIF нужен владельцу для оценки; технический CI не заменяет визуальную приёмку.
 
 Критическое сетевое наблюдение: Astra трассы 60/120 Гц совпали между Windows/Linux, Box2D трассы — нет (сравнение диагностическое, не gating). Поэтому Box2D нельзя использовать как межплатформенный lockstep-источник истины. Будущий онлайн должен опираться на авторитетное состояние/репликацию или другой отдельно проверенный контракт; не переносить эту физику в N сейчас.
+
+## Unified Combat Lab 0.10 (local)
+Current handoff: docs/UNIFIED_010_RU.md. Main T/M retained; C is new interactive candidate. Baseline package evidence and old failing guard gate recorded, corrected ankle quantization. Bounded free jump, M jab, Aura003, optional 095 knockdown, visual smear. Full v21 control parity, spatial authoring, physics/hurt geometry, performance and PvP remain open.
