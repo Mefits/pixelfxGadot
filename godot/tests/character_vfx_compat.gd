@@ -23,6 +23,7 @@ var near_visible:int=0
 var far_visible:int=0
 var max_windows:int=0
 var max_particles:int=0
+var crop_checks:int=0
 func _initialize()->void:call_deferred("run")
 func check(ok:bool,msg:String)->void:
     if not ok and not failures.has(msg):failures.append(msg)
@@ -114,6 +115,12 @@ func turn()->void:
             var actual:Dictionary=v.fx.sample(e.id,float(t)/60.)
             check(not actual.is_empty() and Vector3(actual.position).distance_to(expected.position)<.0001,"current socket "+e.id)
         if t%15==0:depth(prepared,t)
+        if t%15==0:
+            v.crop_raster=false
+            var full:Image=v.render(prepared,t)
+            v.crop_raster=true
+            check(full!=null and full.get_data()==im.get_data(),"crop pixel parity")
+            crop_checks+=1
         if t==90:
             hash_at=im.get_data()
             var repeat:Image=v.render(prepared,t)
@@ -145,6 +152,11 @@ func combat(variant:int,scenario:String,capturing:bool)->void:
     var control=W.new(gap,variant)
     var costs:Array=[]
     var sim:Array=[]
+    var bridge_cost:Array=[]
+    var body_cost:Array=[]
+    var smoke_cost:Array=[]
+    var fist_cost:Array=[]
+    var replay_images:Dictionary={}
     var saves:Array=[]
     var last_geo:Dictionary={}
     var frozen_geo:int=0
@@ -167,8 +179,25 @@ func combat(variant:int,scenario:String,capturing:bool)->void:
             stamp=Time.get_ticks_usec()
             var im:Image=v.render_world(world)
             costs.append(Time.get_ticks_usec()-stamp)
+            bridge_cost.append(v.bridge_us)
+            body_cost.append(v.body_us)
+            smoke_cost.append(v.smoke_us)
+            fist_cost.append(v.fist_us)
             check(before==world.save(),"presentation cannot write state")
             if im==null:check(false,"combat render "+v.last_error);return
+            if t>=24 and t<=40:replay_images[t]=im.get_data()
+            if t==19:
+                v.crop_raster=false
+                var full:Image=v.render_world(world)
+                v.crop_raster=true
+                check(full!=null and full.get_data()==im.get_data(),"combat crop pixel parity")
+                crop_checks+=1
+                v.ability_on=false
+                var no_fist:Image=v.render_world(world)
+                check(no_fist!=null and before==world.save(),"ability visual toggle state parity")
+                if not v.last_ability.geometry.is_empty() and float(v.last_ability.geometry.g)>=.025:
+                    check(no_fist.get_data()!=im.get_data(),"ability visual toggle")
+                v.ability_on=true
             var geo:Dictionary=v.last_ability.geometry
             if not geo.is_empty():
                 var wrist:Vector3=v.last_ability.socket_pose.position
@@ -188,17 +217,16 @@ func combat(variant:int,scenario:String,capturing:bool)->void:
     elif scenario=="block":check(hp==100 and world.impulses.is_empty(),"block")
     # Rebuild corrected presentation history and compare selected replay images.
     world.restore(saves[24])
-    v.reset()
+    # Preserve the valid prefix, truncate/rewrite corrected socket history.
+    # The original replay must match both presentation pixels and game state.
     for t in range(24,T.TICKS):
         var pair:Array=T.commands(t,scenario)
         world.step(pair[0],pair[1])
         if capturing and t<=40:
-            # Rebuilding from this midstream point has no prehistory, so
-            # gameplay must match, smoke is allowed to restart presentation.
             var im:Image=v.render_world(world)
-            check(im!=null,"rollback presentation rebuild")
+            check(im!=null and im.get_data()==replay_images[t],"rollback presentation exact")
     check(world.save()==final,"rollback state exact")
-    metrics[G.TIMINGS[variant].name+"_"+scenario]={"hp":hp,"hit_tick":hit_tick,"travel":travel,"peak":max_flight,"freeze":world.frozen_ticks,"contacts":contacts,"sim":stats(sim),"render_with_bridge":stats(costs)}
+    metrics[G.TIMINGS[variant].name+"_"+scenario]={"hp":hp,"hit_tick":hit_tick,"travel":travel,"peak":max_flight,"freeze":world.frozen_ticks,"contacts":contacts,"sim":stats(sim),"render_with_bridge":stats(costs),"bridge":stats(bridge_cost),"body_wings":stats(body_cost),"smoke":stats(smoke_cost),"fist":stats(fist_cost)}
 func run()->void:
     var args:=OS.get_cmdline_user_args()
     if args.size()!=1 or not v.setup():push_error("native body, aura and valid sidecar required");quit(2);return
@@ -213,6 +241,7 @@ func run()->void:
     metrics.max_particles=max_particles
     metrics.max_windows=max_windows
     metrics.max_primitives=v.last_parts
+    metrics.crop_checks=crop_checks
     metrics.failures=failures
     var file:=FileAccess.open(out.path_join("character_vfx_metrics.json"),FileAccess.WRITE)
     file.store_string(JSON.stringify(metrics))

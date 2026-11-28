@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mefits.github.io/pixelfxGadot/character-vfx-profile-v1.schema.json",
   "title": "Project N Character VFX Profile",
-  "description": "Draft sidecar profile. It does not extend the Creature SDK kind=vfx or Character Lab profile v1.",
+  "description": "Compatibility prototype sidecar; independent of Character Lab v1. Semantic checks (unique effect IDs, Composer validation, loop overlap budget, character ID binding) are performed by character_vfx/profile.gd.",
   "type": "object",
   "properties": {
     "schema": { "const": 1 },
@@ -16,7 +16,7 @@
     },
     "attachments": {
       "type": "array",
-      "maxItems": 16,
+      "maxItems": 1,
       "items": { "$ref": "#/$defs/attachment" }
     }
   },
@@ -32,7 +32,8 @@
         "thigh_near", "thigh_far",
         "knee_near", "knee_far",
         "foot_near", "foot_far",
-        "neck_base", "back_near", "back_far"
+        "neck_base", "back_near", "back_far",
+        "shoulder_surface_near", "shoulder_surface_far"
       ]
     },
     "transform": {
@@ -75,7 +76,7 @@
           "allOf": [
             {
               "if": { "properties": { "mode": { "const": "loop" } }, "required": ["mode"] },
-              "then": { "properties": { "period": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 } } }
+              "then": { "properties": { "period": { "type": "number", "minimum": 0.2, "maximum": 10 } } }
             },
             {
               "if": { "properties": { "mode": { "const": "one_shot" } }, "required": ["mode"] },
@@ -85,13 +86,27 @@
         },
         "preset": {
           "type": "object",
-          "description": "A snapshot of an existing PixelFX Composer preset; runtime must additionally validate it with composer/preset.gd P.valid().",
+          "description": "A PixelFX Composer snapshot. The prototype accepts stream smoke on origin only, without collision or additive glow. Runtime also validates every layer with Composer P.valid().",
           "required": ["schema", "name", "seed", "layers"],
           "properties": {
             "schema": { "const": 1 },
             "name": { "type": "string", "minLength": 1 },
             "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
-            "layers": { "type": "array", "minItems": 1, "maxItems": 12 }
+            "layers": {
+              "type": "array", "minItems": 1, "maxItems": 12,
+              "items": {
+                "type": "object",
+                "required": ["type", "anchor", "emitter", "glow", "collision"],
+                "properties": {
+                  "type": { "const": "smoke" },
+                  "anchor": { "const": "origin" },
+                  "emitter": { "type": "object" },
+                  "glow": { "const": 0 },
+                  "collision": { "const": false },
+                  "curves": { "type": "object", "not": { "required": ["glow"] } }
+                }
+              }
+            }
           },
           "additionalProperties": true
         }
@@ -103,19 +118,16 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,48}$" },
-        "kind": { "enum": ["spatial_surface", "procedural_surface"] },
+        "kind": { "const": "spatial_surface" },
         "sockets": {
           "type": "array",
-          "items": { "$ref": "#/$defs/socket" },
-          "minItems": 1,
-          "maxItems": 2,
-          "uniqueItems": true
+          "const": ["back_near", "back_far"]
         },
         "enabled": { "type": "boolean" },
         "transform": { "$ref": "#/$defs/transform" },
         "render_pass": { "const": "shared_depth" },
-        "asset_id": { "type": "string", "pattern": "^[a-z0-9_-]{1,64}$" },
-        "animation_id": { "type": "string", "pattern": "^[a-z0-9_-]{1,64}$" }
+        "asset_id": { "const": "energy_wing_pair" },
+        "animation_id": { "const": "idle_wings" }
       },
       "required": ["id", "kind", "sockets", "enabled", "transform", "render_pass", "asset_id", "animation_id"],
       "additionalProperties": false

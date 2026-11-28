@@ -18,7 +18,9 @@ static func capture(r, shape:Dictionary={}) -> Dictionary:
         # -X is rear in the canonical chest frame, Z is lateral. Stable IDs
         # follow the same limb through yaw; never sort by current camera depth.
         out["back_"+side]={"position":chest.lerp(shoulder,.68)-frame.x*(3.8*width)-up*1.0,"basis":frame}
-        out["shoulder_surface_"+side]={"position":shoulder+up*1.5,"basis":r.joint_basis["shoulder_"+side]}
+        # Surface emitter belongs to the shoulder girdle, not the rotating
+        # upper arm. It follows the solved joint position and chest basis.
+        out["shoulder_surface_"+side]={"position":shoulder+up*1.5,"basis":frame}
     return out
 
 static func transform(s:Dictionary,t:Dictionary)->Dictionary:
