@@ -14,11 +14,10 @@ func bake(source,settings:Dictionary={},roundhouse:bool=false,right_limit:float=
     frames=[]
     marker=-1
     final_state={}
-    var w=Walk.new({},source.profile)
-    # Prepared programs are immutable during the clip; retain custom overrides.
-    w.programs=source.programs.duplicate(true)
+    var w=Walk.new({},source.profile,source.programs)
+    w.snapshot_asset_signature=Snapshot.asset_signature(source)
     var j=Jump.new()
-    if not Snapshot.restore(w,j,Snapshot.save(source,j)):return false
+    if not Snapshot.restore(w,j,Snapshot.save(source,j,true)):return false
     var a=Round.new() if roundhouse else Kick.new()
     a.configure(settings)
     var origin:float=w.x
@@ -30,7 +29,7 @@ func bake(source,settings:Dictionary={},roundhouse:bool=false,right_limit:float=
     while a.active:
         a.step(w,right_limit)
         capture(w,a,origin)
-    final_state=Snapshot.save(w,j)
+    final_state=Snapshot.save(w,j,true)
     return true
 
 func capture(w,a,origin:float)->void:

@@ -24,6 +24,7 @@ var profile:Dictionary
 var rig
 var support
 var programs:Dictionary={}
+var snapshot_asset_signature:String=""
 var travel_limit:float=LIMIT # T can enlarge its arena without changing other callers.
 var x:float=0.
 var phase:float=0.
@@ -45,14 +46,19 @@ var first_foot:int=0
 # Index of the foot in front (larger x; facing stays right).
 var guard_lead:int=0
 
-func _init(overrides:Dictionary={},profile_override:Dictionary={}):
+func _init(overrides:Dictionary={},profile_override:Dictionary={},prepared_programs:Dictionary={}):
     profile=Profile.load_profile(profile_override)
     rig=Profile.make_rig(profile)
     support=Support.new(rig)
-    var stance:Dictionary=overrides.get("walk_idle",Motion.document("walk_idle"))
-    for id in ["walk_idle","walk_forward","walk_backward"]:
-        programs[id]=Motion.prepare(overrides.get(id,Motion.document(id)))
-    programs.walk_breathe=Motion.prepare(overrides.get("walk_breathe",Motion.document("walk_breathe")),stance)
+    if prepared_programs.is_empty():
+        var stance:Dictionary=overrides.get("walk_idle",Motion.document("walk_idle"))
+        for id in ["walk_idle","walk_forward","walk_backward"]:
+            programs[id]=Motion.prepare(overrides.get(id,Motion.document(id)))
+        programs.walk_breathe=Motion.prepare(overrides.get("walk_breathe",Motion.document("walk_breathe")),stance)
+    else:
+        # Private sampling receiver: immutable prepared assets already
+        # validated by the original controller. No disk read/reprepare.
+        programs=prepared_programs
     set_intent(Profile.apply_guard(Motion.intent(programs.walk_idle,0.,rig),profile))
     guard_lead=lead_of(Motion.toes(rig,pose),guard_lead)
     idle_active=true

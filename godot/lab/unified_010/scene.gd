@@ -63,7 +63,7 @@ func _ready()->void:
     hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
-    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\n1/2 arsenal | X VFX | F3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial | Z smear | . step | R reset | +/- gap | Esc"
+    hint.text="P1 A/D Space F/G/H Shift W Q S | T/Y/J E fist | C/V original K/L | 3/4 spatial\nP2 arrows Enter K/L/O Ctrl U | I/P/; M fist | , / original K/L | 5/6 spatial | B bot | F2 style | N demo\nOriginal T combo: P1 7/8/9 · P2 numpad 1/2/3 | 1/2 arsenal | X VFX | Z smear | . step | R reset | +/- gap | Esc\nF3 jump | F4 kicks | F8 pause | F9 M jab | F10 down | F11 spatial"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
@@ -251,6 +251,12 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_4:pending[0]=8192
         KEY_5:pending[1]=4096
         KEY_6:pending[1]=8192
+        KEY_7:pending[0]=16384
+        KEY_8:pending[0]=32768
+        KEY_9:pending[0]=65536
+        KEY_KP_1:pending[1]=16384
+        KEY_KP_2:pending[1]=32768
+        KEY_KP_3:pending[1]=65536
         KEY_C:pending[0]=1024
         KEY_V:pending[0]=2048
         KEY_COMMA:pending[1]=1024

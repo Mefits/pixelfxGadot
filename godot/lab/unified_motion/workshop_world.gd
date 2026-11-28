@@ -11,6 +11,10 @@ const KickClip=preload("res://lab/unified_motion/workshop_attack_clip.gd")
 const KickTuning=preload("res://lab/attack_tuning.gd")
 const KickPolicy=preload("res://lab/combat_study_002/policy.gd")
 const KickSkills=preload("res://lab/combat_study_003/skills.gd")
+const ComboClip=preload("res://lab/unified_motion/workshop_combo_clip.gd")
+const TrainingPunch=preload("res://lab/training_punch.gd")
+var training_docs:Dictionary={}
+var training_signature:String=""
 var kick_settings:Array=[KickTuning.defaults(false),KickTuning.defaults(true)]
 var kick_active:Array=[{},{}]
 var kick_old_hips:Array=[]
@@ -33,6 +37,7 @@ func _init(gap:float=52.,stop_enabled:bool=true,policy:int=2,abilities:bool=true
     super(gap,stop_enabled,policy,abilities,variant,document,knockdown)
     workshop_enabled=workshop
     configure_workshop(jump_settings)
+    configure_training(TrainingPunch.loadout())
     for i in 2:
         var w=Walk.new({},profiles[i])
         w.travel_limit=165.
@@ -43,6 +48,17 @@ func _init(gap:float=52.,stop_enabled:bool=true,policy:int=2,abilities:bool=true
         if workshop_enabled:publish_pose(i)
         for kind in ["workshop_k","workshop_l"]:
             bank[kind+"_"+str(i)]=bank.kick.duplicate(true)
+        for stage in range(1,4):
+            bank["workshop_combo_%d_%d"%[stage,i]]={"frames":[{}],"roots":[[0.,0.]],"feet":[{}],"markers":{},"loop":false}
+
+func configure_training(docs:Dictionary)->bool:
+    # No mid-action mutation of an immutable authoring revision.
+    if not kick_active[0].is_empty() or not kick_active[1].is_empty():return false
+    for stage in range(1,4):
+        if not docs.has(stage) or not ComboClip.problem(docs[stage]).is_empty():return false
+    training_docs=docs.duplicate(true)
+    training_signature=JSON.stringify(training_docs,"",true,true).sha256_text()
+    return true
 
 func configure_workshop_attacks(value:Array)->void:
     if value.size()==2:kick_settings=[KickTuning.normalize(value[0],false),KickTuning.normalize(value[1],true)]
@@ -50,13 +66,30 @@ func configure_workshop_attacks(value:Array)->void:
 func is_workshop_kick(action:String)->bool:
     return action.begins_with("workshop_k_") or action.begins_with("workshop_l_")
 
+func combo_stage(action:String)->int:
+    if not action.begins_with("workshop_combo_"):return 0
+    var pieces:PackedStringArray=action.split("_")
+    if pieces.size()!=4 or not pieces[2] in ["1","2","3"] or not pieces[3] in ["0","1"]:return 0
+    return int(pieces[2])
+
+func is_workshop_attack(action:String)->bool:
+    return is_workshop_kick(action) or combo_stage(action)>0
+
 func normalized_kick(action:String)->String:
+    var stage:int=combo_stage(action)
+    if stage>0:return ["jab","cross","kick"][stage-1]
     return "kick" if is_workshop_kick(action) else action
 
 func normalize(slot:int,cmd:Dictionary)->Dictionary:
     if workshop_enabled:
         var edge:int=int(cmd.get("edge",0))
         var name:String=str(cmd.get("action",""))
+        if edge in [16384,32768,65536] or name in ["workshop_combo_1","workshop_combo_2","workshop_combo_3"]:
+            var c:Dictionary=cmd.duplicate(true)
+            c.erase("edge")
+            var stage:int=[16384,32768,65536].find(edge)+1 if edge in [16384,32768,65536] else int(name.right(1))
+            c.action="workshop_combo_%d_%d"%[stage,slot]
+            return super.normalize(slot,c)
         if edge in [1024,2048] or name in ["workshop_k","workshop_l"]:
             var c:Dictionary=cmd.duplicate(true)
             c.erase("edge")
@@ -65,12 +98,13 @@ func normalize(slot:int,cmd:Dictionary)->Dictionary:
     return super.normalize(slot,cmd)
 
 func rule_for(action:String)->Dictionary:
+    if combo_stage(action)>0:return super.rule_for(normalized_kick(action)) if workshop_enabled and not training_docs.is_empty() else {}
     if is_workshop_kick(action):return super.rule_for("kick") if workshop_enabled else {}
     return super.rule_for(action)
 
 func can_cancel(slot:int)->bool:
     var s:Dictionary=actors[slot]
-    if not is_workshop_kick(s.action) and not is_workshop_kick(s.buffer):return super.can_cancel(slot)
+    if not is_workshop_attack(s.action) and not is_workshop_attack(s.buffer):return super.can_cancel(slot)
     var used:Array=[]
     for item in s.used:used.append(normalized_kick(item))
     var a:String=normalized_kick(s.action)
@@ -82,7 +116,7 @@ func can_cancel(slot:int)->bool:
 func started(slot:int,previous_action:String,next:String,cancelled:bool,old_remaining:int)->void:
     super.started(slot,previous_action,next,cancelled,old_remaining)
     kick_active[slot]={}
-    if not is_workshop_kick(next):return
+    if not is_workshop_attack(next):return
     var w=walkers[slot]
     w.x=(root_x(slot)-float(origins[slot]))*facing(slot)
     if not owned[slot]:
@@ -93,10 +127,17 @@ func started(slot:int,previous_action:String,next:String,cancelled:bool,old_rema
         w.rig.evaluate(w.pose)
         w.suspend_motion()
         w.capture_transition()
-    var clip=KickClip.new()
-    var roundhouse:bool=next.begins_with("workshop_l_")
     # Bounded arena approach, original entry and authored support trajectory.
-    var baked:bool=clip.bake(w,kick_settings[int(roundhouse)],roundhouse,w.x+approach_budget)
+    var stage:int=combo_stage(next)
+    var clip
+    var baked:bool
+    if stage>0:
+        clip=ComboClip.new()
+        baked=clip.bake(w,training_docs[stage],w.x+approach_budget)
+    else:
+        clip=KickClip.new()
+        var roundhouse:bool=next.begins_with("workshop_l_")
+        baked=clip.bake(w,kick_settings[int(roundhouse)],roundhouse,w.x+approach_budget)
     assert(baked)
     if not baked:return
     # The immutable clip already captured incoming velocity. Do not let the
@@ -126,7 +167,7 @@ func owns_controlled_flight(slot:int)->bool:
 func can_start(slot:int,action:String)->bool:
     if owns_controlled_flight(slot):
         return jumps[slot].state==2 and airborne(slot) and airborne(1-slot) and action in CONTROLLED_AIR_MOVES and not actors[slot].air_used.has(action)
-    if is_workshop_kick(action):
+    if is_workshop_attack(action):
         return workshop_enabled and action.ends_with("_"+str(slot)) and not airborne(slot) and not uses_down_geometry(slot)
     return super.can_start(slot,action)
 
@@ -163,7 +204,7 @@ func step(left:Dictionary,right:Dictionary)->void:
 func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
     command=super.motion_command(slot,action,command)
     if not workshop_enabled:return command
-    if is_workshop_kick(action):
+    if is_workshop_attack(action):
         command.speed=0.
         command.travel_limit=0.
         retreat_steps[slot]=0.
@@ -347,17 +388,17 @@ func interrupted(slot:int)->void:
 
 func save()->PackedByteArray:
     var motion:Array=[]
-    for i in 2:motion.append(Snapshot.save(walkers[i],jumps[i]))
+    for i in 2:motion.append(Snapshot.save(walkers[i],jumps[i],true))
     var timelines:Dictionary={}
     for i in 2:
-        for kind in ["workshop_k","workshop_l"]:
+        for kind in ["workshop_k","workshop_l","workshop_combo_1","workshop_combo_2","workshop_combo_3"]:
             var id:String=kind+"_"+str(i)
             timelines[id]=bank[id]
-    return var_to_bytes([112,super.save(),workshop_enabled,settings,origins,owned,queued,held_jump,motion,kick_settings,kick_active,timelines])
+    return var_to_bytes([112,super.save(),workshop_enabled,settings,origins,owned,queued,held_jump,motion,kick_settings,kick_active,timelines,training_signature])
 
 func restore(bytes:PackedByteArray)->void:
     var s:Array=bytes_to_var(bytes)
-    assert(s[0]==112 and s[2]==workshop_enabled)
+    assert(s[0]==112 and s[2]==workshop_enabled and s.size()==13 and s[12]==training_signature)
     for id in s[11]:bank[id]=s[11][id]
     super.restore(s[1])
     settings=s[3]

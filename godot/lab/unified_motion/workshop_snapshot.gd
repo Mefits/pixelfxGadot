@@ -17,14 +17,33 @@ static func assign(target,values:Dictionary,names:Array)->void:
     var copy:Dictionary=values.duplicate(true)
     for name in names:target.set(name,copy[name])
 
-static func save(w,j)->Dictionary:
+static func asset_signature(w)->String:
+    # WalkControl's prepared programs and profile are immutable for a match.
+    # Compute once; never hash large static resources on each rollback tick.
+    if w.snapshot_asset_signature.is_empty():
+        var ctx:=HashingContext.new()
+        ctx.start(HashingContext.HASH_SHA256)
+        ctx.update(var_to_bytes([w.profile,w.programs]))
+        w.snapshot_asset_signature=ctx.finish().hex_encode()
+    return w.snapshot_asset_signature
+
+static func save(w,j,compact:bool=false)->Dictionary:
     var gait:Dictionary={}
     if w.run_gait!=null:
         gait={"state":w.run_gait.snapshot(),"template":w.run_gait.template.duplicate(true),"arm_sweep":w.run_gait.arm_sweep,"flight_width":w.run_gait.flight_width}
-    return {"version":1,"walk":fields(w,WALK_FIELDS),"jump":fields(j,JUMP_FIELDS),"gait":gait,"entry":fields(j.moving_entry,ENTRY_FIELDS) if j.moving_entry!=null else {},"profile":w.profile.duplicate(true),"programs":w.programs.duplicate(true)}
+    var data:Dictionary={"version":2 if compact else 1,"walk":fields(w,WALK_FIELDS),"jump":fields(j,JUMP_FIELDS),"gait":gait,"entry":fields(j.moving_entry,ENTRY_FIELDS) if j.moving_entry!=null else {}}
+    if compact:data.assets=asset_signature(w)
+    else:
+        data.profile=w.profile.duplicate(true)
+        data.programs=w.programs.duplicate(true)
+    return data
 
 static func restore(w,j,s:Dictionary)->bool:
-    if s.get("version")!=1 or s.get("profile")!=w.profile or s.get("programs")!=w.programs:return false
+    if s.get("version")==1:
+        if s.get("profile")!=w.profile or s.get("programs")!=w.programs:return false
+    elif s.get("version")==2:
+        if s.get("assets")!=asset_signature(w):return false
+    else:return false
     assign(w,s.walk,WALK_FIELDS)
     assign(j,s.jump,JUMP_FIELDS)
     w.run_gait=null
