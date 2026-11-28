@@ -1,11 +1,12 @@
 extends Node2D
 const UI=preload("res://lab/ui_ru.gd")
-const VERSION="1.0 Motion Workspace"
+const VERSION="1.0 Motion Workspace + Unified 0.10"
 const SECTIONS=[
     {"label":"РАБОЧИЕ ИНСТРУМЕНТЫ","color":"#9dd5b7","items":[
         ["M","Редактор движений Astra","Создание поз, ключей и процедурных целей.","authoring/editor"],
         
         ["T","Боевой стенд","Ходьба, серия джебов одной кнопкой и груша.","walk_studio"],
+        ["C","Unified Combat 0.10","Два бойца, прыжки, реальные контакты и способности.","unified_010/scene"],
         ["P","Box2D","Изолированный стенд импульсов и падений.","motionphysics_studio"],
         ["Y","Настройки эффектов","Слои, кривые, параметры и пресеты VFX.","vfx_workshop"]
     ]},
