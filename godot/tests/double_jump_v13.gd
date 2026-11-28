@@ -6,10 +6,15 @@ const Motion=preload("res://lab/walk_motion.gd")
 const Walk=preload("res://lab/walk_control.gd")
 const Leg=preload("res://lab/leg_constraints_082.gd")
 var failures:Array=[]
+var leg_failures:int=0
+var max_bend_violation:float=0.
+var max_ankle_violation:float=0.
 func check(ok:bool,message:String)->void:
     if not ok and not failures.has(message):failures.append(message)
 func _initialize()->void:call_deferred("run")
 func run()->void:
+    var trajectory_hash:=HashingContext.new()
+    trajectory_hash.start(HashingContext.HASH_SHA256)
     for width in [.85,1.,1.15]:
         for lead in 2:
             for first in [-1,0,1]:
@@ -38,9 +43,17 @@ func run()->void:
                         for tick in duration:
                             check(f.jump.state==2,"no premature landing")
                             f.step(second)
+                            trajectory_hash.update(var_to_bytes([w.x,f.jump.altitude,f.jump.vx,f.jump.state,f.jump.age]))
                             peak=maxf(peak,f.jump.altitude)
                             check(f.jump.altitude>=0.,"nonnegative altitude")
-                            for side in Motion.SIDES:check(Leg.valid(w.pose,side),"leg constraints")
+                            for side in Motion.SIDES:
+                                if not Leg.valid(w.pose,side):
+                                    leg_failures+=1
+                                    max_bend_violation=maxf(max_bend_violation,maxf(-Leg.bend(w.pose,side),Leg.bend(w.pose,side)-155.))
+                                    max_ankle_violation=maxf(max_ankle_violation,maxf(-95.-Leg.ankle(w.pose,side),Leg.ankle(w.pose,side)-85.))
+                                if not Leg.valid(w.pose,side) and not failures.has("leg constraints"):
+                                    print("LEG_DIAGNOSTIC ",JSON.stringify({"width":width,"lead":lead,"first":first,"second":second,"trigger":trigger,"tick":tick+1,"side":side,"bend":Leg.bend(w.pose,side),"ankle":Leg.ankle(w.pose,side),"pose":w.pose,"target":w.paths}))
+                                check(Leg.valid(w.pose,side),"leg constraints")
                             for toe in Motion.toes(w.rig,w.pose):check(Vector2(toe).y-f.jump.altitude<.05,"toe above floor")
                             if f.jump.state==2:check(not w.paths[0].stance and not w.paths[1].stance,"no air support")
                         check(absf(peak-f.jump.second_peak)<.15,"second peak")
@@ -49,6 +62,7 @@ func run()->void:
                         for i in 2:check(Vector2(landed[i]).distance_to(goal[i])<.05,"profile landing")
                         check(Walk.lead_of(landed,lead)==lead,"lead preserved")
                         check(f.press(),"attack available on landing")
+    print("DOUBLE_JUMP_DIAGNOSTIC ",JSON.stringify({"leg_failures":leg_failures,"max_bend_violation":max_bend_violation,"max_ankle_violation":max_ankle_violation,"trajectory_sha256":trajectory_hash.finish().hex_encode()}))
     var scene=load("res://lab/walk_studio.tscn").instantiate()
     scene.manual=true
     root.add_child(scene)

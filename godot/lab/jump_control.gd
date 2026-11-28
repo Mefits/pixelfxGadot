@@ -354,6 +354,19 @@ func step_second(w,command:int)->void:
         pitch=lerpf(pitch,float(guard.paths[i].pitch),settle)
         paths.append({"toe":toe,"pitch":pitch,"stance":false})
     w.set_intent({"pose":p,"paths":paths,"support_load":[0.,0.]})
+    # The support solver clamps before quantizing individual angles. A rounded
+    # ankle can consequently fall just outside the anatomical limit. Move only
+    # that foot pitch inward on the existing 1/1024-degree grid; the air target,
+    # knee, root trajectory and all flight parameters remain unchanged.
+    var corrected:=false
+    for side in Motion.SIDES:
+        var ankle:float=Leg.ankle(w.pose,side)
+        if ankle < -95.001 or ankle > 85.001:
+            var shift:float=ceilf((-95.-ankle)*1024.)/1024. if ankle < -95.001 else -ceilf((ankle-85.)*1024.)/1024.
+            var key:String="foot_pitch_"+side
+            w.pose.angles[key]=Grid.scalar(Leg.signed_degrees(float(w.pose.angles[key])+shift))
+            corrected=true
+    if corrected:w.rig.evaluate(w.pose)
 
 func land(w)->void:
     altitude=0.
