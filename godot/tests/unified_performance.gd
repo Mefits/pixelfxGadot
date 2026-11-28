@@ -8,7 +8,7 @@ const V=preload("res://lab/unified_010/view.gd")
 const HZ:int=60
 const BUDGET_US:float=1000000./HZ
 const WINDOWS:Array=[1,4,8,12]
-const CASES:Dictionary={"idle":[52.,120],"run_jump":[200.,130],"k":[28.,80],"l":[28.,80],"air_cross":[26.,85],"fist":[52.,95],"down":[26.,110],"g20":[22.,75],"hook":[22.,85]}
+const CASES:Dictionary={"idle":[52.,120],"run_jump":[200.,130],"k":[28.,80],"l":[28.,80],"air_cross":[26.,85],"fist":[52.,95],"down":[26.,110],"g20":[22.,75],"hook_miss":[22.,85],"hook_hit":[52.,85]}
 var failures:Array[String]=[]
 var rounds:int=2
 
@@ -45,15 +45,15 @@ func pair(id:String,t:int)->Array:
             if route.has(t):a.action=route[t]
         "g20":
             if t==0:a.action="spatial_g20"
-        "hook":
+        "hook_miss","hook_hit":
             if t==0:a.action="spatial_hook"
-            b={"forward":true,"sprint":true}
+            b={"forward":id=="hook_miss" or t>=10,"sprint":id=="hook_miss" or t>=10}
     return [a,b]
 
 func make_world(id:String):
     var settings:Dictionary={"height_scale":1.5,"flight_seconds":.9,"second_height_scale":.65,"second_speed_scale":1.3} if id=="run_jump" else {}
     var profile:Dictionary={"guard":{"width_scale":1.1}} if id=="run_jump" else {}
-    return W.new(CASES[id][0],true,2,true,1,{},id=="down",settings,[profile,profile],true,id in ["g20","hook"])
+    return W.new(CASES[id][0],true,2,true,1,{},id=="down",settings,[profile,profile],true,id in ["g20","hook_miss","hook_hit"])
 
 func outcome(w)->Dictionary:
     return {"hp":[w.actors[0].hp,w.actors[1].hp],"contacts":w.contacts.duplicate(true),"jump_log":w.jump_log.duplicate(true),"down":w.knockdown_log.duplicate(true),"tick":w.tick}
@@ -132,14 +132,14 @@ func window_stats(values:Dictionary)->Dictionary:
 
 func check_outcome(id:String,actual:Dictionary)->void:
     var hp:Array=actual.hp
-    var expected:Dictionary={"idle":100,"run_jump":100,"k":82,"l":82,"air_cross":92,"fist":76,"down":57,"g20":82,"hook":100}
+    var expected:Dictionary={"idle":100,"run_jump":100,"k":82,"l":82,"air_cross":92,"fist":76,"down":57,"g20":82,"hook_miss":100,"hook_hit":82}
     check(hp==[100,expected[id]],"expected actual HP "+id)
     check(int(actual.tick)==int(CASES[id][1]),"one world tick per step "+id)
     if id=="run_jump":check(actual.jump_log.size()==2,"two jump impulses")
     if id=="down":check(actual.down.size()==3,"slam and recovery")
-    if id in ["g20","hook"]:
+    if id in ["g20","hook_miss","hook_hit"]:
         var contacts:Array=actual.contacts
-        check(contacts.size()==1 and contacts[0].attack==("spatial_g20" if id=="g20" else "spatial_hook") and contacts[0].result==("hit" if id=="g20" else "miss"),"actual spatial contact "+id)
+        check(contacts.size()==1 and contacts[0].attack==("spatial_g20" if id=="g20" else "spatial_hook") and contacts[0].result==("miss" if id=="hook_miss" else "hit") and contacts[0].tick==(19 if id=="g20" else 40),"actual spatial contact "+id)
 
 func benchmark(id:String)->Dictionary:
     var commands:Array=[]
@@ -174,7 +174,14 @@ func run()->void:
         quit(1)
         return
     var results:Dictionary={}
-    for id in CASES:
+    var selected:Array=CASES.keys()
+    if args.size()>2:
+        selected=[args[2]]
+        if not CASES.has(args[2]):
+            push_error("Unknown benchmark case: "+args[2])
+            quit(2)
+            return
+    for id in selected:
         results[id]=benchmark(id)
         print("UNIFIED_PERFORMANCE_CASE ",id," ",JSON.stringify(results[id]))
     var report:Dictionary={"engine":Engine.get_version_info(),"os":OS.get_name(),"cpu":OS.get_processor_name(),"tick_hz":HZ,"tick_budget_us":BUDGET_US,"measured_passes":rounds,"warmup_passes":1,"capture_dimensions":[792,420],"rollback_anchor_stride_ticks":4,"percentile":"nearest rank","scope":"offline fixed-step CPU; no real-time pacing; setup, validation, GPU upload, UI, PNG and GIF excluded","cases":results,"failures":failures}
