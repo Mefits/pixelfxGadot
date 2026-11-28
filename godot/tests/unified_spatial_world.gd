@@ -43,8 +43,12 @@ func trace(action:String,gap:float,mirror:bool=false,block:bool=false,replay:boo
             var s:Dictionary=w.spatial_slots[slot]
             var clip=w.spatial_clips[s.id]
             var before:PackedByteArray=w.save()
-            var p:Vector2=clip.point(s.age,"foot_near")
+            var sample:Dictionary=w.spatial_sample(slot)
+            var q3:Vector3=sample.xyz.foot_near
+            var p:=Vector2(q3.x,q3.y)
             check(w.tip(slot,"foot_near")==Vector2(w.root_x(slot)+p.x*w.facing(slot),p.y+w.actors[slot].y),"same projected tip")
+            if s.age in [clip.marker-1,clip.marker,clip.marker+1]:
+                check(sample==clip.frames[s.age],"original source sweep unchanged")
             if s.age==clip.marker and raster!=null and not w.events.is_empty():
                 var cfg:Dictionary=Studio.CFG.duplicate(true)
                 cfg.width=600
