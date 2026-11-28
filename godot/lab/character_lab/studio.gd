@@ -7,7 +7,7 @@ const Idle=preload("res://lab/spatial_lab/spatial_idle_013.gd")
 const Player=preload("res://lab/authoring/choreography/player.gd")
 const Neutral=preload("res://lab/body_weighted_057.gd")
 const Training=preload("res://lab/training_control.gd")
-const CFG={"width":600,"height":450,"origin":[300,365],"density":5.,"ink":0xff000000,"outline":2,"light":[-.48,-.64,.6],"seams":false}
+const CFG={"width":600,"height":500,"origin":[300,430],"density":4.5,"ink":0xff000000,"outline":2,"light":[-.48,-.64,.6],"seams":false}
 const PROFILE_FOLDER="user://character_profiles/"
 const LABELS={"torso":"Длина торса","neck":"Шея","leg":"Длина ног","upper":"Плечо (кость)","fore":"Предплечье","shoulder":"Ширина плеч","hip":"Таз","chest":"Грудная клетка","waist":"Талия","limb":"Объём конечностей","depth":"Глубина тела","head":"Размер головы","hand":"Кисти","foot":"Стопы"}
 var d:Dictionary=Profile.defaults()
@@ -72,6 +72,10 @@ func slider(parent:Node,t:String,lo:float,hi:float,step_value:float,v:float,fn:C
     return s
 
 func _ready()->void:
+    get_window().content_scale_size=Vector2i(1100,700)
+    if not DisplayServer.get_name()=="headless":
+        get_window().min_size=Vector2i(960,610)
+        get_window().size=Vector2i(1100,700)
     var bg:=ColorRect.new()
     bg.color=Color("#1c2530")
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -269,7 +273,7 @@ func select_mode(m:int)->void:
     dirty=true
 
 func advance()->void:
-    if mode==0:angle=posmod(angle+182,360)-180;angle_slider.set_value_no_signal(angle)
+    if mode==0:angle=posmod(angle+182,360)-180;angle_slider.value=angle
     elif mode==1:tick=posmod(tick+1,Idle.PERIOD)
     elif player!=null:
         if player.age+1>=player.frames.size():

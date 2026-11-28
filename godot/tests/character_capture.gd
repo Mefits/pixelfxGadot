@@ -7,7 +7,7 @@ const Idle=preload("res://lab/spatial_lab/spatial_idle_013.gd")
 const Training=preload("res://lab/training_control.gd")
 const Player=preload("res://lab/authoring/choreography/player.gd")
 const Original=preload("res://lab/spatial_lab/spatial_body.gd")
-const CFG={"width":320,"height":340,"origin":[160,270],"density":4.,"ink":0xff000000,"outline":2,"light":[-.48,-.64,.6],"seams":false}
+const CFG={"width":320,"height":440,"origin":[160,370],"density":4.,"ink":0xff000000,"outline":2,"light":[-.48,-.64,.6],"seams":false}
 var raster
 var body=Body.new()
 var original=Original.new()
