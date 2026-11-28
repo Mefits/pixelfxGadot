@@ -1,5 +1,5 @@
 extends SceneTree
-const TICKS:int=180
+const TICKS:int=240
 
 func _initialize()->void:call_deferred("run")
 
@@ -25,7 +25,7 @@ func run()->void:
         quit(1)
         return
     var authority:Dictionary=read_json(authority_path)
-    if authority.is_empty() or authority.get("states",[]).size()!=TICKS or authority.get("down",[]).size()!=3:
+    if authority.is_empty() or authority.get("states",[]).size()!=TICKS:
         push_error("Authority process produced an incomplete trace")
         quit(1)
         return
@@ -37,7 +37,11 @@ func run()->void:
         return
     var replay:Dictionary=read_json(replay_path)
     var failures:Array[String]=[]
-    if authority.down[0][2]!="slam" or authority.down[1][2]!="land" or authority.down[2][2]!="ready":failures.append("authority trace did not exercise actual slam landing and recovery")
+    print("WORKSHOP_TRACE ",JSON.stringify({"jumps":authority.jumps,"contacts":authority.contacts,"fx_readonly":authority.fx_readonly}))
+    if authority.jumps.size()!=2:failures.append("actual double jump absent")
+    if authority.contacts.map(func(e):return e.attack)!=["workshop_k_0","workshop_l_1","avatar_fist"]:failures.append("actual F4 and Aura markers absent")
+    if authority.contacts.size()==3 and (authority.contacts[0].tick!=99 or authority.contacts[1].tick!=161):failures.append("edited F4 timing not exercised")
+    if not authority.fx_readonly:failures.append("FX mutated simulation")
     if replay.is_empty():failures.append("replay process produced no result")
     else:
         if int(replay.pid)==int(authority.pid):failures.append("child processes were not independent")
