@@ -1,5 +1,5 @@
 extends "res://lab/unified_motion/workshop_world.gd"
-## Bounded fixed-entry spatial actions. Existing match resolver owns damage.
+## Bounded planar/spatial actions. Existing match resolver owns damage.
 const SpatialKick=preload("res://lab/unified_motion/spatial_kick_clip.gd")
 const SpatialChoreo=preload("res://lab/unified_motion/choreography_clip.gd")
 const SpatialIdle=preload("res://lab/spatial_lab/spatial_idle_013.gd")
@@ -13,6 +13,9 @@ var spatial_clips:Dictionary={}
 var spatial_slots:Array=[{},{}]
 var spatial_enabled:bool=false
 var bridge_cache:Array=[{},{}]
+var bridge_preflight:Array=[{},{}]
+var bridge_reject:Array=["",""]
+const INTERRUPT_BLEND:int=8
 var bridge_rigs:Array=[SpatialFK.new(),SpatialFK.new()]
 var bridge_bodies:Array=[SpatialBody.new(),SpatialBody.new()]
 
@@ -52,8 +55,26 @@ func rule_for(action:String)->Dictionary:
 
 func can_start(slot:int,action:String)->bool:
     if action in SPATIAL_ACTIONS:
-        return spatial_enabled and actors[slot].remaining==0 and not airborne(slot) and not owns_controlled_flight(slot) and not uses_down_geometry(slot) and absf(walkers[slot].ground_speed)<.01 and float(actors[slot].push_v)==0.
+        if not spatial_enabled or actors[slot].remaining!=0 or actors[slot].guard or airborne(slot) or owns_controlled_flight(slot) or uses_down_geometry(slot) or absf(walkers[slot].ground_speed)>=.01 or float(actors[slot].push_v)!=0.:return false
+        if spatial_slots[slot].get("recover",false):return false
+        return prepare_bridge(slot,action)
     return super.can_start(slot,action)
+
+func prepare_bridge(slot:int,id:String)->bool:
+    var p=players[slot]
+    var seed:Dictionary={"pose":p.final_pose.duplicate(true),"previous":p.previous.duplicate(true),"lead":walkers[slot].guard_lead}
+    var cached:Dictionary=bridge_preflight[slot]
+    if cached.get("id","")==id and cached.get("seed",{})==seed:return cached.accepted
+    var bridge=SpatialBridge.new()
+    var lifted:Dictionary=bridge.lifted(seed.pose)
+    var xy:float=0.
+    for joint in lifted.xyz:
+        var q:Vector3=lifted.xyz[joint]
+        xy=maxf(xy,Vector2(q.x,q.y).distance_to(p.rig.point(joint)))
+    var accepted:bool=xy<.0001 and bridge.bake(spatial_clips[id],seed)
+    bridge_reject[slot]="" if accepted else ("incompatible planar profile" if xy>=.0001 else bridge.error)
+    bridge_preflight[slot]={"seed":seed,"id":id,"accepted":accepted,"samples":bridge.samples,"parts":{},"max_step":bridge.max_step,"anchor_error":bridge.max_anchor_error,"bone_error":bridge.max_bone_error}
+    return accepted
 
 func can_cancel(slot:int)->bool:
     if actors[slot].action in SPATIAL_ACTIONS or actors[slot].buffer in SPATIAL_ACTIONS:return false
@@ -62,20 +83,13 @@ func can_cancel(slot:int)->bool:
 func started(slot:int,previous_action:String,next:String,cancelled:bool,old_remaining:int)->void:
     super.started(slot,previous_action,next,cancelled,old_remaining)
     if next in SPATIAL_ACTIONS:
-        var p=players[slot]
-        var seed:Dictionary={"pose":p.final_pose.duplicate(true),"previous":p.previous.duplicate(true),"lead":walkers[slot].guard_lead}
-        var bridge=SpatialBridge.new()
-        var lifted:Dictionary=bridge.lifted(seed.pose)
-        var xy:float=0.
-        for id in lifted.xyz:
-            var q:Vector3=lifted.xyz[id]
-            xy=maxf(xy,Vector2(q.x,q.y).distance_to(p.rig.point(id)))
-        var accepted:bool=xy<.0001 and bridge.bake(spatial_clips[next],seed)
-        spatial_slots[slot]={"id":next,"age":0,"seed":seed if accepted else {},"bridge":accepted}
-        bridge_cache[slot]={"seed":seed,"id":next,"samples":bridge.samples,"parts":{},"max_step":bridge.max_step,"anchor_error":bridge.max_anchor_error,"bone_error":bridge.max_bone_error} if accepted else {}
+        assert(bridge_preflight[slot].get("accepted",false))
+        bridge_cache[slot]=bridge_preflight[slot]
+        bridge_preflight[slot]={}
+        spatial_slots[slot]={"id":next,"age":0,"seed":bridge_cache[slot].seed,"bridge":true}
 
 func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
-    if not spatial_slots[slot].is_empty() and not action in SPATIAL_ACTIONS:
+    if not spatial_slots[slot].is_empty() and not spatial_slots[slot].get("recover",false) and not action in SPATIAL_ACTIONS:
         spatial_slots[slot]={}
         bridge_cache[slot]={}
     command=super.motion_command(slot,action,command)
@@ -90,6 +104,9 @@ func advance_positions()->void:
     super.advance_positions()
     for i in 2:
         if not spatial_slots[i].is_empty():
+            if spatial_slots[i].get("recover",false):
+                advance_spatial_recovery(i)
+                continue
             spatial_slots[i].age=players[i].age-1
             var s:Dictionary=spatial_slots[i]
             if s.get("bridge",false) and s.age==spatial_clips[s.id].frames.size()-1:
@@ -107,11 +124,15 @@ func advance_positions()->void:
                 publish_pose(i)
 
 func spatial_active(slot:int)->bool:
-    return spatial_enabled and not spatial_slots[slot].is_empty()
+    return spatial_enabled and not spatial_slots[slot].is_empty() and not uses_down_geometry(slot)
 
 func spatial_parts(slot:int)->Array:
     if not spatial_active(slot):return []
     var s:Dictionary=spatial_slots[slot]
+    if s.get("recover",false):
+        var sample:Dictionary=s.recover_sample
+        SpatialEntry.write_exact(bridge_rigs[slot],sample)
+        return bridge_bodies[slot].make(bridge_rigs[slot],sample.pose)
     if s.get("bridge",false) and bridge_cache[slot].samples.has(s.age):
         var cache:Dictionary=bridge_cache[slot].parts
         if not cache.has(s.age):
@@ -124,6 +145,7 @@ func spatial_parts(slot:int)->Array:
 
 func spatial_sample(slot:int)->Dictionary:
     var s:Dictionary=spatial_slots[slot]
+    if s.get("recover",false):return s.recover_sample
     if s.get("bridge",false) and bridge_cache[slot].samples.has(s.age):return bridge_cache[slot].samples[s.age]
     return spatial_clips[s.id].frames[clampi(s.age,0,spatial_clips[s.id].frames.size()-1)]
 
@@ -142,9 +164,44 @@ func tip(slot:int,id:String)->Vector2:
     return super.tip(slot,id)
 
 func interrupted(slot:int)->void:
+    var state:Dictionary=spatial_slots[slot]
+    var recovery:Dictionary={}
+    if spatial_active(slot):
+        var current:Dictionary=spatial_sample(slot).duplicate(true)
+        # Preserve the last actually resolved silhouette during hitstop.
+        var prior:Dictionary=current
+        if state.get("recover",false):prior=state.recover_prior
+        elif state.age>0:
+            var old:int=state.age-1
+            prior=bridge_cache[slot].samples.get(old,spatial_clips[state.id].frames[old])
+        recovery={"id":state.id,"age":state.age,"bridge":false,"recover":true,"recover_age":0,"recover_seed":current,"recover_prior":prior.duplicate(true),"recover_sample":current,"recover_error":""}
     super.interrupted(slot)
-    spatial_slots[slot]={}
+    spatial_slots[slot]=recovery
     bridge_cache[slot]={}
+    bridge_preflight[slot]={}
+
+func advance_spatial_recovery(slot:int)->void:
+    var s:Dictionary=spatial_slots[slot]
+    if uses_down_geometry(slot):
+        # A qualified knockdown pose owns its own geometry; never layer a
+        # different spatial hurtbox over the prone reaction.
+        spatial_slots[slot]={}
+        return
+    s.recover_age+=1
+    if s.recover_age>=INTERRUPT_BLEND:
+        spatial_slots[slot]={}
+        return
+    var bridge=SpatialBridge.new()
+    var yaw:int=roundi(float(s.recover_seed.yaw)/SpatialFK.TURN)*SpatialFK.TURN
+    var target:Dictionary=bridge.lifted(players[slot].final_pose,yaw)
+    var e=SpatialEntry.new(s.recover_seed,s.recover_prior)
+    var sample:Dictionary=bridge.transition(e,target,s.recover_age,INTERRUPT_BLEND,"far",not airborne(slot))
+    if sample.is_empty():
+        # Still preserve fixed bone lengths. This free recovery has no
+        # qualified planted-contact guarantee; report it explicitly.
+        s.recover_error=bridge.error
+        sample=bridge.transition(e,target,s.recover_age,INTERRUPT_BLEND,"far",false)
+    s.recover_sample=sample
 
 func save()->PackedByteArray:
     return var_to_bytes([112,super.save(),spatial_enabled,spatial_slots])
@@ -154,6 +211,7 @@ func restore(bytes:PackedByteArray)->void:
     assert(s[0]==112 and s[2]==spatial_enabled)
     super.restore(s[1])
     spatial_slots=s[3]
+    bridge_preflight=[{},{}]
     for i in 2:
         var state:Dictionary=spatial_slots[i]
         if state.get("bridge",false):

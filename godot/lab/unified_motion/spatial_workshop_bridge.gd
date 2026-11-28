@@ -13,6 +13,7 @@ var max_step:float=0.
 var error:String=""
 var rig=FK.new()
 var solved=FK.new()
+var solver=Support.new()
 
 func lifted(pose:Dictionary,yaw:int=0)->Dictionary:
     rig.lift_legacy(pose,yaw)
@@ -35,15 +36,14 @@ func foot_goal(a:Vector3,b:Vector3,side:String,age:int,length:int,first:String)-
     goal.y-=2.5*sin(PI*u)
     return goal
 
-func transition(now:Dictionary,prior:Dictionary,target:Dictionary,age:int,length:int,first:String)->Dictionary:
-    var e=Entry.new(now,prior)
+func transition(e,target:Dictionary,age:int,length:int,first:String,grounded:bool=true)->Dictionary:
     var p:Dictionary=e.blend(rig,target,age,length)
-    if age==0 or age==length:
+    if age==0 or age==length or not grounded:
         return Entry.sample(rig,p)
-    var solver=Support.new()
+    solver.contacts.clear()
     for side in Support.SIDES:
         solver.capture(rig,p,side,Support.FIXED)
-        solver.contacts[side].anchor=foot_goal(now.toes[side],target.toes[side],side,age,length,first)
+        solver.contacts[side].anchor=foot_goal(e.current.toes[side],target.toes[side],side,age,length,first)
     var q:Dictionary=solver.resolve_evaluated(solved,rig,8.)
     if not q.accepted:
         error="incompatible support at %d: %.6f"%[age,q.max_anchor_error]
@@ -73,9 +73,11 @@ func bake(clip,seed:Dictionary)->bool:
     # Entry and exit use exact fixed boundary samples, not a retimed
     # strike. Preserve the original clip, including the marker sweep pair.
     var first:String="far" if seed.lead==0 else "near"
+    var entry=Entry.new(now,prior)
+    var recovery=Entry.new(clip.frames[exit_start],clip.frames[exit_start-1])
     var previous:Dictionary=now
     for age in range(entry_end):
-        var sample:Dictionary=transition(now,prior,clip.frames[entry_end],age,entry_end,first)
+        var sample:Dictionary=transition(entry,clip.frames[entry_end],age,entry_end,first)
         if sample.is_empty():return false
         max_step=maxf(max_step,distance(previous,sample))
         previous=sample
@@ -83,7 +85,7 @@ func bake(clip,seed:Dictionary)->bool:
     max_step=maxf(max_step,distance(previous,clip.frames[entry_end]))
     previous=clip.frames[exit_start]
     for age in range(exit_start+1,last+1):
-        var sample:Dictionary=transition(clip.frames[exit_start],clip.frames[exit_start-1],end,age-exit_start,last-exit_start,first)
+        var sample:Dictionary=transition(recovery,end,age-exit_start,last-exit_start,first)
         if sample.is_empty():return false
         max_step=maxf(max_step,distance(previous,sample))
         previous=sample

@@ -109,6 +109,14 @@ func run()->void:
             results.chain.append(chain(d,gap,1))
             break
     check(results.chain.any(func(r):return not r.links.is_empty()),"real no-idle authoring cancel")
+    var running:Dictionary={}
+    for gap in [52.,48.,56.,60.,64.]:
+        var r:Dictionary=trace(d,1,gap,0,false,false,true)
+        if r.max_speed>=100. and r.contacts.size()==1 and r.contacts[0].result=="hit":running=r;break
+    check(not running.is_empty(),"full-body attack from real sprint")
+    if not running.is_empty():
+        results.running=[trace(d,1,running.gap,0,false,true,true),trace(d,1,running.gap,1,false,true,true)]
+        check(results.running[0].hp==92 and results.running[1].hp==92,"mirrored sprint full-body hit")
     # Edit a full-body M key and marker, not merely a panel value.
     var edit:Dictionary=d.duplicate(true)
     var first:Dictionary=edit[1]
@@ -118,6 +126,7 @@ func run()->void:
     var edited:Dictionary=trace(edit,1,26.,0,false,true)
     var standard:Dictionary=trace(d,1,26.,0)
     check(edited.marker!=standard.marker,"authored marker changes calendar")
+    check(edited.contacts[0].point!=standard.contacts[0].point,"edited key changes actual strike geometry")
     results.edited=edited
     # Free controlled jump is not a forced-flight workaround. Ground-only
     # source documents must be rejected without destroying original arc.
