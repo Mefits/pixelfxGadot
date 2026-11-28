@@ -101,16 +101,10 @@ func run()->void:
     if args.size()!=1 or not ClassDB.class_exists("PixelFXBodyRaster"):quit(2);return
     out=args[0]
     raster=ClassDB.instantiate("PixelFXBodyRaster")
-    for id in ["control","lean","broad"]:
+    for id in ["control","lean","broad","lean-layered"]:
         var d:=Profile.load_profile("res://lab/character_lab/profiles/"+id+".json")
         if d.is_empty():quit(2);return
         profiles.append(d)
-    var styled:Dictionary=profiles[1].duplicate(true)
-    styled.id="lean-layered"
-    styled.name="Tall lean / layered"
-    styled.appearance=Profile.look(styled)
-    for key in ["joints","collar","hair"]:styled.appearance[key]=true
-    profiles.append(styled)
     var r=FK.new()
     var pose:Dictionary=Neutral.stance()
     r.evaluate_spatial(pose,0)

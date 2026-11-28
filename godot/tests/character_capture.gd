@@ -22,12 +22,12 @@ func check(ok:bool,msg:String)->void:
 
 func capture(r,pose:Dictionary,series:String,t:int)->void:
     var before:=var_to_bytes([r.joint_xyz,r.joint_basis,r.foot_basis_override,r.yaw_units,pose])
-    var result_image:=Image.create(3*CFG.width,CFG.height,false,Image.FORMAT_RGBA8)
+    var result_image:=Image.create(profiles.size()*CFG.width,CFG.height,false,Image.FORMAT_RGBA8)
     result_image.fill(Color("#35434e"))
-    for i in 3:
+    for i in profiles.size():
         var d:Dictionary=profiles[i]
         var cfg:Dictionary=CFG.duplicate(true)
-        cfg.materials=d.palette
+        cfg.materials=Profile.materials(d)
         var parts:Array=body.make(r,pose,d)
         if i==0:check(parts==original.make(r,pose),"control primitive parity")
         check(parts.size()>0 and parts.size()<=512,"primitive budget")
@@ -47,7 +47,7 @@ func run()->void:
     out=args[0]
     DirAccess.make_dir_recursive_absolute(out)
     raster=ClassDB.instantiate("PixelFXBodyRaster")
-    for id in ["control","lean","broad"]:
+    for id in ["control","lean","broad","lean-layered"]:
         var p:=Profile.load_profile("res://lab/character_lab/profiles/"+id+".json")
         if p.is_empty():push_error("Invalid profile "+id);quit(2);return
         profiles.append(p)

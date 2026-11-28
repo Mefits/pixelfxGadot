@@ -99,6 +99,7 @@ func _ready()->void:
     button(options,"Контроль",func():load_preset("control"))
     button(options,"Стройный",func():load_preset("lean"))
     button(options,"Широкий",func():load_preset("broad"))
+    button(options,"Слои",func():load_preset("lean-layered"))
     button(options,"Референс PNG/JPG",func():filename_dialog.popup_centered_ratio(.8))
     button(options,"Убрать референс",func():reference_image=null;overlay.texture=null)
     button(options,"Сохранить профиль",save_profile)
