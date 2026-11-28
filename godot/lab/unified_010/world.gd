@@ -1,4 +1,4 @@
-extends "res://lab/unified_motion/authored_world.gd"
+extends "res://lab/unified_motion/knockdown_world.gd"
 const Fist=preload("res://lab/aura_study_003/fist_geometry.gd")
 const ATTACK:String="avatar_fist"
 var timing:int=1
@@ -7,8 +7,8 @@ var cast_serial:int=1
 var fist_events:Array=[]
 var impulses:Array=[]
 
-func _init(gap:float=52.,stop_enabled:bool=true,profile:int=2,enabled:bool=true,variant:int=1,document:Dictionary={}):
-    super(gap,stop_enabled,profile,enabled,document)
+func _init(gap:float=52.,stop_enabled:bool=true,profile:int=2,enabled:bool=true,variant:int=1,document:Dictionary={},knockdown:bool=false):
+    super(gap,stop_enabled,profile,enabled,document,knockdown)
     assert(variant in [0,1,2])
     timing=variant
     var p:Dictionary=Fist.TIMINGS[timing]

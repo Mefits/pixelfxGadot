@@ -1,7 +1,7 @@
 extends SceneTree
 const W=preload("res://lab/unified_010/world.gd")
 const V=preload("res://lab/unified_010/view.gd")
-const P=preload("res://lab/unified_motion/authored_world.gd")
+const P=preload("res://lab/unified_motion/knockdown_world.gd")
 const Asset=preload("res://lab/authoring/asset.gd")
 var failures:Array[String]=[]
 var out:String=""
@@ -16,7 +16,13 @@ func p95(a:Array)->int:
 func pair(t:int,kind:String)->Array:
     var a:Dictionary={}
     var b:Dictionary={}
-    if kind=="jump":
+    if kind=="fall":
+        var actions:Dictionary={8:"launch",22:"chase",26:"air_cross",35:"air_pulse",44:"slam"}
+        if actions.has(t):a.action=actions[t]
+    elif kind=="style":
+        if t==8:a.action="cross"
+        if t==50:a.action="jab"
+    elif kind=="jump":
         if t<12:a.forward=true
         if t in [12,25]:a.edge=256
         if t>=12 and t<32:a.back=true
@@ -33,16 +39,19 @@ func pair(t:int,kind:String)->Array:
         if kind=="trade" and t==12:b.edge=512
     return [b,a] if kind=="mirror" else [a,b]
 func trace(kind:String,gap:float,cap:bool=false)->Dictionary:
-    var w=W.new(gap)
+    var w=W.new(gap,true,2,true,1,{},kind=="fall")
     var v=V.new()
+    v.reset()
+    v.stylized=kind=="style"
     var states:Array=[]
     var events:Array=[]
     var sim:Array=[]
     var draw:Array=[]
     var png:Array=[]
     var peak:float=0.
+    var pixel_changes:int=0
     var initial:float=w.root_x(1)
-    var n:int=150 if kind=="mixed" else (75 if kind=="jump" else 115)
+    var n:int=140 if kind=="fall" else 150 if kind=="mixed" else (75 if kind=="jump" else 115)
     for t in n:
         states.append(w.save())
         var cmd:Array=pair(t,kind)
@@ -54,13 +63,18 @@ func trace(kind:String,gap:float,cap:bool=false)->Dictionary:
         if cap:
             var saved:PackedByteArray=w.save()
             start=Time.get_ticks_usec()
+            var before_smear:int=v.smear_count
             var im:Image=v.render(w)
             draw.append(Time.get_ticks_usec()-start)
             check(im!=null,"native render "+kind)
-            if t%10==0:
+            if t%10==0 or v.smear_count>before_smear:
                 v.enabled=false
                 var off:Image=v.render(w)
                 check(off!=null,"FX off "+kind)
+                if kind=="style" and v.smear_count>before_smear and im!=null and off!=null:
+                    if im.get_data()!=off.get_data():
+                        pixel_changes+=1
+                        if pixel_changes==1:off.save_png(out.path_join("style-off-comparison.png"));im.save_png(out.path_join("style-on-comparison.png"))
                 v.enabled=true
             check(saved==w.save(),"read-only renderer "+kind)
             if im!=null:
@@ -69,7 +83,7 @@ func trace(kind:String,gap:float,cap:bool=false)->Dictionary:
                 png.append(Time.get_ticks_usec()-start)
     var final:PackedByteArray=w.save()
     for at in [0,13,25,40,60]:
-        var fresh=W.new(gap)
+        var fresh=W.new(gap,true,2,true,1,{},kind=="fall")
         fresh.restore(states[at])
         for t in range(at,n):
             var cmd:Array=pair(t,kind)
@@ -81,7 +95,7 @@ func trace(kind:String,gap:float,cap:bool=false)->Dictionary:
     for e in w.contacts:
         check(not seen.has(e.id),"unique contact "+kind)
         seen[e.id]=true
-    return {"hp":[w.actors[0].hp,w.actors[1].hp],"fist":w.fist_events,"contacts":w.contacts,"impulses":w.impulses,"jump":w.jump_log,"landings":w.landings,"peak":peak,"target_travel":w.root_x(1)-initial,"sim_p95_us":p95(sim),"cpu_render_p95_us":p95(draw),"png_p95_us":p95(png),"frames":n if cap else 0,"final_sha":final.hex_encode().sha256_text()}
+    return {"hp":[w.actors[0].hp,w.actors[1].hp],"fist":w.fist_events,"contacts":w.contacts,"impulses":w.impulses,"jump":w.jump_log,"landings":w.landings,"peak":peak,"target_travel":w.root_x(1)-initial,"sim_p95_us":p95(sim),"cpu_render_p95_us":p95(draw),"png_p95_us":p95(png),"down":w.knockdown_log,"smear_count":v.smear_count,"pixel_changes":pixel_changes,"frames":n if cap else 0,"final_sha":final.hex_encode().sha256_text()}
 func run():
     var args:=OS.get_cmdline_user_args()
     if not args.is_empty():out=args[0];DirAccess.make_dir_recursive_absolute(out)
@@ -100,6 +114,10 @@ func run():
     metrics.trade=trace("trade",52.)
     metrics.jump=trace("jump",70.,visual)
     metrics.mixed=trace("mixed",45.)
+    metrics.fall=trace("fall",26.,visual)
+    metrics.style=trace("style",26.,visual)
+    check(metrics.fall.hp==[100,57] and metrics.fall.down.size()==3,"integrated slam recovery")
+    if visual:check(metrics.style.smear_count>0 and metrics.style.pixel_changes>0,"native smear visible")
     check(metrics.hit.hp==[100,76] and metrics.hit.fist.size()==1 and metrics.hit.impulses.size()==1,"one authoritative hit")
     check(metrics.hit.peak>5. and metrics.hit.target_travel>35. and metrics.hit.landings.size()==1,"flight and landing")
     check(metrics.block.hp==[100,100] and metrics.block.fist.size()==1 and metrics.block.fist[0].result=="block","block")

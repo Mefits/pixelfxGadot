@@ -19,6 +19,7 @@ var gap:float=52.
 var profile:int=2
 var tempo:int=2
 var arsenal:bool=true
+var knockdown:bool=false
 const Policy=preload("res://lab/combat_study_002/policy.gd")
 var last_result:String=""
 const Bot=preload("res://lab/combat_study_009/bot.gd")
@@ -40,12 +41,13 @@ func _ready()->void:
     add_child(hud)
     var hint=Label.new()
     hint.position=Vector2(16,470)
-    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal | X VFX | F8 pause | F9 M jab | . step | R reset | +/- gap | Esc menu"
+    hint.text="P1 A/D Space jump F/G/H Shift W Q S | T/Y/J abilities E fist\nP2 arrows Enter jump K/L/O Ctrl U | I/P/; abilities M fist | B bot | V style | N demo\n1/2 arsenal | X VFX | F8 pause | F9 M jab | F10 down | Z smear | . step | R reset | +/- gap | Esc menu"
     add_child(hint)
     reset()
     
 func reset()->void:
-    world=World.new(gap,true,profile,arsenal,1,authored)
+    world=World.new(gap,true,profile,arsenal,1,authored,knockdown)
+    view.reset()
     pending=[0,0]
     accum=0.
     last_result=""
@@ -62,6 +64,7 @@ func advance()->void:
     if bot_enabled or demo:b=Bot.command(obs,1,bot_style,world.tick) if arsenal else OldBot.command(obs,1,bot_style,world.tick)
     if history.size()>7:history.pop_front()
     world.step(a,b)
+    view.update_motion_fx(world)
     for e in world.events:last_result="%s %s %s"%[e.attacker+1,e.attack,e.result]
 
 func redraw()->void:
@@ -75,7 +78,8 @@ func redraw()->void:
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
     hud.text="UNIFIED 0.10 | %s | tick %d | gap %.1f | freeze %d\nP1 %d HP %s %s %d | P2 %d HP %s %s %d\n%s | bot %s style %d | demo %s"%[("Abilities ON" if arsenal else "Abilities OFF") + (" | FX ON" if view.enabled else " | FX OFF"),world.tick,data.gap,data.freeze,a.hp,a.action,a.phase,a.left,b.hp,b.action,b.phase,b.left,last_result,str(bot_enabled),bot_style,str(demo)]
-    hud.text+=" | Jab: "+authored_source
+    hud.text+=" | Jab: "+authored_source+" | Smear: "+str(view.stylized)
+    if knockdown:hud.text+="\nDOWN EXP (upright hurtbox): "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
     if not authored_status.is_empty():hud.text+=" | "+authored_status
 
 func _process(dt:float)->void:
@@ -113,6 +117,8 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_X:view.enabled=not view.enabled;redraw()
         KEY_F8:paused=not paused
         KEY_F9:toggle_authoring()
+        KEY_F10:knockdown=not knockdown;reset()
+        KEY_Z:view.stylized=not view.stylized;redraw()
         KEY_PERIOD:
             if paused:advance();redraw()
         KEY_T:pending[0]=int(pending[0])|32

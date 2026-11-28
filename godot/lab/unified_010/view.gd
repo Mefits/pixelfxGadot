@@ -6,11 +6,18 @@ const Hand=preload("res://lab/aura_study_003/hand.gd")
 const Aura=preload("res://lab/aura_study_001/aura.gd")
 const Painter=preload("res://addons/pixelfx/native/painter.gd")
 const Profiles=preload("res://lab/ability_study_001/profiles.gd")
+const Drive=preload("res://lab/motion_stylization/acceleration_signal.gd")
+const Shape=preload("res://lab/motion_stylization/directional_shape.gd")
 const SCALE:int=3
 const WIDTH:int=792
 const HEIGHT:int=360
 const FLOOR:int=300
 var body=Body.new(2)
+var render_rigs:Array=[Body.make_rig(),Body.make_rig()]
+var drives:Array=[Drive.new(),Drive.new()]
+var shapes:Array=[Shape.new(),Shape.new()]
+var stylized:bool=false
+var smear_count:int=0
 var raster
 var native_aura
 var hands:Array=[Hand.new(),Hand.new()]
@@ -24,11 +31,39 @@ func _init():
     if ClassDB.class_exists("PixelFXBodyRaster"):raster=ClassDB.instantiate("PixelFXBodyRaster")
     if ClassDB.class_exists("PixelFXAuraRaster"):native_aura=ClassDB.instantiate("PixelFXAuraRaster")
 
+func reset()->void:
+    for d in drives:
+        d.reset()
+        d.onset_level=.35
+    smear_count=0
+
+func update_motion_fx(w)->void:
+    for i in 2:
+        var p=w.players[i]
+        var action:String=w.actors[i].action
+        var limb:String=""
+        var allowed:bool=false
+        if w.bank.has(action) and w.presentation_phase(i)=="NORMAL":
+            var marks:Dictionary=w.bank[action].markers
+            for k in marks:
+                for marker in marks[k]:
+                    var anchor:String=marker.get("anchor","")
+                    if marker.get("kind","")!="strike" or not (anchor.begins_with("hand_") or anchor.begins_with("foot_")):continue
+                    if p.age>0 and p.age-1<int(k) and w.freeze==0:
+                        limb=anchor
+                        allowed=true
+                        break
+                if allowed:break
+        var local:Vector2=p.rig.point(limb) if allowed else Vector2.ZERO
+        var world:Vector2=w.tip(i,limb) if allowed else Vector2.ZERO
+        drives[i].sample(w.tick,action+":"+str(p.serial) if allowed else "",limb,allowed,local,world)
+
 func offset()->Vector2:
     return Vector2(float(WIDTH)/2./SCALE-camera_mid,float(FLOOR)/SCALE)
 
 func render(w)->Image:
     if raster==null or native_aura==null:return null
+    update_motion_fx(w)
     var start:int=Time.get_ticks_usec()
     var out:=Image.create(WIDTH,HEIGHT,false,Image.FORMAT_RGBA8)
     out.fill(Color("#24313d"))
@@ -39,7 +74,17 @@ func render(w)->Image:
     var positions:Array=[]
     for i in 2:
         var p=w.players[i]
-        var parts:Array=body.make(p.rig.points,p.final_pose.angles,p.rig.rotations.head)
+        var parts:Array
+        if w.presentation_phase(i) in ["FALL","DOWN","RECOVERY"]:
+            var pose:Dictionary=w.presentation_pose(i)
+            var rr=render_rigs[i]
+            rr.evaluate(pose)
+            parts=body.make(rr.points,pose.angles,rr.rotations.head)
+        else:
+            parts=body.make(p.rig.points,p.final_pose.angles,p.rig.rotations.head)
+        if enabled and stylized and w.presentation_phase(i)=="NORMAL":
+            parts=shapes[i].build(parts,drives[i],true,1.85)
+            if shapes[i].changed:smear_count+=1
         Depth.apply(parts,p.style)
         for k in [0,2,3,8,9]:parts[k].material_id=1 if i==0 else 3
         for k in [5,6,7,11,12,13,15,17]:parts[k].material_id=2
