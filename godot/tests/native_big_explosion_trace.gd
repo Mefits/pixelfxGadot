@@ -2,6 +2,7 @@ extends SceneTree
 ## Per-pixel write trace for Native Big Explosion, paired with
 ## tools/trace_big_explosion_original.mjs. This is a CI diagnostic, not a test.
 const PAINTER = preload("res://tests/native_trace_painter.gd")
+const TRACE_PARTICLES = preload("res://tests/native_trace_particles.gd")
 const RUNTIME = preload("res://addons/pixelfx/native/runtime.gd")
 const BIG_EXPLOSION = preload("res://addons/pixelfx/effects/big_explosion.gd")
 
@@ -33,20 +34,39 @@ func _run() -> void:
 		{"variant":"transformed", "options":{"x":180.0,"y":262.0,"seed":37,"flip":true,"angle":0.17,"light":0.7}}
 	]
 	var records: Array[Dictionary] = []
+	var particle_records: Array[Dictionary] = []
 	var total_records: int = 0
 	for item in cases:
 		var variant: String = item.variant
 		var fx = RUNTIME.new(BIG_EXPLOSION.META, func(options): return BIG_EXPLOSION.new(options), item.options)
+		var old_particles = fx.impl.particles
+		var trace_particles = TRACE_PARTICLES.new(1,old_particles.ground,old_particles.sparks,old_particles.rng)
+		trace_particles.trace_variant=variant
+		trace_particles.list=old_particles.list
+		trace_particles.t=old_particles.t
+		trace_particles.capacity=old_particles.capacity
+		trace_particles.peak_count=old_particles.peak_count
+		trace_particles.capacity_drops=old_particles.capacity_drops
+		trace_particles.haze=old_particles.haze
+		trace_particles.on_land=old_particles.on_land
+		trace_particles.fire_ramp=old_particles.fire_ramp
+		trace_particles.smoke_ramp=old_particles.smoke_ramp
+		trace_particles.hot=old_particles.hot
+		fx.impl.particles=trace_particles
+		fx.impl.blazes.ps=trace_particles
 		var painter = PAINTER.new(360, 300)
 		for frame in range(217):
 			painter.clear()
 			var points: Array = TARGETS[variant].get(frame, [])
 			painter.configure_trace(variant, frame, points)
+			trace_particles.trace_frame=frame if TARGETS[variant].has(frame) else -1
 			fx.draw(painter)
 			fx.update(1.0 / 30.0)
 		var case_records: Array = painter.trace_records
 		for record in case_records:
 			records.append(record)
+		for particle_record in trace_particles.trace_records:
+			particle_records.append(particle_record)
 		total_records += case_records.size()
 	var output_dir: String = ProjectSettings.globalize_path("res://../reports/native-effects/diagnostic")
 	DirAccess.make_dir_recursive_absolute(output_dir)
@@ -58,7 +78,8 @@ func _run() -> void:
 		"native_repo_commit": OS.get_environment("GITHUB_SHA"),
 		"frames_rendered_per_variant": 217,
 		"targets": TARGETS,
-		"records": records
+		"records": records,
+		"particle_records": particle_records
 	}
 	var path: String = output_dir.path_join("big_explosion_native_trace.json")
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
@@ -68,7 +89,7 @@ func _run() -> void:
 		return
 	file.store_string(JSON.stringify(payload, "\t"))
 	file.close()
-	var counts: Dictionary = {"default_records":0,"transformed_records":0,"total_records":total_records,"target_pixels":_target_count(TARGETS)}
+	var counts: Dictionary = {"default_records":0,"transformed_records":0,"total_records":total_records,"particle_records":particle_records.size(),"target_pixels":_target_count(TARGETS)}
 	for record in records:
 		var key: String = str(record.variant) + "_records"
 		counts[key] = int(counts.get(key,0)) + 1

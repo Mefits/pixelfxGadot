@@ -9,8 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const src = join(root, 'original/pixelfx/src');
 const core = await import(pathToFileURL(join(src, 'core/index.js')).href);
+const sim = await import(pathToFileURL(join(src, 'core/sim.js')).href);
 const mod = await import(pathToFileURL(join(src, 'fx/explosions/big-explosion.js')).href);
 const proto = core.Painter.prototype;
+const particlesProto = sim.Particles.prototype;
 
 // Exact COLOR coordinates emitted by the diagnostic stage in run 46249358034
 // (commit 93ac439). Coordinates are screen-space, zero-based, frame-local.
@@ -36,6 +38,7 @@ const targets = {
 let activeVariant = '';
 let activeFrame = -1;
 const rows = [];
+const particleRows = [];
 const targetSets = Object.fromEntries(Object.entries(targets).map(([variant, frames]) => [
   variant, Object.fromEntries(Object.entries(frames).map(([frame, points]) => [
     frame, new Set(points.map(([x,y]) => `${x},${y}`)),
@@ -56,6 +59,7 @@ function trace(operation, sx, sy, color, alpha, painter, before) {
 
 const originalPut = proto.put;
 const originalBlendPx = proto.blendPx;
+const originalParticleDraw = particlesProto.draw;
 proto.put = function(sx, sy, color, alpha = 1) {
   const i = (sy - this.oy) * this.w + (sx - this.ox);
   const before = i >= 0 && i < this.C.length ? this.C[i] : 0;
@@ -69,6 +73,22 @@ proto.blendPx = function(sx, sy, color, alpha) {
   const result = originalBlendPx.call(this, sx, sy, color, alpha);
   trace('blendPx', sx, sy, color, alpha, this, before);
   return result;
+};
+particlesProto.draw = function(p, layer = null) {
+  if (targetSets[activeVariant]?.[activeFrame] && (!layer || layer === 'back')) {
+    for (let i = 0; i < this.list.length; i++) {
+      const q = this.list[i];
+      if (q.k !== sim.P.DUST || q.delay > 0) continue;
+      const k = q.life / q.max;
+      particleRows.push({
+        variant: activeVariant, frame: activeFrame, index: i, kind: q.k,
+        x: q.x, y: q.y, color: Number(q.col) >>> 0, size: q.size,
+        life: q.life, max: q.max, k, dust_alpha: Math.pow(k, 1.3) * 0.7,
+        delay: q.delay, flag: q.flag, layer: layer ?? '',
+      });
+    }
+  }
+  return originalParticleDraw.call(this, p, layer);
 };
 
 try {
@@ -89,6 +109,7 @@ try {
 } finally {
   proto.put = originalPut;
   proto.blendPx = originalBlendPx;
+  particlesProto.draw = originalParticleDraw;
 }
 
 const outDir = join(root, 'reports/native-effects/diagnostic');
@@ -103,9 +124,10 @@ const payload = {
   frames_rendered_per_variant: 217,
   targets,
   records: rows,
+  particle_records: particleRows,
 };
 writeFileSync(out, JSON.stringify(payload, null, 2));
 const counts = Object.fromEntries(Object.entries(targets).map(([variant, frames]) => [
   variant, { target_pixels: Object.values(frames).reduce((n, points) => n + points.length, 0), records: rows.filter(r => r.variant === variant).length },
 ]));
-console.log(JSON.stringify({ output: out, ...counts, total_records: rows.length }));
+console.log(JSON.stringify({ output: out, ...counts, total_records: rows.length, particle_records: particleRows.length }));

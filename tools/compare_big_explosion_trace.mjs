@@ -41,6 +41,44 @@ function validateRecords(records, label) {
   });
 }
 
+function compareParticleRecords(original, native) {
+  if (!Array.isArray(original) || !Array.isArray(native)) {
+    throw new Error('Original and Native traces must both contain particle_records arrays');
+  }
+  const fields = ['variant', 'frame', 'index', 'kind', 'x', 'y', 'color', 'size', 'life', 'max', 'k', 'dust_alpha', 'delay', 'flag', 'layer'];
+  const count = Math.max(original.length, native.length);
+  for (let i = 0; i < count; i++) {
+    const a = original[i];
+    const b = native[i];
+    if (!a || !b) {
+      return {
+        index: i,
+        kind: !a ? 'missing_original_particle' : 'missing_native_particle',
+        original: a ?? null,
+        native: b ?? null,
+      };
+    }
+    for (const field of fields) {
+      if (!Object.is(a[field], b[field])) {
+        return {
+          index: i,
+          variant: a.variant,
+          frame: a.frame,
+          particle_index: a.index,
+          field,
+          original: a[field] ?? null,
+          native: b[field] ?? null,
+          original_k: a.k,
+          native_k: b.k,
+          original_dust_alpha: a.dust_alpha,
+          native_dust_alpha: b.dust_alpha,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 const pixelKey = (r) => `${r.variant}|${r.frame}|${r.x}|${r.y}`;
 const transformFields = ['tx', 'ty', 'flip', 'cs', 'sn'];
 const inputFields = ['operation', 'source_color', 'alpha', ...transformFields.map((field) => `transform.${field}`)];
@@ -127,6 +165,9 @@ const originalRecords = originalPayload.records;
 const nativeRecords = flattenNative(nativePayload);
 validateRecords(originalRecords, 'Original');
 validateRecords(nativeRecords, 'Native');
+const originalParticleRecords = originalPayload.particle_records;
+const nativeParticleRecords = nativePayload.particle_records;
+const firstParticleDifference = compareParticleRecords(originalParticleRecords, nativeParticleRecords);
 
 const grouped = (records) => {
   const map = new Map();
@@ -211,6 +252,14 @@ const summary = {
   first_difference_categories: categoryCounts,
   original_records: originalRecords.length,
   native_records: nativeRecords.length,
+  original_particle_records: originalParticleRecords.length,
+  native_particle_records: nativeParticleRecords.length,
+  particle_records_match: firstParticleDifference === null,
+  first_particle_difference: firstParticleDifference,
+  particle_records_by_variant: Object.fromEntries(['default', 'transformed'].map((variant) => [variant, {
+    original: originalParticleRecords.filter((record) => record.variant === variant).length,
+    native: nativeParticleRecords.filter((record) => record.variant === variant).length,
+  }])),
   records_by_variant: Object.fromEntries(['default', 'transformed'].map((variant) => [variant, {
     original: originalRecords.filter((record) => record.variant === variant).length,
     native: nativeRecords.filter((record) => record.variant === variant).length,
@@ -222,6 +271,7 @@ const report = {
   source_files: { original: originalPath, native: nativePath },
   summary,
   pixels: pixelResults,
+  particle_records: { first_difference: firstParticleDifference },
 };
 writeFileSync(outputPath, JSON.stringify(report, null, 2));
 console.log(JSON.stringify({ output: outputPath, ...summary, first_differences: mismatches.map((pixel) => ({

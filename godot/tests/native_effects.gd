@@ -53,6 +53,7 @@ func _run() -> void:
 	var args: PackedStringArray=OS.get_cmdline_user_args()
 	var cpp: bool=args.has("--cpp")
 	var capture: bool=args.has("--capture")
+	var arcane_only: bool=args.has("--arcane-beam-only")
 	var profile_frames: bool=args.has("--profile-frames")
 	var profile_requested: bool=args.has("--profile") or profile_frames
 	var manifest: Variant=JSON.parse_string(FileAccess.get_file_as_string(FIX+"manifest.json"))
@@ -67,6 +68,8 @@ func _run() -> void:
 		if args.has("--big-explosion-only") and c.name!="big_explosion":
 			continue
 		if args.has("--skip-big-explosion") and c.name=="big_explosion":
+			continue
+		if arcane_only and c.name!="arcane_beam":
 			continue
 		var script: GDScript=SCRIPTS[c.name]
 		if not script.can_instantiate():

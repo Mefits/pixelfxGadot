@@ -117,6 +117,23 @@ jobs:
           fi
           echo "diagnostic_exit=$diagnostic_status"
           exit 0
+      - name: Diagnose Arcane Beam pixel differences
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.original_lock_linux.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-effects-backup"
+          if [ -f reports/native-effects/metrics_gd.json ]; then cp reports/native-effects/metrics_gd.json "$RUNNER_TEMP/native-effects-backup/metrics_gd.json"; fi
+          set +e
+          timeout 90s godot --headless --path godot --script res://tests/native_effects.gd -- --arcane-beam-only --diagnose
+          diagnostic_status=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" ]; then
+            cp "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" reports/native-effects/metrics_gd.json
+          else
+            rm -f reports/native-effects/metrics_gd.json
+          fi
+          echo "arcane_diagnostic_exit=$diagnostic_status"
+          exit 0
       - name: Trace Big Explosion selected pixels (Original and Native)
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.original_lock_linux.outcome == 'success' }}
         continue-on-error: true
