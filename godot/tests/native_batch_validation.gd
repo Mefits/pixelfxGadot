@@ -41,8 +41,13 @@ func _run() -> void:
 	commands.append_array(PackedFloat64Array([11,1,1,15,15,0xff000000,0xffffffff,0.5,0.6,0,0,0]))
 	var crystal:=PackedFloat64Array([12,8,12,9,6,-2,0.75,0,0.4,6,0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff,0,0])
 	commands.append_array(crystal)
+	var fire_ramp: Array=[0xff101010,0xff202020,0xff303030,0xff404040,0xff505050,0xff606060,0xff707070,0xff808080,0xff909090]
+	var smoke_ramp: Array=[0xff111111,0xff222222,0xff333333,0xff444444,0xff555555]
+	commands.append_array(PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0,0]))
+	for c in fire_ramp+smoke_ramp:
+		commands.append(int(c)&0xffffffff)
 	if not batch._valid_commands(commands):
-		push_error("GDScript rejected valid opcodes 0вЂ“12")
+		push_error("GDScript rejected valid opcodes 0-13")
 		failures+=1
 
 	var bad_cases: Array[PackedFloat64Array]=[]
@@ -60,6 +65,18 @@ func _run() -> void:
 	bad=PackedFloat64Array([10,8,8,4,1025,0xffffffff,1,0]); bad_cases.append(bad)
 	bad=PackedFloat64Array([11,1,1,15,15,0xff000000,0xffffffff,1.2,0.6,0,0,0]); bad_cases.append(bad)
 	bad=crystal.duplicate(); bad.resize(17); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0,0]); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,0.5,0.8,0.4,0.75,0,0,0]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,9.0,0.4,0.75,0,0,0]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,3,0]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0,1]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,8.1,0.75,0,0,0]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,8.1,0,0,0]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,16385,0,0]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0.5,0]+fire_ramp+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0,0,4294967296.0]+fire_ramp.slice(1)+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0,0]+fire_ramp.slice(0,8)+[4294967296.0]+smoke_ramp); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0,0]+fire_ramp+smoke_ramp.slice(0,4)+[4294967296.0]); bad_cases.append(bad)
 	for invalid in [[1,INF],[2,NAN],[3,0],[4,-1],[5,1025],[6,-0.1],[6,8.1],[7,0.5],[8,-1.1],[8,1.1],[9,5],[9,9],[9,6.5],[10,-1],[17,4294967296.0],[11,0.5]]:
 		bad=crystal.duplicate()
 		bad[int(invalid[0])]=float(invalid[1])
@@ -82,9 +99,11 @@ func _run() -> void:
 		var recorder=rejecting.begin(actual_fallback)
 		recorder.dot(-2,-2,0xff223344)
 		recorder.crystal(1.5,0.0,10.0,5.0,-2.0,[0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff],{"glint":0.4})
+		recorder.lobe(4.0,4.0,4.5,fire_ramp,smoke_ramp,0.8,0.4,0.75,0,0,0)
 		rejecting.finish()
 		expected_fallback.dot(-2,-2,0xff223344)
 		SIM.crystal(expected_fallback,1.5,0.0,10.0,5.0,-2.0,[0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff],{"glint":0.4})
+		SIM.lobe(expected_fallback,4.0,4.0,4.5,fire_ramp,smoke_ramp,0.8,0.4,0.75,0,0,0)
 	actual_fallback.place(7,9,false,0.21)
 	var saved: PackedFloat64Array=rejecting._config(actual_fallback)
 	rejecting.flush()
@@ -107,7 +126,7 @@ func _run() -> void:
 			light.fill(0x23456789)
 			var valid_out: Array=native.render_batch(color,light,cfg,commands)
 			if valid_out.size()!=2:
-				push_error("C++ rejected valid opcodes 0вЂ“12")
+				push_error("C++ rejected valid opcodes 0-13")
 				failures+=1
 			for i in range(bad_cases.size()):
 				var rejected: Array=native.render_batch(color,light,cfg,bad_cases[i])
@@ -127,13 +146,15 @@ func _run() -> void:
 			if not native.render_batch(color,light,invalid_config,commands).is_empty():
 				push_error("C++ accepted an invalid Painter config")
 				failures+=1
-			# Compare actual emitted crystal commands and fallback against the
+				# Compare actual emitted crystal/lobe commands and fallback against the
 			# unchanged scalar reference, with overlapping cells and transforms.
 			var accelerated=BATCH.new()
 			if not accelerated.enable_acceleration():
 				failures+=1
 			else:
 				var ramp: Array=[0xff102030,0xff304050,0xff506070,0xff708090,0xff90a0b0,0xffb0c0d0,0xffd0e0f0,0xffffffff]
+				var lobe_fire: Array=[0xff201010,0xff302020,0xff403030,0xff504040,0xff605050,0xff706060,0xff807070,0xff908080,0xffa09090]
+				var lobe_smoke: Array=[0xff101010,0xff202020,0xff303030,0xff404040,0xff505050]
 				for flip in [false,true]:
 					for angle in [0.0,0.37]:
 						var expected=PAINTER.new(64,64)
@@ -148,12 +169,30 @@ func _run() -> void:
 							var x: float=1.25 if white else -2.75
 							SIM.crystal(expected,x,-0.25,19.5,9.25,-3.75,ramp,opts)
 							recorder.crystal(x,-0.25,19.5,9.25,-3.75,ramp,opts)
+							SIM.lobe(expected,x+4,13.5,7.25,lobe_fire,lobe_smoke,0.82,0.44,0.78,-0.5,1,0)
+							recorder.lobe(x+4,13.5,7.25,lobe_fire,lobe_smoke,0.82,0.44,0.78,-0.5,1,0)
 						var encoded: PackedFloat64Array=accelerated.commands.duplicate()
 						var config: PackedFloat64Array=accelerated.current_config.duplicate()
 						accelerated.finish()
 						batch._replay_group(replay,config,encoded)
 						if actual.color!=expected.color or actual.light!=expected.light or replay.color!=expected.color or replay.light!=expected.light or accelerated.rejected_calls!=0:
-							push_error("Crystal native/replay pixel parity failed")
+								push_error("Crystal/lobe native/replay pixel parity failed")
+							failures+=1
+					var style_expected=PAINTER.new(64,64)
+					var style_actual=PAINTER.new(64,64)
+					for p in [style_expected,style_actual]:
+						p.place(32.25,37.5,true,0.37)
+						p.fade=0.8
+					SIM.lobe(style_expected,3.5,12.5,8.25,lobe_fire,lobe_smoke,0.75,0.5,0.85,-0.5,1,1)
+					var style_batch=BATCH.new()
+					if not style_batch.enable_acceleration():
+						failures+=1
+					else:
+						var style_recorder=style_batch.begin(style_actual)
+						style_recorder.lobe(3.5,12.5,8.25,lobe_fire,lobe_smoke,0.75,0.5,0.85,-0.5,1,1)
+						style_batch.finish()
+						if style_actual.color!=style_expected.color or style_actual.light!=style_expected.light or style_batch.rejected_calls!=0:
+							push_error("Unsupported lobe style did not use scalar fallback")
 							failures+=1
 			var shared=BATCH.new()
 			shared.defer_finish=true

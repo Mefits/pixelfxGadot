@@ -179,6 +179,7 @@ func _run() -> void:
 			vp.queue_free()
 		var calls: int=fx.impl.batch.accelerated_calls
 		var rejected: int=fx.impl.batch.rejected_calls
+		var lobe_commands: int=fx.impl.batch.lobe_commands
 		var back_slots: int=0
 		var front_slots: int=0
 		var max_back_slots: int=0
@@ -209,7 +210,7 @@ func _run() -> void:
 			"max_frame_packed_differences":max_frame_diff,
 			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"backend_differences":backend_diff,
 			"backend_hard_differences":backend_hard_diff,"backend_max_rgb_delta":backend_max_rgb_delta,"render_p95_ms":_p95(render_ms),
-			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,
+			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,
 			"color_differences":color_diff,"light_differences":light_diff,
 			"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(bytes_ms),
 			"two_surface_present_p95_ms":_p95(present_ms) if visual else null,
@@ -223,8 +224,10 @@ func _run() -> void:
 		results.append(row)
 		print(JSON.stringify(row))
 		# Measured Original/V8 vs Godot RGB-only drift on both Linux and
-		# Windows at dff68ec: Blunt <=18, Beam <=13, Frost <=371,
-		# Small Explosion <=9 pixels per complete sequence. Every such
+		# Windows: legacy effect budgets from 5af3221; Big Explosion from
+		# 11b3889. Blunt <=18, Beam <=13, Frost <=371,
+		# Small Explosion <=9 and Big Explosion <=23 pixels per complete
+		# sequence. Every such
 		# pixel has max RGB delta 1; alpha and Light are exact. These are
 		# explicit regression budgets, not claims of exact pixel parity.
 		# Per-frame caps prevent the total budget hiding a concentrated
@@ -241,13 +244,16 @@ func _run() -> void:
 			elif c.name=="small_explosion":
 				allowed=12
 				frame_allowed=6
+			elif c.name=="big_explosion":
+				allowed=32
+				frame_allowed=8
 		# Same-engine GDScript/C++ parity is strict even where the original
 		# V8-to-Godot reference allows a bounded one-channel rounding window.
 		var backend_allowed: int=0
 		if hard_diff>0 or diff>allowed or max_frame_diff>frame_allowed or (compare_backends and (backend_hard_diff>0 or backend_diff>backend_allowed)) or (cpp and (calls<=0 or rejected>0)):
 			failures+=1
-		if c.name=="big_explosion" and (particle_capacity!=4096 or particle_peak<=0 or particle_capacity_drops!=0):
-			push_error("Big Explosion particle capacity invariant failed: peak="+str(particle_peak)+" capacity="+str(particle_capacity)+" drops="+str(particle_capacity_drops))
+		if c.name=="big_explosion" and (particle_capacity!=4096 or particle_peak<=0 or particle_capacity_drops!=0 or (cpp and lobe_commands<=0)):
+			push_error("Big Explosion invariant failed: peak="+str(particle_peak)+" capacity="+str(particle_capacity)+" drops="+str(particle_capacity_drops)+" lobe_commands="+str(lobe_commands))
 			failures+=1
 	var f:=FileAccess.open(out.path_join("metrics_"+("cpp" if cpp else "gd")+("_capture" if capture else "")+".json"),FileAccess.WRITE)
 	f.store_string(JSON.stringify({"upstream":manifest.upstream,"cases":results}, "\t"))

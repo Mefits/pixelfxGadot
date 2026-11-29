@@ -16,6 +16,7 @@ var pending_painter
 var accelerated_calls: int=0
 var accelerated_groups: int=0
 var rejected_calls: int=0
+var lobe_commands: int=0
 var recording: bool=false
 var defer_finish: bool=false
 
@@ -52,10 +53,10 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		return false
 	var i: int=0
 	while i<cmd.size():
-		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>12:
+		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>13:
 			return false
 		var op: int=int(cmd[i])
-		var stride: int=20 if op==8 else (18 if op==12 else (12 if op==11 else 8))
+		var stride: int=24 if op==13 else (20 if op==8 else (18 if op==12 else (12 if op==11 else 8)))
 		if i+stride>cmd.size():
 			return false
 		for j in range(1,stride):
@@ -64,7 +65,15 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		for j in range(1,mini(5,stride)):
 			if absf(cmd[i+j])>16384.0:
 				return false
-		if op==8:
+		if op==13:
+			if cmd[i+3]<0.7 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>8 or cmd[i+5]<0 or cmd[i+5]>8 or cmd[i+6]<0 or cmd[i+6]>8:
+				return false
+			if absf(cmd[i+7])>16384 or cmd[i+8]<0 or cmd[i+8]>2 or floor(cmd[i+8])!=cmd[i+8] or cmd[i+9]!=0:
+				return false
+			for j in range(10,24):
+				if cmd[i+j]<0 or cmd[i+j]>4294967295.0 or floor(cmd[i+j])!=cmd[i+j]:
+					return false
+		elif op==8:
 			var ramp_size: int=int(cmd[i+5])
 			if ramp_size<2 or ramp_size>8 or cmd[i+5]!=ramp_size or cmd[i+3]<=0 or cmd[i+3]>1024 or cmd[i+4]<0.3 or cmd[i+4]>1024:
 				return false
@@ -216,6 +225,28 @@ func crystal(x: float,base_y: float,h: float,w: float,lean: float,ramp: Array,op
 	for j in range(8):
 		commands.append((int(colors[j])&0xffffffff) if j<colors.size() else 0)
 
+## Organic fire/smoke volume lobe. The kernel samples 9 fire + 5 smoke colors;
+## non-default shading modes replay through the scalar reference.
+func lobe(x: float,y: float,r: float,fr: Array,sm: Array,fire: float,glow: float,a: float,z: float=0,dark: int=0,style: int=0) -> void:
+	assert(recording)
+	if r<0.7 or a<=0.01:
+		return
+	if fr.size()!=9 or sm.size()!=5 or style!=0:
+		var target=painter
+		finish()
+		flush()
+		SIM.lobe(target,x,y,r,fr,sm,fire,glow,a,z,dark,style)
+		begin(target)
+		return
+	var fire_colors: Array=PAL.fit(fr,9)
+	var smoke_colors: Array=PAL.fit(sm,5)
+	commands.append_array(PackedFloat64Array([13,x,y,r,fire,glow,a,z,dark,style]))
+	for c in fire_colors:
+		commands.append(int(c)&0xffffffff)
+	for c in smoke_colors:
+		commands.append(int(c)&0xffffffff)
+	lobe_commands+=1
+
 func finish() -> void:
 	if not recording:
 		return
@@ -263,6 +294,16 @@ func _replay_group(p,cfg: PackedFloat64Array,cmd: PackedFloat64Array) -> void:
 	p.restore_batch_config(cfg)
 	var i: int=0
 	while i<cmd.size():
+		if int(cmd[i])==13:
+			var fire_ramp: Array[int]=[]
+			var smoke_ramp: Array[int]=[]
+			for j in range(9):
+				fire_ramp.append(int(cmd[i+10+j]))
+			for j in range(5):
+				smoke_ramp.append(int(cmd[i+19+j]))
+			SIM.lobe(p,cmd[i+1],cmd[i+2],cmd[i+3],fire_ramp,smoke_ramp,cmd[i+4],cmd[i+5],cmd[i+6],cmd[i+7],int(cmd[i+8]),int(cmd[i+9]))
+			i+=24
+			continue
 		if int(cmd[i])==12:
 			var crystal_ramp: Array[int]=[]
 			for j in range(int(cmd[i+9])):

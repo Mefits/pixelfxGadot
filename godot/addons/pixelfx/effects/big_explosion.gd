@@ -57,7 +57,10 @@ func _ground(_x: float) -> float:
 	return 0.0
 
 func _draw_lobe(p,x: float,y: float,r: float,fire_ramp: Array,smoke_ramp: Array,fire: float,glow: float,a: float,z: float=0,dark: int=0,style: int=0) -> void:
-	BIG.lobe(p,x,y,r,fire_ramp,smoke_ramp,fire,glow,a,z,dark,style)
+	if batch.recording:
+		batch.lobe(x,y,r,fire_ramp,smoke_ramp,fire,glow,a,z,dark,style)
+	else:
+		SIM.lobe(p,x,y,r,fire_ramp,smoke_ramp,fire,glow,a,z,dark,style)
 
 func _init(o: Dictionary={}) -> void:
 	batch=o.get("_batch",BATCH.new())
@@ -224,8 +227,11 @@ func draw_back(p,_time: float=0.0) -> void:
 	BIG.draw_ps(d,particles,"back",fr)
 	batch.finish()
 	batch.flush()
-	column.draw(p,_top(),fr,sm,1-t/1.4,plume.hot())
-	plume.draw(p,fr,sm)
+	d=batch.begin(p)
+	column.draw(d,_top(),fr,sm,1-t/1.4,plume.hot())
+	plume.draw(d,fr,sm)
+	batch.finish()
+	batch.flush()
 	d=batch.begin(p)
 	blazes.draw_back(d)
 	batch.finish()

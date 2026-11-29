@@ -161,6 +161,71 @@ struct Frame {
             put(px,py,col,alpha);
         }
     }
+    // Shared organic fire/smoke lobe (9 fire + 5 smoke ramp entries).
+    // Keep the source's scan order and inverse transform for rotated frames.
+    void lobe(double x,double y,double radius,double fire,double glow_k,double alpha,double z,int dark,const uint32_t *fr,const uint32_t *sm) {
+        if(radius<.7||alpha<=.01)return;
+        const int back=z<-.35?1:0;
+        const double rim=1.-std::min(.35,1.6/radius);
+        const double seam=1.-std::min(.3,1.3/radius);
+        const double soft=.55+.4*(1.-std::min(1.,alpha));
+        auto pixel=[&](double lx,double ly,int sx,int sy){
+            double dx=(lx-x)/radius,dy=(ly-y)/radius,d2=dx*dx+dy*dy;
+            if(d2>1.)return;
+            double d=std::sqrt(d2),nz=std::sqrt(1.-d2);
+            double sky=-.5*dx-.66*dy+.56*nz;
+            double v=fire*(1.32-.78*d)+.14*sky*fire;
+            uint32_t c=0;double k=0.;bool solid=false;
+            if(v>.44){
+                int i=std::min(6,std::max(0,int(std::floor((1.3-v)*8*.78))));
+                if(d>seam)i=std::min(6,std::max(4,i+2));
+                else if(d>seam-.22)i=std::min(6,i+1);
+                c=fr[i];k=.05*fire;solid=true;
+            }else{
+                double g=glow_k*(.82*dy+.3*nz);
+                if(g>.45){c=fr[g>.66?4:5];k=.1*glow_k;}
+                else if(g>.3)c=fr[6];
+                else if(g>.2)c=fr[7];
+                else{
+                    double s=sky*.5+.5;
+                    int si=s>.8?0:(s>.62?1:(s>.42?2:(s>.22?3:4)));
+                    c=sm[std::min(4,si+back+dark)];
+                }
+            }
+            blend_screen(sx,sy,c,alpha*(solid||d<=rim?1.:soft));
+            if(k>0.)add_light(sx,sy,c,k);
+        };
+        if(sn!=0.||cs!=1.){
+            double ax=INFINITY,ay=INFINITY,bx=-INFINITY,by=-INFINITY;
+            for(int j=0;j<4;++j){
+                double lx=x+((j&1)?radius:-radius),ly=y+((j&2)?radius:-radius);
+                double sx=to_x(lx,ly),sy=to_y(lx,ly);
+                ax=std::min(ax,sx);ay=std::min(ay,sy);bx=std::max(bx,sx);by=std::max(by,sy);
+            }
+            int x0=std::max(ox,int(std::floor(ax))),x1=std::min(ox+w-1,int(std::ceil(bx)));
+            int y0=std::max(oy,int(std::floor(ay))),y1=std::min(oy+h-1,int(std::ceil(by)));
+            for(int sy=y0;sy<=y1;++sy)for(int sx=x0;sx<=x1;++sx){
+                double px=sx+.5,py=sy+.5;
+                double lx=((px-tx)*cs+(py-ty)*sn)*mirror;
+                double ly=-(px-tx)*sn+(py-ty)*cs;
+                pixel(lx,ly,sx,sy);
+            }
+            return;
+        }
+        double ax=tx+(x-radius)*mirror,bx=tx+(x+radius)*mirror;
+        int sx0=std::max(ox,int(std::floor(std::min(ax,bx))));
+        int sx1=std::min(ox+w-1,int(std::ceil(std::max(ax,bx))));
+        int sy0=std::max(oy,int(std::floor(ty+y-radius)));
+        int sy1=std::min(oy+h-1,int(std::ceil(ty+y+radius)));
+        for(int sy=sy0;sy<=sy1;++sy){
+            double ly=sy+.5-ty,q=(ly-y)/radius;
+            if(q*q>=1.)continue;
+            double hw=radius*std::sqrt(1.-q*q),cx=tx+x*mirror;
+            int left=std::max(sx0,int(std::floor(cx-hw-.5)));
+            int right=std::min(sx1,int(std::ceil(cx+hw)));
+            for(int sx=left;sx<=right;++sx)pixel((sx+.5-tx)*mirror,ly,sx,sy);
+        }
+    }
     void crescent(double cx,double cy,double radius,double width,double angle_start,double span,double direction,double age,double scale_y,double rotation,int ramp_size,const uint32_t *ramp) {
         if(std::abs(span)<.02||width<.3||ramp_size<2||scale_y<=0)return;
         double ca=std::cos(rotation),sa=std::sin(rotation),bounds=radius+2.;
