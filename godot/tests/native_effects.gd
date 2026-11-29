@@ -42,8 +42,11 @@ func _profile_summary(samples: Array[Dictionary],scale: float) -> Dictionary:
 			total+=value
 			if value>0:
 				active+=1
-		result[key]={"total":total,"p95":_p95(values),"p99":_p99(values),
-			"max":values[values.size()-1],"active_frames":active,"frames":samples.size()}
+			values.sort()
+		result[key]={"total":total,"mean_per_frame":total/float(maxi(1,samples.size())),
+			"p95":values[mini(values.size()-1,int(floor(values.size()*0.95)))],
+			"p99":values[mini(values.size()-1,int(floor(values.size()*0.99)))],"max":values[values.size()-1],
+			"active_frames":active,"frames":samples.size()}
 	return result
 
 func _run() -> void:
@@ -111,6 +114,7 @@ func _run() -> void:
 		var save_ms: Array[float]=[]
 		var profile_section_samples: Array[Dictionary]=[]
 		var profile_count_samples: Array[Dictionary]=[]
+		var diagnose_remaining: int=128
 		var color_diff: int=0
 		var light_diff: int=0
 		var diff: int=0
@@ -185,13 +189,15 @@ func _run() -> void:
 				diff_frames+=1
 				var frame_diff: int=0
 				for j in range(0,stride,4):
-					if args.has("--diagnose"):
-						if col.decode_u32(j)!=ec.decode_u32(j):
-							print("COLOR ",c.key," ",i," x=",int(j/4)%w," y=",int(j/4/w)," ",col.decode_u32(j)," / ",ec.decode_u32(j))
-						if light.decode_u32(j)!=el.decode_u32(j):
-							print("LIGHT ",c.key," ",i," x=",int(j/4)%w," y=",int(j/4/w)," ",light.decode_u32(j)," / ",el.decode_u32(j))
 					var cd: bool=col.decode_u32(j)!=ec.decode_u32(j)
 					var ld: bool=light.decode_u32(j)!=el.decode_u32(j)
+					if args.has("--diagnose") and diagnose_remaining>0:
+						if cd:
+							print("COLOR ",c.key," ",i," x=",int(j/4)%w," y=",int(j/4/w)," ",col.decode_u32(j)," / ",ec.decode_u32(j))
+							diagnose_remaining-=1
+						if ld and diagnose_remaining>0:
+							print("LIGHT ",c.key," ",i," x=",int(j/4)%w," y=",int(j/4/w)," ",light.decode_u32(j)," / ",el.decode_u32(j))
+							diagnose_remaining-=1
 					frame_diff+=int(cd)+int(ld)
 					color_diff+=int(cd)
 					light_diff+=int(ld)
@@ -251,6 +257,8 @@ func _run() -> void:
 				fx_gd.update(1.0/float(c.fps))
 		if visual:
 			vp.queue_free()
+		if args.has("--diagnose") and diff>128:
+			print("DIAGNOSE_TRUNCATED ",c.key," printed=128 total=",diff)
 		var calls: int=fx.impl.batch.accelerated_calls
 		var rejected: int=fx.impl.batch.rejected_calls
 		var lobe_commands: int=fx.impl.batch.lobe_commands
@@ -285,15 +293,16 @@ func _run() -> void:
 			"max_frame_packed_differences":max_frame_diff,
 			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"backend_differences":backend_diff,
 			"backend_hard_differences":backend_hard_diff,"backend_max_rgb_delta":backend_max_rgb_delta,"render_p95_ms":_p95(render_ms),
-				"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,"profile_enabled":profile_enabled,
+			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,"profile_enabled":profile_enabled,
 			"color_differences":color_diff,"light_differences":light_diff,
 			"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(bytes_ms),
 			"two_surface_present_p95_ms":_p95(present_ms) if visual else null,
 			"png_save_p95_ms":_p95(save_ms) if visual else null,
-			"back_command_slots":back_slots,"front_command_slots":front_slots,
+			"last_frame_back_command_slots":back_slots,"last_frame_front_command_slots":front_slots,
 			"max_back_command_slots":max_back_slots,"max_front_command_slots":max_front_slots,
 			"avg_back_command_slots":float(total_back_slots)/maxi(1,frames),
 			"avg_front_command_slots":float(total_front_slots)/maxi(1,frames),
+			"total_back_command_slots":total_back_slots,"total_front_command_slots":total_front_slots,
 			"particle_peak_count":particle_peak,"particle_capacity":particle_capacity,
 			"particle_capacity_drops":particle_capacity_drops}
 		# Keep existing p95 names and percentile convention for historical tools.

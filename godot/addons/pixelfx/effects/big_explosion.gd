@@ -281,23 +281,23 @@ func draw_back(p,_time: float=0.0) -> void:
 	_band(d,true)
 	_profile_end("back_band",stamp)
 	if profile_enabled:
-		_profile_count("back_pass_particle_population",particles.list.size())
+		_profile_count("back_pass_particle_population_samples",particles.list.size())
 	stamp=_profile_start()
 	var back_eligible: int=BIG.draw_ps(d,particles,"back",fr,profile_enabled)
 	_profile_end("back_particles",stamp)
-	_profile_count("back_layer_eligible_particles",back_eligible)
+	_profile_count("back_layer_eligible_particle_samples",back_eligible)
 	_track_batch_slots(true)
 	stamp=_profile_start()
 	batch.finish()
 	batch.flush()
 	_profile_end("back_first_raster",stamp)
 	d=batch.begin(p)
-	_profile_count("column_lobe_population",column.lobes.size())
+	_profile_count("column_lobe_population_samples",column.lobes.size())
 	profile_lobe_source="column"
 	stamp=_profile_start()
 	column.draw(d,_top(),fr,sm,1-t/1.4,plume.hot())
 	_profile_end("column_draw",stamp)
-	_profile_count("plume_lobe_population",plume.lobes.size())
+	_profile_count("plume_lobe_population_samples",plume.lobes.size())
 	profile_lobe_source="plume"
 	stamp=_profile_start()
 	plume.draw(d,fr,sm)
@@ -339,12 +339,15 @@ func draw(p,_time: float=0.0) -> void:
 		BIG.dome(p,colors,0,38-(t-0.04)*120,1-(t-0.04)/0.07)
 	_profile_end("initial_dome",stamp)
 	var trail_count: int=0
+	var trail_point_count: int=0
 	for b in rocks.list:
-		if b.has("pts"):
+		if b.has("pts") and not b.pts.is_empty():
 			var trail_stamp: int=_profile_start()
 			BIG.trail(p,b.pts,t,fr,sm,0.45,0.6+b.s*0.3,b.heat)
 			_profile_end("rock_trails",trail_stamp)
 			trail_count+=1
+			if profile_enabled:
+				trail_point_count+=b.pts.size()
 		# Preserve the Original interleave: each rock covers its own trail,
 		# then the next rock is allowed to cover both.
 		stamp=_profile_start()
@@ -352,13 +355,14 @@ func draw(p,_time: float=0.0) -> void:
 		_profile_end("rock_shading",stamp)
 	_profile_count("rock_draw_calls",rocks.list.size())
 	_profile_count("rock_trail_invocations",trail_count)
+	_profile_count("rock_trail_input_point_samples",trail_point_count)
 	d=batch.begin(p)
 	if profile_enabled:
-		_profile_count("front_pass_particle_population",particles.list.size())
+		_profile_count("front_pass_particle_population_samples",particles.list.size())
 	stamp=_profile_start()
 	var front_eligible: int=BIG.draw_ps(d,particles,"front",fr,profile_enabled)
 	_profile_end("front_particles",stamp)
-	_profile_count("front_layer_eligible_particles",front_eligible)
+	_profile_count("front_layer_eligible_particle_samples",front_eligible)
 	stamp=_profile_start()
 	if t<0.24:
 		SIM.flare(d,0,-14,70*pow(1-t/0.24,1.4),1-t/0.24,colors)
@@ -378,8 +382,8 @@ func draw(p,_time: float=0.0) -> void:
 		BIG.glow_dome(p,0,0,r,6,colors[4],0.35*(1-u))
 		_profile_end("glow_dome",stamp)
 	d=batch.begin(p)
-	_profile_count("flash_candidates",flashes.size())
-	_profile_count("ring_candidates",rings.size())
+	_profile_count("flash_candidate_samples",flashes.size())
+	_profile_count("ring_candidate_samples",rings.size())
 	stamp=_profile_start()
 	for f in flashes:
 		var k2: float=f.life/f.max

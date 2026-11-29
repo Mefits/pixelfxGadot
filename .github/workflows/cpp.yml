@@ -82,7 +82,26 @@ jobs:
       - run: node tools/make_native_effects_fixture.mjs
       - run: godot --headless --path godot --script res://tests/native_batch_validation.gd
       - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp
-      - run: godot --headless --path godot --script res://tests/native_effects.gd
+      - name: Original/Native scalar regression
+        id: native_effects_scalar
+        run: godot --headless --path godot --script res://tests/native_effects.gd
+      - name: Diagnose Big Explosion pixel differences
+        if: failure() && steps.native_effects_scalar.outcome == 'failure' && runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-effects-backup"
+          if [ -f reports/native-effects/metrics_gd.json ]; then cp reports/native-effects/metrics_gd.json "$RUNNER_TEMP/native-effects-backup/metrics_gd.json"; fi
+          set +e
+          timeout 180s godot --headless --path godot --script res://tests/native_effects.gd -- --big-explosion-only --diagnose
+          diagnostic_status=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" ]; then
+            cp "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" reports/native-effects/metrics_gd.json
+          else
+            rm -f reports/native-effects/metrics_gd.json
+          fi
+          echo "diagnostic_exit=$diagnostic_status"
+          exit 0
       - run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --compare-backends
       - name: Profile Big Explosion native draw sections
         run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --profile --big-explosion-only
