@@ -43,7 +43,8 @@ func _run() -> void:
 		var color: PackedByteArray=painter.rgba_bytes()
 		var light: PackedByteArray=painter.rgba_bytes(true)
 		if not capture_dir.is_empty():
-			_save_capture(color,light,capture_dir,frame)
+				if not _save_capture(color,light,capture_dir,frame):
+					failures+=1
 		var different: int=0
 		var base: int=frame*bytes_per_frame*2
 		for offset in range(0,bytes_per_frame,4):
@@ -63,13 +64,13 @@ func _run() -> void:
 	var rejected: int=shared_batch.rejected_calls
 	print("Two-fighter Critical Hit parity: ",frames," frames; ",failures," mismatched packed color/light pixels; p95 ",p95," ms; ","C++ batch" if cpp else "GDScript")
 	print("Two-fighter batch calls ",calls," groups ",groups," rejected ",rejected)
-	if cpp and (calls<=0 or groups<=0 or rejected!=0):
+	if cpp and (calls<=0 or groups!=calls*2 or rejected!=0):
 		failures+=1
 	if not capture_dir.is_empty():
 		print("Two-fighter PNG sequence: ",capture_dir)
 	quit(0 if failures==0 else 1)
 
-func _save_capture(color: PackedByteArray,light: PackedByteArray,dir: String,frame: int) -> void:
+func _save_capture(color: PackedByteArray,light: PackedByteArray,dir: String,frame: int) -> bool:
 	const WIDTH: int=360
 	const HEIGHT: int=136
 	var rgba:=PackedByteArray()
@@ -98,3 +99,5 @@ func _save_capture(color: PackedByteArray,light: PackedByteArray,dir: String,fra
 	var error: Error=image.save_png(path)
 	if error!=OK:
 		push_error("Could not save two-fighter capture: "+path)
+		return false
+	return true

@@ -9,6 +9,10 @@ const SHAPES=preload("res://addons/pixelfx/native/slash_shapes.gd")
 const MATH=preload("res://addons/pixelfx/native/math.gd")
 const META={
 	"id":"melee/sword-slash",
+	"name":"Sword Slash",
+	"desc":"A tilted crescent whips round in two frames, cools from white to deep blue as it trails off, glints at the tip and throws sparks.",
+	"tags":["melee","slash","sword","combat","directional","one-shot"],
+	"bg":"ground",
 	"size":Vector2i(136,104),
 	"origin":Vector2i(44,92),
 	"duration":0.75,
@@ -41,9 +45,12 @@ func _ground(_x: float) -> float:
 func _init(options: Dictionary={}) -> void:
 	batch=options.get("_batch",BATCH.new())
 	colors=PAL.fit(options.get("palette",META.options.palette),7)
-	var spark_ramp: Array=PAL.fit(options.get("sparks",META.options.sparks),4)
+	var spark_ramp: Array=options.get("sparks",META.options.sparks)
+	if not spark_ramp.is_empty() and spark_ramp.size()<3:
+		spark_ramp=PAL.fit(spark_ramp,3)
 	rng=RNG.new(int(options.get("seed",2)))
 	var radius: float=float(options.get("radius",42.0))
+	radius=clampf(radius,8.0,120.0) if is_finite(radius) else 42.0
 	var a0: float=-2.55
 	var a1: float=0.95
 	var span: float=a1-a0
@@ -53,10 +60,10 @@ func _init(options: Dictionary={}) -> void:
 		"hold":0.06,"trail":0.24,"ramp":colors
 	}
 	echo_slash={
-		"cx":main_slash.cx,"cy":main_slash.cy,"R":radius*33.0/42.0,
+		"cx":main_slash.cx,"cy":main_slash.cy,"R":radius*(33.0/42.0),
 		"sy":main_slash.sy,"rot":main_slash.rot,
 		"a0":a0+span*0.1,"a1":a1-span*(0.15/3.5),
-		"W":radius*4.5/42.0,"t0":0.017,"sweep":0.06,
+		"W":radius*(4.5/42.0),"t0":0.017,"sweep":0.06,
 		"hold":0.03,"trail":0.2,"ramp":colors.slice(0,6)
 	}
 	tip=SHAPES.tip_of(main_slash)
@@ -79,7 +86,7 @@ func update(dt: float) -> void:
 			var point: Array=SHAPES.on_arc(main_slash,main_slash.R,angle)
 			var ox: float=point[0]-main_slash.cx
 			var oy: float=point[1]-main_slash.cy
-			var length: float=sqrt(ox*ox+oy*oy)
+			var length: float=MATH.hypot(ox,oy)
 			if length==0.0:
 				length=1.0
 			var speed: float=rng.between(30.0,100.0)

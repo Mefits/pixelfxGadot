@@ -5,7 +5,8 @@ const SURFACE=preload("res://addons/pixelfx/native/surface.gd")
 const SCRIPTS={
 	"sword_slash":preload("res://addons/pixelfx/effects/sword_slash.gd"),
 	"blunt_hit":preload("res://addons/pixelfx/effects/blunt_hit.gd"),
-	"arcane_beam":preload("res://addons/pixelfx/effects/arcane_beam.gd")}
+	"arcane_beam":preload("res://addons/pixelfx/effects/arcane_beam.gd"),
+	"crit_hit":preload("res://addons/pixelfx/effects/crit_hit.gd")}
 const FIX="res://tests/fixtures/native_effects/"
 var failures: int=0
 
@@ -39,6 +40,12 @@ func _run() -> void:
 			push_error("Missing C++ backend: "+str(c.key))
 			quit(1)
 			return
+		var compare_backends: bool=cpp and args.has("--compare-backends")
+		var fx_gd=null
+		var p_gd=null
+		if compare_backends:
+			fx_gd=RUNTIME.new(script.META,func(o): return script.new(o),c.options)
+			p_gd=PAINTER.new(int(c.size[0]),int(c.size[1]))
 		var w: int=int(c.size[0])
 		var h: int=int(c.size[1])
 		var stride: int=w*h*4
@@ -55,6 +62,9 @@ func _run() -> void:
 		var diff_frames: int=0
 		var hard_diff: int=0
 		var max_rgb_delta: int=0
+		var backend_diff: int=0
+		var backend_hard_diff: int=0
+		var backend_max_rgb_delta: int=0
 		var vp: SubViewport
 		var left
 		var right
@@ -84,6 +94,23 @@ func _run() -> void:
 			render_ms.append((Time.get_ticks_usec()-t)/1000.0)
 			var col: PackedByteArray=p.rgba_bytes()
 			var light: PackedByteArray=p.rgba_bytes(true)
+			if compare_backends:
+				p_gd.clear()
+				fx_gd.draw(p_gd)
+				var gd_col: PackedByteArray=p_gd.rgba_bytes()
+				var gd_light: PackedByteArray=p_gd.rgba_bytes(true)
+				for j in range(0,stride,4):
+					if col.decode_u32(j)!=gd_col.decode_u32(j):
+						backend_diff+=1
+						var rgb_delta: int=0
+						for k in range(3):
+							rgb_delta=maxi(rgb_delta,absi(int(col[j+k])-int(gd_col[j+k])))
+						backend_max_rgb_delta=maxi(backend_max_rgb_delta,rgb_delta)
+						if rgb_delta>1 or col[j+3]!=gd_col[j+3]:
+							backend_hard_diff+=1
+					if light.decode_u32(j)!=gd_light.decode_u32(j):
+						backend_diff+=1
+						backend_hard_diff+=1
 			var base: int=i*stride*2
 			var ec: PackedByteArray=gold.slice(base,base+stride)
 			var el: PackedByteArray=gold.slice(base+stride,base+stride*2)
@@ -125,12 +152,15 @@ func _run() -> void:
 			t=Time.get_ticks_usec()
 			fx.update(1.0/float(c.fps))
 			update_ms.append((Time.get_ticks_usec()-t)/1000.0)
+			if compare_backends:
+				fx_gd.update(1.0/float(c.fps))
 		if visual:
 			vp.queue_free()
 		var calls: int=fx.impl.batch.accelerated_calls
 		var rejected: int=fx.impl.batch.rejected_calls
 		var row: Dictionary={"case":c.key,"frames":frames,"different_frames":diff_frames,"different_packed_pixels":diff,
-			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"render_p95_ms":_p95(render_ms),
+			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"backend_differences":backend_diff,
+			"backend_hard_differences":backend_hard_diff,"backend_max_rgb_delta":backend_max_rgb_delta,"render_p95_ms":_p95(render_ms),
 			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected}
 		results.append(row)
 		print(JSON.stringify(row))
@@ -139,7 +169,10 @@ func _run() -> void:
 		# observed 18/13 one-unit RGB differences in Blunt; Beam 13.
 		# Strict remains available. No alpha or light changes allowed.
 		var allowed: int=32 if c.name in ["arcane_beam","blunt_hit"] and not args.has("--strict") else 0
-		if hard_diff>0 or diff>allowed or (cpp and (calls<=0 or rejected>0)):
+		# Same-engine GDScript/C++ parity is strict even where the original
+		# V8-to-Godot reference allows a bounded one-channel rounding window.
+		var backend_allowed: int=0
+		if hard_diff>0 or diff>allowed or (compare_backends and (backend_hard_diff>0 or backend_diff>backend_allowed)) or (cpp and (calls<=0 or rejected>0)):
 			failures+=1
 	var f:=FileAccess.open(out.path_join("metrics_"+("cpp" if cpp else "gd")+".json"),FileAccess.WRITE)
 	f.store_string(JSON.stringify({"upstream":manifest.upstream,"cases":results}, "\t"))

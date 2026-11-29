@@ -143,7 +143,7 @@ struct Frame {
             double dx=((px-tx)*cs+(py-ty)*sn)*mirror-cx;
             double dy=-(px-tx)*sn+(py-ty)*cs-cy;
             double lx=dx*ca+dy*sa,ly=(-dx*sa+dy*ca)/scale_y;
-            double r=std::sqrt(lx*lx+ly*ly);
+            double r=std::hypot(lx,ly);
             if(r>radius+.5||r<radius-width-1.)continue;
             double u=std::fmod(direction*(std::atan2(ly,lx)-angle_start),TAU);
             if(u<0)u+=TAU;

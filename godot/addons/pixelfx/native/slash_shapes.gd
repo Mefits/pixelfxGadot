@@ -16,7 +16,7 @@ static func tip_of(s: Dictionary) -> Dictionary:
 	var q: Array=on_arc(s,s.R-s.W*0.3,a+signf(s.a1-s.a0)*0.05)
 	var dx: float=q[0]-p[0]
 	var dy: float=q[1]-p[1]
-	var length: float=sqrt(dx*dx+dy*dy)
+	var length: float=MATH.hypot(dx,dy)
 	if length==0.0:
 		length=1.0
 	return {"x":p[0],"y":p[1],"dx":dx/length,"dy":dy/length}

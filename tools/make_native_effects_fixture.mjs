@@ -8,7 +8,7 @@ const core=await import(pathToFileURL(join(src,'core/index.js')).href);
 const dir=join(root,'godot/tests/fixtures/native_effects');
 mkdirSync(dir,{recursive:true});
 const cases=[];
-for(const [id,name] of [['melee/sword-slash','sword_slash'],['impacts/blunt-hit','blunt_hit'],['arcane/arcane-beam','arcane_beam']]){
+for(const [id,name] of [['melee/sword-slash','sword_slash'],['impacts/blunt-hit','blunt_hit'],['arcane/arcane-beam','arcane_beam'],['impacts/crit-hit','crit_hit']]){
   const mod=await import(pathToFileURL(join(src,'fx',id+'.js')).href);
   const {size,origin,fps,duration,loop}=mod.meta;
   for(const variant of ['default','transformed']){

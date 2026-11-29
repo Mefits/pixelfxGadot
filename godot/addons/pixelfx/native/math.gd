@@ -35,6 +35,16 @@ static func ping_pong(x: float) -> float:
 static func distance(x0: float,y0: float,x1: float,y1: float) -> float:
     return sqrt(pow(x1-x0,2)+pow(y1-y0,2))
 
+static func hypot(x: float,y: float) -> float:
+    var ax: float=absf(x)
+    var ay: float=absf(y)
+    var hi: float=maxf(ax,ay)
+    if hi==0.0:
+        return 0.0
+    var lo: float=minf(ax,ay)
+    var ratio: float=lo/hi
+    return hi*sqrt(1.0+ratio*ratio)
+
 static func angle_to(x0: float,y0: float,x1: float,y1: float) -> float:
     return atan2(y1-y0,x1-x0)
 

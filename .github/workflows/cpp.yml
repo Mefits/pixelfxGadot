@@ -81,14 +81,16 @@ jobs:
       - run: godot --headless --path godot --editor --import
       - run: node tools/make_native_effects_fixture.mjs
       - run: godot --headless --path godot --script res://tests/native_effects.gd
-      - run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --compare-backends
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp
       - name: Native and original GPU capture
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg
           timeout 120s xvfb-run -a godot --path godot --rendering-method gl_compatibility --script res://tests/native_effects.gd -- --cpp --capture
-          for effect in sword_slash blunt_hit arcane_beam; do
+          for effect in sword_slash blunt_hit arcane_beam crit_hit; do
             for rate in 30 15; do
               ffmpeg -v error -y -framerate "$rate" -i "reports/native-effects/${effect}_default/%04d.png" -vf "scale=iw*3:ih*3:flags=neighbor,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none" -loop 0 "reports/native-effects/${effect}-${rate}fps.gif"
             done
@@ -117,6 +119,7 @@ jobs:
       - run: godot --headless --path godot --script res://tests/crit_hit.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/crit_hit_multi.gd
       - run: godot --headless --path godot --script res://tests/crit_hit_multi.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp
       - run: godot --headless --path godot --scene res://lab/crit_hit.tscn --quit-after 5
       - run: godot --headless --path godot --script res://tests/chain.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/sim_helpers.gd -- --cpp
@@ -168,6 +171,7 @@ jobs:
       - run: node tools/make_crit_hit_fixture.mjs
       - run: node tools/make_crit_hit_multi_fixture.mjs
       - run: npm install --no-package-lock --no-audit --no-fund
+      - run: node tools/make_native_effects_fixture.mjs
       - run: node tools/build_original_runtime.mjs
       - run: node tools/make_original_fixture.mjs
       - run: node tools/package.mjs
@@ -185,6 +189,8 @@ jobs:
           "$GODOT" --headless --path "$PROJECT" --script res://tests/ball.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit_multi.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_effects.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_batch_validation.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --scene res://lab/crit_hit.tscn --quit-after 5
           "$GODOT" --headless --path "$PROJECT" --script res://tests/chain.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/sim_helpers.gd -- --cpp

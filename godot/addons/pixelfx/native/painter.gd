@@ -1,4 +1,5 @@
 extends RefCounted
+const MATH=preload("res://addons/pixelfx/native/math.gd")
 ## Direct port of src/core/painter.js. CPU reference, not yet optimized.
 ## Original MIT: Patch, Hugo Duprez, 2026.
 ## Signed packed int32 slots retain exact RGBA bits; direct native byte conversion.
@@ -85,7 +86,7 @@ func crescent(cx: float,cy: float,radius: float,width: float,angle_start: float,
             var dy: float=-(px-tx)*sn+(py-ty)*cs-cy
             var lx: float=dx*ca+dy*sa
             var ly: float=(-dx*sa+dy*ca)/scale_y
-            var r: float=sqrt(lx*lx+ly*ly)
+            var r: float=MATH.hypot(lx,ly)
             if r>radius+0.5 or r<radius-width-1.0:
                 continue
             var u: float=fmod(direction*(atan2(ly,lx)-angle_start),TAU)
@@ -100,7 +101,7 @@ func crescent(cx: float,cy: float,radius: float,width: float,angle_start: float,
             var q: float=(radius-r)/w
             if q<0.0 or q>1.0:
                 continue
-            var ci: int=0 if q<0.22 and age<0.5 else int(floor(q*float(n-1)*0.75+age*2.4-v*0.8+0.9))
+            var ci: int=0 if q<0.22 and age<0.5 else int(floor(q*float(n-1)*0.75+age*2.4-v*0.8+0.4+0.5))
             var c: int=int(ramp[n-1-clampi(ci,0,n-1)])
             if c==0:
                 continue

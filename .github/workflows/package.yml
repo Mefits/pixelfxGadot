@@ -41,6 +41,7 @@ jobs:
       - run: node tools/make_native_fixture.mjs
       - run: node tools/make_crit_hit_fixture.mjs
       - run: node tools/make_crit_hit_multi_fixture.mjs
+      - run: node tools/make_native_effects_fixture.mjs
       - run: node tools/package.mjs
       - run: node tools/bundle_accelerators.mjs /tmp/pixelfx-binaries "$CPP_RUN"
       - name: Validate bundled project
@@ -53,6 +54,8 @@ jobs:
           "$GODOT" --headless --path "$PROJECT" --script res://tests/native.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit_multi.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_effects.gd -- --cpp --compare-backends
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_batch_validation.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --scene res://lab/crit_hit.tscn --quit-after 5
           "$GODOT" --headless --path "$PROJECT" --script res://tests/smoke.gd
           "$GODOT" --headless --path "$PROJECT" res://lab/live_lightning.tscn --quit-after 120 -- --demo-native

@@ -2,6 +2,8 @@ extends RefCounted
 ## Ordered Painter command batch. Physics and particle formulas remain in GDScript.
 ## A batch group captures one Painter transform/fade. Optional deferred mode lets
 ## several effects share one native call and one color/light buffer conversion.
+const MAX_COMMAND_SLOTS: int=20*131072
+const MAX_SHARED_GROUPS: int=64
 var accelerator: Object
 var commands:=PackedFloat64Array()
 var painter
@@ -27,6 +29,72 @@ func enable_acceleration(enabled: bool=true) -> bool:
 func _config(p) -> PackedFloat64Array:
 	return PackedFloat64Array([p.width,p.height,p.ox,p.oy,p.tx,p.ty,p.mirror,p.cs,p.sn,p.fade,p.light_k])
 
+func _valid_config(cfg: PackedFloat64Array) -> bool:
+	if cfg.size()!=11:
+		return false
+	for value in cfg:
+		if not is_finite(value) or absf(value)>16384.0:
+			return false
+	if floor(cfg[0])!=cfg[0] or floor(cfg[1])!=cfg[1] or floor(cfg[2])!=cfg[2] or floor(cfg[3])!=cfg[3]:
+		return false
+	if cfg[0]<=0 or cfg[1]<=0 or cfg[0]>4096 or cfg[1]>4096:
+		return false
+	if absf(absf(cfg[6])-1.0)>0.000000001 or absf(cfg[7])>1.000001 or absf(cfg[8])>1.000001:
+		return false
+	if absf(cfg[7]*cfg[7]+cfg[8]*cfg[8]-1.0)>0.001:
+		return false
+	return cfg[9]>=0.0 and cfg[9]<=8.0 and cfg[10]>=0.0 and cfg[10]<=8.0
+
+func _valid_commands(cmd: PackedFloat64Array) -> bool:
+	if cmd.size()>MAX_COMMAND_SLOTS:
+		return false
+	var i: int=0
+	while i<cmd.size():
+		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>11:
+			return false
+		var op: int=int(cmd[i])
+		var stride: int=20 if op==8 else (12 if op==11 else 8)
+		if i+stride>cmd.size():
+			return false
+		for j in range(1,stride):
+			if not is_finite(cmd[i+j]):
+				return false
+		for j in range(1,mini(5,stride)):
+			if absf(cmd[i+j])>16384.0:
+				return false
+		if op==8:
+			var ramp_size: int=int(cmd[i+5])
+			if ramp_size<2 or ramp_size>8 or cmd[i+5]!=ramp_size or cmd[i+3]<=0 or cmd[i+3]>1024 or cmd[i+4]<0.3 or cmd[i+4]>1024:
+				return false
+			if absf(cmd[i+6])>16384.0 or absf(cmd[i+11])>16384.0 or cmd[i+7]<0.02 or cmd[i+7]>TAU or absf(absf(cmd[i+8])-1.0)>0.000000001 or cmd[i+9]<0 or cmd[i+9]>1 or cmd[i+10]<=0 or cmd[i+10]>10:
+				return false
+			for j in range(12,20):
+				if cmd[i+j]<0 or cmd[i+j]>4294967295.0 or floor(cmd[i+j])!=cmd[i+j]:
+					return false
+		elif op==11:
+			for j in [5,6]:
+				if cmd[i+j]<0 or cmd[i+j]>4294967295.0 or floor(cmd[i+j])!=cmd[i+j]:
+					return false
+			if cmd[i+7]<0 or cmd[i+7]>1.1 or cmd[i+8]<0 or cmd[i+8]>1.1:
+				return false
+		else:
+			if cmd[i+5]<0 or cmd[i+5]>4294967295.0 or floor(cmd[i+5])!=cmd[i+5]:
+				return false
+			if op<=2 and absf(cmd[i+6])>8.0:
+				return false
+			if op>=3 and op<=5 and (cmd[i+3]<0 or cmd[i+3]>1024 or absf(cmd[i+6])>8.0):
+				return false
+			if op==6 and (cmd[i+6]<0 or cmd[i+6]>1024 or absf(cmd[i+7])>8.0):
+				return false
+			if op==7 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or absf(cmd[i+6])>8.0):
+				return false
+			if op==9 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1 or absf(cmd[i+6])>8.0):
+				return false
+			if op==10 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or absf(cmd[i+6])>8.0):
+				return false
+		i+=stride
+	return i==cmd.size()
+
 func begin(p):
 	assert(not recording)
 	if pending_painter!=null and pending_painter!=p:
@@ -35,6 +103,13 @@ func begin(p):
 		return p
 	painter=p
 	current_config=_config(p)
+	if not _valid_config(current_config):
+		push_error("PixelFX batch refused an invalid Painter transform/config")
+		if not pending_configs.is_empty():
+			flush()
+		painter=null
+		current_config.clear()
+		return p
 	commands.clear()
 	recording=true
 	return self
@@ -110,7 +185,7 @@ func crescent(cx: float,cy: float,radius: float,width: float,angle_start: float,
 	commands.append(scale_y)
 	commands.append(rotation)
 	for i in range(8):
-		commands.append(int(ramp[i]) if i<ramp.size() else 0)
+		commands.append((int(ramp[i])&0xffffffff) if i<ramp.size() else 0)
 
 func finish() -> void:
 	if not recording:
@@ -122,13 +197,25 @@ func finish() -> void:
 			pending_configs.append(current_config.duplicate())
 			pending_commands.append(commands.duplicate())
 		else:
-			_render_group(painter,current_config,commands)
+			if not pending_configs.is_empty():
+				# The caller changed defer_finish between groups. Keep queue order.
+				var target=painter
+				var cfg=current_config.duplicate()
+				var cmd=commands.duplicate()
+				recording=false
+				flush()
+				_render_group(target,cfg,cmd)
+			else:
+				_render_group(painter,current_config,commands)
 	painter=null
 	current_config.clear()
 	recording=false
 	commands.clear()
 
 func _render_group(p,cfg: PackedFloat64Array,cmd: PackedFloat64Array) -> void:
+	# The native extension validates the complete group before detaching or
+	# touching either buffer. Avoid a second GDScript scan on the success path;
+	# validate here only if an older/rejecting extension asks us to fall back.
 	var out: Array=accelerator.render_batch(p.color,p.light,cfg,cmd)
 	if out.size()==2:
 		p.color=out[0]
@@ -137,7 +224,10 @@ func _render_group(p,cfg: PackedFloat64Array,cmd: PackedFloat64Array) -> void:
 		accelerated_groups+=1
 	else:
 		rejected_calls+=1
-		_replay_group(p,cfg,cmd)
+		if _valid_config(cfg) and _valid_commands(cmd):
+			_replay_group(p,cfg,cmd)
+		else:
+			push_error("PixelFX batch refused an invalid command group; unsafe fallback replay skipped")
 
 func _replay_group(p,cfg: PackedFloat64Array,cmd: PackedFloat64Array) -> void:
 	var saved: PackedFloat64Array=_config(p)
@@ -181,16 +271,30 @@ func flush() -> void:
 		return
 	var p=pending_painter
 	if accelerator!=null and accelerator.has_method("render_batch_many"):
-		var out: Array=accelerator.render_batch_many(p.color,p.light,pending_configs,pending_commands)
-		if out.size()==2:
-			p.color=out[0]
-			p.light=out[1]
-			accelerated_calls+=1
-			accelerated_groups+=pending_configs.size()
-		else:
-			rejected_calls+=1
-			for i in range(pending_configs.size()):
-				_replay_group(p,pending_configs[i],pending_commands[i])
+		var start: int=0
+		while start<pending_configs.size():
+			var chunk_start: int=start
+			var chunk_configs: Array=[]
+			var chunk_commands: Array=[]
+			var slots: int=0
+			while start<pending_configs.size() and chunk_configs.size()<MAX_SHARED_GROUPS:
+				var next_slots: int=pending_commands[start].size()
+				if not chunk_configs.is_empty() and slots+next_slots>MAX_COMMAND_SLOTS:
+					break
+				chunk_configs.append(pending_configs[start])
+				chunk_commands.append(pending_commands[start])
+				slots+=next_slots
+				start+=1
+			var out: Array=accelerator.render_batch_many(p.color,p.light,chunk_configs,chunk_commands)
+			if out.size()==2:
+				p.color=out[0]
+				p.light=out[1]
+				accelerated_calls+=1
+				accelerated_groups+=chunk_configs.size()
+			else:
+				rejected_calls+=1
+				for i in range(chunk_start,start):
+					_render_group(p,pending_configs[i],pending_commands[i])
 	else:
 		for i in range(pending_configs.size()):
 			_render_group(p,pending_configs[i],pending_commands[i])

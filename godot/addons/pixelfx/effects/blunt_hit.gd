@@ -14,7 +14,8 @@ const PIVOT:=Vector2i(64,72)
 const DURATION: float=0.9
 const FPS: int=30
 const META={"name":"Blunt hit","size":SIZE,"origin":PIVOT,"duration":DURATION,
-	"loop":false,"fps":FPS,"bg":"ground","tags":["impact","hit","blunt","dust"],
+	"desc":"A heavy, soft thud: a white-hot lumpy blob cools to cream in a warm pool of light, inked wedges jab out and snap back, a squashed ring of dust puffs swells and drifts, clods drop.",
+	"loop":false,"fps":FPS,"bg":"ground","tags":["impact","hit","blunt","punch","club","thump","dust","comic","one-shot"],
 	"options":{"palette":["#1d1620","#4a3a3c","#7d6a66","#b09c90","#dccab4","#f6ead2","#ffffff"],
 		"warm":"#ffc98a","dust":"#b7a8a6","clod":"#6e5a5a","height":22,"seed":9}}
 var rng
@@ -33,6 +34,7 @@ var batch=BATCH.new()
 var t: float=0.0
 
 func _init(o: Dictionary={}) -> void:
+	batch=o.get("_batch",BATCH.new())
 	colors=PAL.fit(o.get("palette",META["options"]["palette"]),7)
 	rng=RNG.new(int(o.get("seed",9)))
 	y=-float(o.get("height",22))

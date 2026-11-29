@@ -17,9 +17,13 @@ class PixelFXRaster : public RefCounted {
     pfx::Raster raster;
     static bool valid_config(const PackedFloat64Array &cfg,int &w,int &h){
         if(cfg.size()!=11)return false;
-        for(int i=0;i<cfg.size();++i)if(!std::isfinite(cfg[i])||std::abs(cfg[i])>100000)return false;
+        for(int i=0;i<cfg.size();++i)if(!std::isfinite(cfg[i])||std::abs(cfg[i])>16384)return false;
+        if(std::floor(cfg[0])!=cfg[0]||std::floor(cfg[1])!=cfg[1]||std::floor(cfg[2])!=cfg[2]||std::floor(cfg[3])!=cfg[3])return false;
         w=int(cfg[0]);h=int(cfg[1]);
-        return w>0&&h>0&&w<=4096&&h<=4096;
+        if(w<=0||h<=0||w>4096||h>4096)return false;
+        if(std::abs(std::abs(cfg[6])-1.)>1e-9||std::abs(cfg[7])>1.000001||std::abs(cfg[8])>1.000001)return false;
+        if(std::abs(cfg[7]*cfg[7]+cfg[8]*cfg[8]-1.)>1e-3)return false;
+        return cfg[9]>=0.&&cfg[9]<=8.&&cfg[10]>=0.&&cfg[10]<=8.;
     }
     static bool valid_commands(const PackedFloat64Array &cmd){
         if(cmd.size()>20*131072)return false;
@@ -31,13 +35,13 @@ class PixelFXRaster : public RefCounted {
             for(int j=1;j<stride;++j)if(!std::isfinite(v[i+j]))return false;
             for(int j=1;j<=4;++j)if(std::abs(v[i+j])>16384)return false;
             if(op==11){
-                if(v[i+5]<0||v[i+5]>4294967295.||v[i+6]<0||v[i+6]>4294967295.||v[i+7]<0||v[i+7]>1.1||v[i+8]<0||v[i+8]>1.1)return false;
+                if(v[i+5]<0||v[i+5]>4294967295.||std::floor(v[i+5])!=v[i+5]||v[i+6]<0||v[i+6]>4294967295.||std::floor(v[i+6])!=v[i+6]||v[i+7]<0||v[i+7]>1.1||v[i+8]<0||v[i+8]>1.1)return false;
             }else if(op==8){
-                if(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1024||v[i+5]<2||v[i+5]>8||std::floor(v[i+5])!=v[i+5])return false;
-                if(v[i+7]<.02||v[i+7]>6.283185307179586||std::abs(std::abs(v[i+8])-1.)>1e-9||v[i+9]<0||v[i+9]>1||v[i+10]<=0||v[i+10]>10)return false;
-                for(int j=12;j<20;++j)if(v[i+j]<0||v[i+j]>4294967295.)return false;
+				if(v[i+3]<=0||v[i+3]>1024||v[i+4]<.3||v[i+4]>1024||v[i+5]<2||v[i+5]>8||std::floor(v[i+5])!=v[i+5])return false;
+				if(std::abs(v[i+6])>16384||v[i+7]<.02||v[i+7]>6.283185307179586||std::abs(std::abs(v[i+8])-1.)>1e-9||v[i+9]<0||v[i+9]>1||v[i+10]<=0||v[i+10]>10||std::abs(v[i+11])>16384)return false;
+                for(int j=12;j<20;++j)if(v[i+j]<0||v[i+j]>4294967295.||std::floor(v[i+j])!=v[i+j])return false;
             }else{
-                if(v[i+5]<0||v[i+5]>4294967295.)return false;
+                if(v[i+5]<0||v[i+5]>4294967295.||std::floor(v[i+5])!=v[i+5])return false;
                 if(op<=2&&std::abs(v[i+6])>8)return false;
                 if(op>=3&&op<=5&&(v[i+3]<0||v[i+3]>1024||std::abs(v[i+6])>8))return false;
                 if(op==6&&(v[i+6]<0||v[i+6]>1024||std::abs(v[i+7])>8))return false;
@@ -111,11 +115,8 @@ public:
         Array out;out.append(color);out.append(light);return out;
     }
     Array render_bolt(PackedInt32Array color,PackedInt32Array light,PackedFloat64Array cfg,Array paths,Array palette,double k,double s,Dictionary opts,bool crackle){
-        if(cfg.size()!=11||palette.size()<8)return Array();
-        int w=int(cfg[0]),h=int(cfg[1]);
-        if(w<=0||h<=0||w>4096||h>4096||color.size()!=int64_t(w)*h||light.size()!=color.size())return Array();
+        int w=0,h=0;if(!valid_config(cfg,w,h)||palette.size()<8||color.size()!=int64_t(w)*h||light.size()!=color.size())return Array();
         if(!std::isfinite(k)||!std::isfinite(s)||s<=0||s>32)return Array();
-        for(int i=0;i<cfg.size();++i)if(!std::isfinite(cfg[i])||std::abs(cfg[i])>100000)return Array();
         std::vector<pfx::Path> converted; converted.reserve(paths.size());
         size_t points=0;
         for(int i=0;i<paths.size();++i){
