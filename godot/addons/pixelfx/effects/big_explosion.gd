@@ -336,21 +336,15 @@ func draw(p,_time: float=0.0) -> void:
 	elif t<0.11:
 		BIG.dome(p,colors,0,38-(t-0.04)*120,1-(t-0.04)/0.07)
 	_profile_end("initial_dome",stamp)
-	d=batch.begin(p)
 	stamp=_profile_start()
 	var trail_count: int=0
 	for b in rocks.list:
 		if b.has("pts"):
-			BIG.trail(d,b.pts,t,fr,sm,0.45,0.6+b.s*0.3,b.heat)
+			BIG.trail(p,b.pts,t,fr,sm,0.45,0.6+b.s*0.3,b.heat)
 			trail_count+=1
-	_profile_end("rock_trails_record",stamp)
+	_profile_end("rock_trails",stamp)
 	_profile_count("rocks_drawn",rocks.list.size())
 	_profile_count("rock_trail_candidates",trail_count)
-	_track_batch_slots(false)
-	stamp=_profile_start()
-	batch.finish()
-	batch.flush()
-	_profile_end("rock_trails_raster",stamp)
 	stamp=_profile_start()
 	for b in rocks.list:
 		BIG.rock(p,b,stone,fr)
