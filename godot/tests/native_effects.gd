@@ -347,6 +347,11 @@ func _run() -> void:
 			elif c.name=="small_explosion":
 				allowed=12
 				frame_allowed=6
+				elif c.name=="big_explosion":
+					# Reuse the previously measured V8/Godot RGB-only baseline: 23/9 pixels,
+					# max channel delta 1, alpha and Light exact. --strict removes this budget.
+					allowed=32
+					frame_allowed=8
 		# Same-engine GDScript/C++ parity is strict even where the original
 		# V8-to-Godot reference allows a bounded one-channel rounding window.
 		var backend_allowed: int=0

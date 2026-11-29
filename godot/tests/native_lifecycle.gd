@@ -120,6 +120,8 @@ func _run() -> void:
 	owned.set_placement(120,140,true,0.37)
 	_check(float(owned.options.get("x",0.0))==120.0 and float(owned.options.get("y",0.0))==140.0 and bool(owned.options.get("flip",false)) and is_equal_approx(float(owned.options.get("angle",0.0)),0.37),"host placement, flip and angle")
 	_check(float(other.options.get("x",0.0))==0.0 and bool(other.options.get("flip",false))==false and is_equal_approx(float(other.options.get("angle",0.0)),0.0),"placement state is instance-local")
+	# Advance beyond the empty t=0 pose so the transform comparison observes pixels.
+	owned.update(0.1)
 	_render(composer,[owned],painter)
 	var placed: PackedInt32Array=painter.color.duplicate()
 	owned.set_placement(350,140,false,-0.2)
