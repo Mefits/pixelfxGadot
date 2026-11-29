@@ -178,12 +178,7 @@ static func dome(p,f: Array,x: float,r: float,k: float) -> void:
 static func glow_dome(p,x: float,y: float,r: float,w: float,c: int,k: float) -> void:
 	if k<=0.004 or w<1:
 		return
-	p.shade(x-r-w,y-r-w,x+r+w,y+0.5,func(px: float,py: float,out: Dictionary) -> void:
-		var d: float=absf(M.hypot(px-x,py-y)-r)/w
-		if d<1:
-			out.l=c
-			out.k=(1-d)*(1-d)*k
-	)
+	p.annular(x,y,r,w,c,k,1,1,1,0,-r-w,-r-w,r+w,0.5)
 
 static func pool(p,x: float,y: float,rx: float,ry: float,c: int,k: float) -> void:
 	p.elliptical_glow(x,y,rx,ry,c,k)

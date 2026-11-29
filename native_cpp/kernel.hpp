@@ -147,6 +147,49 @@ struct Frame {
             else if(d2>=inner*inner)put_screen(sx,sy,c,a);
         }
     }
+    // Shared annular kernel. scan_* are local offsets from (cx,cy) and define
+    // only the transformed screen AABB, exactly like Painter.each; do not
+    // point-clip inverse-mapped samples back to that local rectangle.
+    // radial_mode 0 is [max(0,r-width),r], 1 is a symmetric band; target 0
+    // writes Color, 1 adds Light. falloff 1 uses (1-d)^2, with d measured
+    // inward from the outer edge for mode 0 and from the centerline for mode 1.
+    void annular(double cx,double cy,double r,double width,uint32_t c,double amount,
+                 int radial_mode,int target,int falloff_mode,int angle_mask,
+                 double scan_x0,double scan_y0,double scan_x1,double scan_y1) {
+        if(r<=0.||width<=0.||amount<=0.)return;
+        if(radial_mode<0||radial_mode>1||target<0||target>1||falloff_mode<0||falloff_mode>1||angle_mask<0||angle_mask>1)return;
+        if(scan_x0>=scan_x1||scan_y0>=scan_y1)return;
+        double ax=INFINITY,ay=INFINITY,bx=-INFINITY,by=-INFINITY;
+        for(int j=0;j<4;++j){
+            double lx=cx+((j&1)?scan_x1:scan_x0),ly=cy+((j&2)?scan_y1:scan_y0);
+            double sx=to_x(lx,ly),sy=to_y(lx,ly);
+            ax=std::min(ax,sx);ay=std::min(ay,sy);bx=std::max(bx,sx);by=std::max(by,sy);
+        }
+        int x0=std::max(ox,int(std::floor(ax))),x1=std::min(ox+w-1,int(std::ceil(bx)));
+        int y0=std::max(oy,int(std::floor(ay))),y1=std::min(oy+h-1,int(std::ceil(by)));
+        const double inner=std::max(0.,r-width);
+        for(int sy=y0;sy<=y1;++sy)for(int sx=x0;sx<=x1;++sx){
+            double dx=((sx+.5-tx)*cs+(sy+.5-ty)*sn)*mirror-cx;
+            double dy=-(sx+.5-tx)*sn+(sy+.5-ty)*cs-cy;
+            double d=0.;
+            if(radial_mode==0){
+                double d2=dx*dx+dy*dy;
+                if(d2>r*r||d2<inner*inner)continue;
+                if(falloff_mode==1)d=(r-std::sqrt(d2))/width;
+            }else{
+                double adx=std::abs(dx),ady=std::abs(dy),hi=std::max(adx,ady);
+                double distance=0.;
+                if(hi!=0.){double lo=std::min(adx,ady),ratio=lo/hi;distance=hi*std::sqrt(1.+ratio*ratio);}
+                d=std::abs(distance-r)/width;
+                if(d>=1.)continue;
+            }
+            if(angle_mask==1&&std::sin(std::atan2(dy,dx))>0.)continue;
+            double strength=amount;
+            if(falloff_mode==1){double f=1.-d;strength=f*f*amount;}
+            if(target==0)put_screen(sx,sy,c,strength);
+            else add_light(sx,sy,c,strength);
+        }
+    }
     // core/sim.js crystal: iterate LOCAL integer cells, then use the same
     // transformed dot as the reference. Screen-space inverse sampling changes
     // coverage and overwrite order under rotation and must not be used here.

@@ -29,12 +29,18 @@ class PixelFXRaster : public RefCounted {
         if(cmd.size()>20*131072)return false;
         const double *v=cmd.ptr();
         for(int64_t i=0;i<cmd.size();){
-            if(!std::isfinite(v[i])||std::floor(v[i])!=v[i]||v[i]<0||v[i]>14)return false;
-            int op=int(v[i]),stride=op==13?24:(op==8?20:(op==12?18:(op==11?12:8)));
+            if(!std::isfinite(v[i])||std::floor(v[i])!=v[i]||v[i]<0||v[i]>15)return false;
+            int op=int(v[i]),stride=op==15?16:(op==13?24:(op==8?20:(op==12?18:(op==11?12:8))));
             if(i+stride>cmd.size())return false;
             for(int j=1;j<stride;++j)if(!std::isfinite(v[i+j]))return false;
             for(int j=1;j<=4;++j)if(std::abs(v[i+j])>16384)return false;
-            if(op==13){
+            if(op==15){
+                if(v[i+3]<=0||v[i+3]>1024||v[i+4]<=0||v[i+4]>1024)return false;
+                if(v[i+5]<0||v[i+5]>4294967295.||std::floor(v[i+5])!=v[i+5]||v[i+6]<0||v[i+6]>8)return false;
+                for(int j=7;j<=10;++j)if(v[i+j]<0||v[i+j]>1||std::floor(v[i+j])!=v[i+j])return false;
+                for(int j=11;j<=14;++j)if(std::abs(v[i+j])>16384)return false;
+                if(v[i+11]>=v[i+13]||v[i+12]>=v[i+14]||v[i+15]!=0)return false;
+            }else if(op==13){
                 if(v[i+3]<.7||v[i+3]>1024||v[i+4]<0||v[i+4]>8||v[i+5]<0||v[i+5]>8||v[i+6]<0||v[i+6]>8)return false;
                 if(std::abs(v[i+7])>16384||v[i+8]<0||v[i+8]>2||std::floor(v[i+8])!=v[i+8]||v[i+9]!=0)return false;
                 for(int j=10;j<24;++j)if(v[i+j]<0||v[i+j]>4294967295.||std::floor(v[i+j])!=v[i+j])return false;
@@ -51,12 +57,12 @@ class PixelFXRaster : public RefCounted {
                 for(int j=12;j<20;++j)if(v[i+j]<0||v[i+j]>4294967295.||std::floor(v[i+j])!=v[i+j])return false;
             }else{
                 if(v[i+5]<0||v[i+5]>4294967295.||std::floor(v[i+5])!=v[i+5])return false;
-                if(op<=2&&std::abs(v[i+6])>8)return false;
-                if(op>=3&&op<=5&&(v[i+3]<0||v[i+3]>1024||std::abs(v[i+6])>8))return false;
-                if(op==6&&(v[i+6]<0||v[i+6]>1024||std::abs(v[i+7])>8))return false;
-                if(op==7&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1024||std::abs(v[i+6])>8))return false;
-                if(op==9&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1||std::abs(v[i+6])>8))return false;
-                if(op==10&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1024||std::abs(v[i+6])>8))return false;
+                if(op<=2&&(v[i+6]<0||v[i+6]>8))return false;
+                if(op>=3&&op<=5&&(v[i+3]<0||v[i+3]>1024||v[i+6]<0||v[i+6]>8))return false;
+                if(op==6&&(v[i+6]<0||v[i+6]>1024||v[i+7]<0||v[i+7]>8))return false;
+                if(op==7&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1024||v[i+6]<0||v[i+6]>8))return false;
+                if(op==9&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1||v[i+6]<0||v[i+6]>8))return false;
+                if(op==10&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1024||v[i+6]<0||v[i+6]>8))return false;
                 if(op==14&&(v[i+3]<1||v[i+3]>1024||v[i+4]<.5||v[i+4]>1024||v[i+6]<0||v[i+6]>8||v[i+7]!=0))return false;
             }
             i+=stride;
@@ -66,6 +72,10 @@ class PixelFXRaster : public RefCounted {
     static void apply_commands(pfx::Frame &f,const PackedFloat64Array &cmd){
         const double *v=cmd.ptr();
         for(int64_t i=0;i<cmd.size();){
+            if(int(v[i])==15){
+                f.annular(v[i+1],v[i+2],v[i+3],v[i+4],uint32_t(v[i+5]),v[i+6],int(v[i+7]),int(v[i+8]),int(v[i+9]),int(v[i+10]),v[i+11],v[i+12],v[i+13],v[i+14]);
+                i+=16;continue;
+            }
             if(int(v[i])==13){
                 uint32_t fr[9],sm[5];
                 for(int j=0;j<9;++j)fr[j]=uint32_t(v[i+10+j]);

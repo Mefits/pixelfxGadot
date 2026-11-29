@@ -372,6 +372,49 @@ func ring(cx: float,cy: float,r: float,w: float,c: Variant,a: Variant=1.0) -> vo
         return
     _radial(cx,cy,r,r,c,a,false,maxf(0.0,r-w))
 
+## Parameterized annular raster shared by hard Color rings and soft Light domes.
+## scan_* offsets define the transformed scan AABB only; inverse-mapped samples
+## are deliberately not clipped back to the local rectangle.
+## radial_mode 0 is [max(0,r-w),r], 1 is abs(distance-r)<w; target 0 is Color,
+## 1 is Light; falloff 0 is constant, 1 is quadratic; angle_mask 1 rejects
+## exactly when sin(atan2(dy,dx))>0.
+func annular(cx: float,cy: float,r: float,w: float,c: int,amount: float,radial_mode: int,target: int,falloff_mode: int,angle_mask: int,scan_x0: float,scan_y0: float,scan_x1: float,scan_y1: float) -> void:
+    if not is_finite(cx) or not is_finite(cy) or not is_finite(r) or not is_finite(w) or not is_finite(amount) or not is_finite(scan_x0) or not is_finite(scan_y0) or not is_finite(scan_x1) or not is_finite(scan_y1):
+        return
+    if absf(cx)>16384.0 or absf(cy)>16384.0 or r<=0.0 or r>1024.0 or w<=0.0 or w>1024.0 or amount<0.0 or amount>8.0:
+        return
+    if radial_mode<0 or radial_mode>1 or target<0 or target>1 or falloff_mode<0 or falloff_mode>1 or angle_mask<0 or angle_mask>1:
+        return
+    if absf(scan_x0)>16384.0 or absf(scan_y0)>16384.0 or absf(scan_x1)>16384.0 or absf(scan_y1)>16384.0 or scan_x0>=scan_x1 or scan_y0>=scan_y1 or amount<=0.0:
+        return
+    var box: Rect2i=_bounds(cx+scan_x0,cy+scan_y0,cx+scan_x1,cy+scan_y1)
+    var inner: float=maxf(0.0,r-w)
+    for sy in range(box.position.y,box.end.y):
+        for sx in range(box.position.x,box.end.x):
+            var dx: float=from_x(sx+0.5,sy+0.5)-cx
+            var dy: float=from_y(sx+0.5,sy+0.5)-cy
+            var d: float=0.0
+            if radial_mode==0:
+                var d2: float=dx*dx+dy*dy
+                if d2>r*r or d2<inner*inner:
+                    continue
+                if falloff_mode==1:
+                    d=(r-sqrt(d2))/w
+            else:
+                d=absf(MATH.hypot(dx,dy)-r)/w
+                if d>=1.0:
+                    continue
+            if angle_mask==1 and sin(atan2(dy,dx))>0.0:
+                continue
+            var strength: float=amount
+            if falloff_mode==1:
+                var f: float=1.0-d
+                strength=f*f*amount
+            if target==0:
+                put(sx,sy,c,strength)
+            else:
+                add(sx,sy,c,strength)
+
 func rect(x: float,y: float,w: float,h: float,c: int,a: float=1.0) -> void:
     if sn==0.0:
         for yy in range(int(floor(y+0.5)),int(floor(y+h+0.5))):

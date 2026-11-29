@@ -18,6 +18,7 @@ var accelerated_groups: int=0
 var rejected_calls: int=0
 var lobe_commands: int=0
 var elliptical_glow_commands: int=0
+var annular_commands: int=0
 var recording: bool=false
 var defer_finish: bool=false
 
@@ -54,10 +55,10 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		return false
 	var i: int=0
 	while i<cmd.size():
-		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>14:
+		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>15:
 			return false
 		var op: int=int(cmd[i])
-		var stride: int=24 if op==13 else (20 if op==8 else (18 if op==12 else (12 if op==11 else 8)))
+		var stride: int=16 if op==15 else (24 if op==13 else (20 if op==8 else (18 if op==12 else (12 if op==11 else 8))))
 		if i+stride>cmd.size():
 			return false
 		for j in range(1,stride):
@@ -66,7 +67,20 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		for j in range(1,mini(5,stride)):
 			if absf(cmd[i+j])>16384.0:
 				return false
-		if op==13:
+		if op==15:
+			if cmd[i+3]<=0 or cmd[i+3]>1024 or cmd[i+4]<=0 or cmd[i+4]>1024:
+				return false
+			if cmd[i+5]<0 or cmd[i+5]>4294967295.0 or floor(cmd[i+5])!=cmd[i+5] or cmd[i+6]<0 or cmd[i+6]>8:
+				return false
+			for j in range(7,11):
+				if cmd[i+j]<0 or cmd[i+j]>1 or floor(cmd[i+j])!=cmd[i+j]:
+					return false
+			for j in range(11,15):
+				if absf(cmd[i+j])>16384.0:
+					return false
+			if cmd[i+11]>=cmd[i+13] or cmd[i+12]>=cmd[i+14] or cmd[i+15]!=0:
+				return false
+		elif op==13:
 			if cmd[i+3]<0.7 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>8 or cmd[i+5]<0 or cmd[i+5]>8 or cmd[i+6]<0 or cmd[i+6]>8:
 				return false
 			if absf(cmd[i+7])>16384 or cmd[i+8]<0 or cmd[i+8]>2 or floor(cmd[i+8])!=cmd[i+8] or cmd[i+9]!=0:
@@ -102,17 +116,17 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		else:
 			if cmd[i+5]<0 or cmd[i+5]>4294967295.0 or floor(cmd[i+5])!=cmd[i+5]:
 				return false
-			if op<=2 and absf(cmd[i+6])>8.0:
+				if op<=2 and (cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-			if op>=3 and op<=5 and (cmd[i+3]<0 or cmd[i+3]>1024 or absf(cmd[i+6])>8.0):
+				if op>=3 and op<=5 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-			if op==6 and (cmd[i+6]<0 or cmd[i+6]>1024 or absf(cmd[i+7])>8.0):
+				if op==6 and (cmd[i+6]<0 or cmd[i+6]>1024 or cmd[i+7]<0.0 or cmd[i+7]>8.0):
 				return false
-			if op==7 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or absf(cmd[i+6])>8.0):
+				if op==7 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-			if op==9 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1 or absf(cmd[i+6])>8.0):
+				if op==9 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-			if op==10 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or absf(cmd[i+6])>8.0):
+				if op==10 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
 			if op==14 and (cmd[i+3]<1 or cmd[i+3]>1024 or cmd[i+4]<0.5 or cmd[i+4]>1024 or cmd[i+6]<0 or cmd[i+6]>8 or cmd[i+7]!=0):
 				return false
@@ -180,6 +194,19 @@ func disc_profile(x: float,y: float,r: float,c: int,a: float,falloff: float=1.0)
 
 func ring(x: float,y: float,r: float,w: float,c: int,a: float=1.0) -> void:
 	_emit(10,x,y,r,w,c,a)
+
+## 16-slot parameterized annulus. scan_* are local offsets from (x,y).
+func annular(x: float,y: float,r: float,w: float,c: int,amount: float,radial_mode: int,target: int,falloff_mode: int,angle_mask: int,scan_x0: float,scan_y0: float,scan_x1: float,scan_y1: float) -> void:
+	if not recording or not is_finite(x) or not is_finite(y) or not is_finite(r) or not is_finite(w) or not is_finite(amount) or not is_finite(scan_x0) or not is_finite(scan_y0) or not is_finite(scan_x1) or not is_finite(scan_y1):
+		return
+	if absf(x)>16384.0 or absf(y)>16384.0 or r<=0.0 or r>1024.0 or w<=0.0 or w>1024.0 or amount<=0.0 or amount>8.0:
+		return
+	if radial_mode<0 or radial_mode>1 or target<0 or target>1 or falloff_mode<0 or falloff_mode>1 or angle_mask<0 or angle_mask>1:
+		return
+	if absf(scan_x0)>16384.0 or absf(scan_y0)>16384.0 or absf(scan_x1)>16384.0 or absf(scan_y1)>16384.0 or scan_x0>=scan_x1 or scan_y0>=scan_y1:
+		return
+	commands.append_array(PackedFloat64Array([15,x,y,r,w,c&0xffffffff,amount,radial_mode,target,falloff_mode,angle_mask,scan_x0,scan_y0,scan_x1,scan_y1,0]))
+	annular_commands+=1
 
 func line_profile(x0: float,y0: float,x1: float,y1: float,c0: int,c1: int,cut: float,fade_at: float=1.1) -> void:
 	# 12-slot command: two colours, switch point, optional linear tail.
@@ -303,6 +330,10 @@ func _replay_group(p,cfg: PackedFloat64Array,cmd: PackedFloat64Array) -> void:
 	p.restore_batch_config(cfg)
 	var i: int=0
 	while i<cmd.size():
+		if int(cmd[i])==15:
+			p.annular(cmd[i+1],cmd[i+2],cmd[i+3],cmd[i+4],int(cmd[i+5]),cmd[i+6],int(cmd[i+7]),int(cmd[i+8]),int(cmd[i+9]),int(cmd[i+10]),cmd[i+11],cmd[i+12],cmd[i+13],cmd[i+14])
+			i+=16
+			continue
 		if int(cmd[i])==13:
 			var fire_ramp: Array[int]=[]
 			var smoke_ramp: Array[int]=[]

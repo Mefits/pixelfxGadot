@@ -263,6 +263,7 @@ func _run() -> void:
 		var rejected: int=fx.impl.batch.rejected_calls
 		var lobe_commands: int=fx.impl.batch.lobe_commands
 		var elliptical_glow_commands: int=fx.impl.batch.elliptical_glow_commands
+		var annular_commands: int=fx.impl.batch.annular_commands
 		var back_slots: int=0
 		var front_slots: int=0
 		var max_back_slots: int=0
@@ -293,7 +294,7 @@ func _run() -> void:
 			"max_frame_packed_differences":max_frame_diff,
 			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"backend_differences":backend_diff,
 			"backend_hard_differences":backend_hard_diff,"backend_max_rgb_delta":backend_max_rgb_delta,"render_p95_ms":_p95(render_ms),
-			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,"profile_enabled":profile_enabled,
+			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,"annular_commands":annular_commands,"profile_enabled":profile_enabled,
 			"color_differences":color_diff,"light_differences":light_diff,
 			"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(bytes_ms),
 			"two_surface_present_p95_ms":_p95(present_ms) if visual else null,
@@ -355,8 +356,8 @@ func _run() -> void:
 		var backend_allowed: int=0
 		if hard_diff>0 or diff>allowed or max_frame_diff>frame_allowed or (compare_backends and (backend_hard_diff>0 or backend_diff>backend_allowed)) or (cpp and (calls<=0 or rejected>0)):
 			failures+=1
-		if c.name=="big_explosion" and (particle_capacity!=4096 or particle_peak<=0 or particle_capacity_drops!=0 or (cpp and (lobe_commands<=0 or elliptical_glow_commands<=0))):
-			push_error("Big Explosion invariant failed: peak="+str(particle_peak)+" capacity="+str(particle_capacity)+" drops="+str(particle_capacity_drops)+" lobe_commands="+str(lobe_commands)+" elliptical_glow_commands="+str(elliptical_glow_commands))
+		if c.name=="big_explosion" and (particle_capacity!=4096 or particle_peak<=0 or particle_capacity_drops!=0 or (cpp and (lobe_commands<=0 or elliptical_glow_commands<=0 or annular_commands<2))):
+			push_error("Big Explosion invariant failed: peak="+str(particle_peak)+" capacity="+str(particle_capacity)+" drops="+str(particle_capacity_drops)+" lobe_commands="+str(lobe_commands)+" elliptical_glow_commands="+str(elliptical_glow_commands)+" annular_commands="+str(annular_commands))
 			failures+=1
 	var profile_suffix: String="_profile" if profile_requested and not capture else ""
 	var f:=FileAccess.open(out.path_join("metrics_"+("cpp" if cpp else "gd")+profile_suffix+("_capture" if capture else "")+".json"),FileAccess.WRITE)
