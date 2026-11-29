@@ -4,6 +4,7 @@ const World=preload("res://lab/unified_motion/spatial_world.gd")
 const View=preload("res://lab/unified_010/view.gd")
 const StageFX=preload("res://lab/unified_010/stage_fx.gd")
 const AbilityProfiles=preload("res://lab/ability_study_001/profiles.gd")
+const CharacterFxProfile=preload("res://lab/character_vfx/profile.gd")
 var world
 var authored:Dictionary={}
 var authored_source:String="standard"
@@ -299,6 +300,7 @@ func redraw()->void:
         hud.text+=" · AURA 0.28 · "+("MANUAL" if manual_ability_mode else "AUTO")+" · P1 "+name_a+" · P2 "+name_b
         hud.text+=" · VFX "+("ON" if view.ability_vfx_enabled else "OFF")+" · BODY "+("ON" if view.ability_reaction_enabled else "OFF")
     if character_vfx_active:hud.text+=" · CHARACTER"+(" FX" if character_vfx_enabled else "")
+    if character_vfx_active and int(character_vfx_view.sidecar.get("schema",1))==2:hud.text+=" V2"
     if diagnostics:
         hud.text+="\nDIAG · tick %d · gap %.1f · freeze %d · last %s · bot %s/%d · demo %s"%[world.tick,data.gap,data.freeze,last_result,str(bot_enabled),bot_style,str(demo)]
         hud.text+="\nP1 %s/%s %d · P2 %s/%s %d · M %s · smear %s · spatial %s"%[a.action,a.phase,a.left,b.action,b.phase,b.left,authored_source,str(view.stylized),"EXP" if spatial else "OFF"]
@@ -453,6 +455,13 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_F4:attack_polish.visible=not attack_polish.visible;polish.hide();redraw()
         KEY_F5:stage_enabled=not stage_enabled;stage.set_environment_enabled(stage_enabled);redraw()
         KEY_F6:original_enabled=not original_enabled;stage.set_original_enabled(original_enabled and view.enabled);redraw()
+        KEY_F7:
+            # Explicit preview selection; no gameplay reset or command.
+            var path:String="res://lab/character_vfx/profiles/control_fx.json" if int(character_vfx_view.sidecar.get("schema",1))==2 else "res://lab/character_vfx/profiles/modern_demo_fx.json"
+            if character_vfx_view.configure_sidecar(CharacterFxProfile.load_profile(path)):
+                redraw()
+            else:
+                hud.text="Character VFX profile rejected: "+path
         KEY_F8:paused=not paused;redraw()
         KEY_F9:toggle_authoring()
         KEY_F10:knockdown=not knockdown;reset()

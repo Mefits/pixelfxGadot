@@ -3,6 +3,8 @@
 **Версия документа:** 0.1 · **Дата:** 28.11.2026
 **Статус:** направление разделения подтверждено владельцем; технический контракт — предложение для согласования, не runtime-реализация и не художественная приёмка.
 
+**Актуализация 29.11.2026:** действующий модернизированный контракт Character VFX v2 и проверка совместимости — в разделе 13. Разделы 1–12 сохраняют историческое архитектурное решение и прототип; не принимать старые ограничения smoke-only за ограничения v2.
+
 ## 1. Решение владельца
 
 Персонажи Project N должны поддерживать не только тело и одежду, но и индивидуальные визуальные особенности: дымку из головы/плеч, постоянную ауру, огонь, энергетические крылья, дополнительные энергетические формы и боевые проявления.
@@ -267,6 +269,49 @@ Composer VFX в первой интеграции поддерживает то�
 ### Границы
 
 Эффекты могут жить вместе, но художественный результат — геометрические бирюзовые крылья, мягкий серо-голубой дым, исходный оранжевый fist — ещё экспериментальный. Smoke имеет явные front/behind passes, не interleaved Z; крылья используют настоящий Z. Shape retarget боевого рига, transparent depth sorting, новые хвосты/крылья как assets, двусторонний FX stress, GPU upload, сетевой PvP, полная интеграция в Character Studio и 60 FPS не квалифицированы. Точную геометрию и события Aura менять только в её авторитетном модуле, не в presentation adapter.
+
+## 13. Character VFX v2 — модернизация Unified Foundation (29.11.2026)
+
+Основание: диагностика A–D в `experiment/astra-performance-001`, commit `30b1f93`: legacy preset дорог из-за числа частиц/окон/истории; универсальный Composer уже содержит современные формы, но Character adapter ограничивал их дымом. Решение владельца — модернизировать адаптер силами Sol и workers, не выполнять старую smoke-only задачу Astra. База `9416477cdeec5fa460d4ed9dddc521daf7d9112d`, Foundation tag не перемещается.
+
+### Контракт, который реализован
+
+- Schema 1 и `profiles/control_fx.json` неизменны: прежний smoke-only validator, прежний color-only pass, прежние крылья и default appearance. [Schema 2](schemas/character-vfx-profile-v2.schema.json) — явный opt-in; вложенный Composer preset по-прежнему schema 1, не новый генератор.
+- Все 15 существующих Composer type names проходят runtime: smoke, sparks, droplets (stream/non-stream), trail, lightning, glow, ring, slash, tendril, organic_mass, shockwave, beam, vortex, orb, rift. Действует семантика конкретного типа Composer. Общие поля, которые в Composer являются placeholders, не приобретают новую функциональность (например, stream count определяется rate/life/duration; speed не управляет геометрическими fields; field rotation — угловая скорость; slash glow по curve). Не трактовать это как поддержку каждого общего параметра для каждого типа. Unknown fields, invalid ranges/types, collision, trail follow=true, unsupported anchors и aim-on-target-anchor запрещены.
+- `ambient.socket` — origin с локальным transform. Опциональный `target_socket` — именованный raw socket **того же персонажа**, обязателен для anchor=target или aimed organic/field. Это не сокет противника, не hitbox и не gameplay contact. Aimed angle — относительно направления origin→target, без повторного поворота basis. Ненаправленные формы используют проекцию basis на старте окна. Параметры размеров/скорости/гравитации/offset/curves и типовые emitter, trail, organic, field dimensions масштабируются с clamp в Composer ranges; времена, rate, count, угол не масштабируются.
+- Runtime admission: max 32 ambient bindings/32 overlapping windows/64 layer-window instances, <=8 overlap одного binding; оценки 16384 primitive ops и 8M pixel-work units на актёра после scaling, включены даже disabled layers. Это эвристика допуска, **не** измеренное время, точная верхняя граница растеризации или обещание 60 FPS. Дополнительная проверка scaled preset через P.valid.
+- Read-only origin/target history 60 Hz/960 ticks; sample(id,seconds,anchor="origin") и sample_position(id,seconds,fallback,anchor="origin"). Окно с отсутствующим обязательным сокетом пропускается. Последний missing tick вычисляется из сохранённого t-1 в том же history — O(1) admission при draw, корректная перезапись текущего тика и rewind. Gap очищает epoch; pre-epoch clamp к первому доступному sample. Точные тики не требуют следующего sample. Это same-instance presentation replay, не сериализация полного VFX history для fresh-process rollback.
+- Два явных прохода behind_body/front_body, shared-depth attachments не меняются. Modern color coverage определяется actual alpha (включая direct lightning), light composition отдельно от color bounds. Нативный add_light_scaled + scalar fallback повторяют Aura semantics: насыщающее RGB сложение, alpha=255 только при ненулевом RGB light. Это не физическое освещение окружения и не interleaved depth. Legacy не читает light buffer.
+- `View.configure_sidecar(profile)` после setup: валидирует идентичность текущих двух control rigs, готовит два runtime и атомарно переключает обе стороны; неверный профиль оставляет оба runtime/history без изменения. Профиль выбирается только явно. Reset сбрасывает presentation history, но сохраняет выбранный профиль; не изменяет World.
+
+### Как проверить лично
+
+- В существующем launcher X — Character VFX; M — legacy ↔ modern; T — turn/duel; 1–3 — timings; Q/W/E — первые три binding; F — wings; A — fist; R — reset. Modern test profile намеренно без attachments, чтобы изолировать новые эффекты; это не утверждённый дизайн персонажа. Старый профиль по умолчанию с крыльями.
+- В Unified Combat и Aura + Ability 0.28 (тот же scene) F7 — переключение legacy ↔ modern для обоих бойцов, без reset боя. F12 — Character FX toggle. В режиме modern HUD показывает V2. R сохраняет выбранный профиль. Профиль `godot/lab/character_vfx/profiles/modern_demo_fx.json`: sparks от origin/target, ribbon trail, aimed tendril и beam. Это технический демонстратор, не художественная приёмка и не перенос в Project-N.
+
+### Фактическая локальная проверка
+
+Godot 4.4.1, Windows, Intel Arc 140T GL Compatibility, existing Native+Original DLL (C++/Composer/World не менялись). Тесты выполнены на базе 9416477 с dirty-кандидатом, не на последующем commit SHA. Worker4 — единственный writer runtime; worker3 — независимый тест/fixture; worker5 — read-only audit; Prime исправил exact sample и workload proxy, интегрировал preview, провёл Godot проверки.
+
+| Проверка | Результат | Локальный artifact в MAIN AI/artifacts |
+|---|---|---|
+| character_vfx_modern --output, финальный расширенный тест | 661 checks, 0 failures, все 15 types, native_available=true | test-9416477-20261129T202306817914Z |
+| character_vfx_profile_switch --graphical --output | PASS: оба runtime, F7/M, World bytes, reset сохраняет выбор | test-9416477-20261129T202016471970Z |
+| character_vfx_compat --output | PASS, 481/481 PNG exact к baseline, 11 crop checks, 2643 overlap pixels, 0 depth errors | test-9416477-20261129T202033423092Z |
+| unified_character_vfx --graphical --output | PASS, 5/5 PNG exact к baseline, в том числе viewport и trade | test-9416477-20261129T202055564562Z |
+
+Сравнение PNG SHA256/bytes с предыдущими тестами на идентичном runtime 9416477 (экспериментальные prep commit 23a4c29): `test-23a4c29-20261129T193358527608Z` (481), `test-23a4c29-20261129T193419734908Z` (5). Реально просмотрены modern, disabled, target geometry, two actors, standalone preview; видны новые эффекты. Финальный тест расширил 651→661 проверку после добавления post-scale validation и точных sample при missing neighbor; schema1 render path после прежних capture tests не изменялся. Проверка World save bytes на каждом тике 30-frame Unified sequence, repeat, two-pass Native/Scalar RGBA+light parity на 5 тиках, same-tick correction, rollback vs fresh sequential trace, missing target, invalid input и workload rejection. Не заявлять full-game cross-platform determinism или 60 FPS.
+
+Команды из canonical worktree:
+
+```powershell
+cmd.exe /d /c ..\..\workspace.cmd test unified-native-pixelfx character_vfx_modern --output
+cmd.exe /d /c ..\..\workspace.cmd test unified-native-pixelfx character_vfx_profile_switch --graphical --output
+cmd.exe /d /c ..\..\workspace.cmd test unified-native-pixelfx character_vfx_compat --output
+cmd.exe /d /c ..\..\workspace.cmd test unified-native-pixelfx unified_character_vfx --graphical --output
+```
+
+CI workflow `unified-aura-028.yml` включает новые contract/legacy checks и graphical switch. Результат remote CI сверять по точному опубликованному SHA; локальные PASS его не заменяют. Общая задача Astra по generator/evaluation/command construction остаётся отдельным будущим решением; никаких новых native optimization loops здесь нет.
 
 ## Источники
 
