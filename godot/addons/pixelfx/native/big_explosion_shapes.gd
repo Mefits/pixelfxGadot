@@ -167,17 +167,7 @@ static func glow_dome(p,x: float,y: float,r: float,w: float,c: int,k: float) -> 
 	)
 
 static func pool(p,x: float,y: float,rx: float,ry: float,c: int,k: float) -> void:
-	if k<=0.004 or rx<1 or ry<0.5:
-		return
-	p.shade(x-rx,y-ry,x+rx,y+ry,func(px: float,py: float,out: Dictionary) -> void:
-		var dx: float=(px-x)/rx
-		var dy: float=(py-y)/ry
-		var d: float=dx*dx+dy*dy
-		if d<1:
-			var f: float=1-sqrt(d)
-			out.l=c
-			out.k=f*f*k
-	)
+	p.elliptical_glow(x,y,rx,ry,c,k)
 
 class Plume:
 	var o: Dictionary
@@ -274,9 +264,13 @@ class Column:
 					lobes.remove_at(i)
 	func draw(p,top: float,fr: Array,sm: Array,fire: float,glow: float) -> void:
 		var length: float=maxf(10,-top)
-		var list: Array[Dictionary]=lobes.duplicate()
-		list.sort_custom(func(a: Dictionary,b: Dictionary): return a.y<b.y)
-		for b in list:
+		# Preserve upstream JavaScript's stable Array.sort order for equal y values.
+		var list: Array[Dictionary]=[]
+		for i in range(lobes.size()):
+			list.append({"y":lobes[i].y,"index":i,"lobe":lobes[i]})
+		list.sort_custom(func(a: Dictionary,b: Dictionary): return a.y<b.y if a.y!=b.y else a.index<b.index)
+		for entry in list:
+			var b: Dictionary=entry.lobe
 			var u: float=clampf(-b.y/length,0,1)
 			var foot: float=pow(1-u,4)
 			var w: float=o.w+o.foot*foot

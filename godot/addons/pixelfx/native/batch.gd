@@ -17,6 +17,7 @@ var accelerated_calls: int=0
 var accelerated_groups: int=0
 var rejected_calls: int=0
 var lobe_commands: int=0
+var elliptical_glow_commands: int=0
 var recording: bool=false
 var defer_finish: bool=false
 
@@ -53,7 +54,7 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		return false
 	var i: int=0
 	while i<cmd.size():
-		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>13:
+		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>14:
 			return false
 		var op: int=int(cmd[i])
 		var stride: int=24 if op==13 else (20 if op==8 else (18 if op==12 else (12 if op==11 else 8)))
@@ -113,6 +114,8 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 				return false
 			if op==10 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or absf(cmd[i+6])>8.0):
 				return false
+			if op==14 and (cmd[i+3]<1 or cmd[i+3]>1024 or cmd[i+4]<0.5 or cmd[i+4]>1024 or cmd[i+6]<0 or cmd[i+6]>8 or cmd[i+7]!=0):
+				return false
 		i+=stride
 	return i==cmd.size()
 
@@ -159,6 +162,12 @@ func line(x: float,y: float,bx: float,by: float,c: int,a: float=1.0) -> void:
 
 func glow(x: float,y: float,r: float,c: int,k: float=0.5) -> void:
 	_emit(3,x,y,r,0,c,k)
+
+func elliptical_glow(x: float,y: float,rx: float,ry: float,c: int,k: float) -> void:
+	if not recording or k<=0.004 or rx<1 or ry<0.5:
+		return
+	_emit(14,x,y,rx,ry,c,k)
+	elliptical_glow_commands+=1
 
 func circle(x: float,y: float,r: float,c: int,a: float=1.0) -> void:
 	_emit(4,x,y,r,0,c,a)
@@ -339,6 +348,7 @@ func _replay_group(p,cfg: PackedFloat64Array,cmd: PackedFloat64Array) -> void:
 			7: p.glow_ring(x,y,u,v,c,a)
 			9: p.disc_profile(x,y,u,c,a,v)
 			10: p.ring(x,y,u,v,c,a)
+			14: p.elliptical_glow(x,y,u,v,c,a)
 		i+=8
 	p.restore_batch_config(saved)
 

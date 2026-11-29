@@ -29,7 +29,7 @@ class PixelFXRaster : public RefCounted {
         if(cmd.size()>20*131072)return false;
         const double *v=cmd.ptr();
         for(int64_t i=0;i<cmd.size();){
-            if(!std::isfinite(v[i])||std::floor(v[i])!=v[i]||v[i]<0||v[i]>13)return false;
+            if(!std::isfinite(v[i])||std::floor(v[i])!=v[i]||v[i]<0||v[i]>14)return false;
             int op=int(v[i]),stride=op==13?24:(op==8?20:(op==12?18:(op==11?12:8)));
             if(i+stride>cmd.size())return false;
             for(int j=1;j<stride;++j)if(!std::isfinite(v[i+j]))return false;
@@ -57,6 +57,7 @@ class PixelFXRaster : public RefCounted {
                 if(op==7&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1024||std::abs(v[i+6])>8))return false;
                 if(op==9&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1||std::abs(v[i+6])>8))return false;
                 if(op==10&&(v[i+3]<0||v[i+3]>1024||v[i+4]<0||v[i+4]>1024||std::abs(v[i+6])>8))return false;
+                if(op==14&&(v[i+3]<1||v[i+3]>1024||v[i+4]<.5||v[i+4]>1024||v[i+6]<0||v[i+6]>8||v[i+7]!=0))return false;
             }
             i+=stride;
         }
@@ -98,6 +99,7 @@ class PixelFXRaster : public RefCounted {
               case 7:f.glow_ring(x,y,u,z,c,a);break;
               case 9:f.radial_profile(x,y,u,c,a,z,true);break;
               case 10:f.radial_profile(x,y,u,c,a,z,false);break;
+              case 14:f.elliptical_glow(x,y,u,z,c,a);break;
             }
             i+=8;
         }

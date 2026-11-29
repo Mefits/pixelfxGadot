@@ -46,8 +46,10 @@ func _run() -> void:
 	commands.append_array(PackedFloat64Array([13,8,8,4.5,0.8,0.4,0.75,0,0,0]))
 	for c in fire_ramp+smoke_ramp:
 		commands.append(int(c)&0xffffffff)
+	var ellipse_command:=PackedFloat64Array([14,8,8,7.5,2.25,0xff2080ff,0.7,0])
+	commands.append_array(ellipse_command)
 	if not batch._valid_commands(commands):
-		push_error("GDScript rejected valid opcodes 0-13")
+		push_error("GDScript rejected valid opcodes 0-14")
 		failures+=1
 
 	var bad_cases: Array[PackedFloat64Array]=[]
@@ -81,6 +83,14 @@ func _run() -> void:
 		bad=crystal.duplicate()
 		bad[int(invalid[0])]=float(invalid[1])
 		bad_cases.append(bad)
+	bad=ellipse_command.duplicate(); bad.resize(7); bad_cases.append(bad)
+	for invalid in [[1,INF],[2,NAN],[1,16385],[2,-16385],[3,0.99],[3,1025],[4,0.49],[4,1025],[5,-1],[5,4294967296.0],[5,0.5],[6,-0.1],[6,8.1],[7,1]]:
+		bad=ellipse_command.duplicate()
+		bad[int(invalid[0])]=float(invalid[1])
+		bad_cases.append(bad)
+	var bad_ellipse: PackedFloat64Array=ellipse_command.duplicate()
+	bad_ellipse[7]=1
+	bad_cases.append(bad_ellipse)
 	for i in range(bad_cases.size()):
 		if batch._valid_commands(bad_cases[i]):
 			push_error("GDScript accepted malformed command case "+str(i))
@@ -100,10 +110,12 @@ func _run() -> void:
 		recorder.dot(-2,-2,0xff223344)
 		recorder.crystal(1.5,0.0,10.0,5.0,-2.0,[0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff],{"glint":0.4})
 		recorder.lobe(4.0,4.0,4.5,fire_ramp,smoke_ramp,0.8,0.4,0.75,0,0,0)
+		recorder.elliptical_glow(4.0,4.0,7.5,2.25,0xff2080ff,0.7)
 		rejecting.finish()
 		expected_fallback.dot(-2,-2,0xff223344)
 		SIM.crystal(expected_fallback,1.5,0.0,10.0,5.0,-2.0,[0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff],{"glint":0.4})
 		SIM.lobe(expected_fallback,4.0,4.0,4.5,fire_ramp,smoke_ramp,0.8,0.4,0.75,0,0,0)
+		_pool_oracle(expected_fallback,4.0,4.0,7.5,2.25,0xff2080ff,0.7)
 	actual_fallback.place(7,9,false,0.21)
 	var saved: PackedFloat64Array=rejecting._config(actual_fallback)
 	rejecting.flush()
@@ -126,7 +138,7 @@ func _run() -> void:
 			light.fill(0x23456789)
 			var valid_out: Array=native.render_batch(color,light,cfg,commands)
 			if valid_out.size()!=2:
-				push_error("C++ rejected valid opcodes 0-13")
+				push_error("C++ rejected valid opcodes 0-14")
 				failures+=1
 			for i in range(bad_cases.size()):
 				var rejected: Array=native.render_batch(color,light,cfg,bad_cases[i])
@@ -137,16 +149,20 @@ func _run() -> void:
 			if many.size()!=2:
 				push_error("C++ rejected valid shared command groups")
 				failures+=1
-			var atomic:Array=native.render_batch_many(color,light,[cfg,cfg],[commands,bad_cases[0]])
-			if not atomic.is_empty():
-				push_error("C++ shared batch accepted a malformed later group")
+			var atomic_color: PackedInt32Array=color.duplicate()
+			var atomic_light: PackedInt32Array=light.duplicate()
+			var before_atomic_color: PackedInt32Array=atomic_color.duplicate()
+			var before_atomic_light: PackedInt32Array=atomic_light.duplicate()
+			var atomic:Array=native.render_batch_many(atomic_color,atomic_light,[cfg,cfg],[commands,bad_ellipse])
+			if not atomic.is_empty() or atomic_color!=before_atomic_color or atomic_light!=before_atomic_light:
+				push_error("C++ shared batch accepted malformed later op14 or mutated buffers before rejection")
 				failures+=1
 			var invalid_config:=cfg.duplicate()
 			invalid_config[6]=0
 			if not native.render_batch(color,light,invalid_config,commands).is_empty():
 				push_error("C++ accepted an invalid Painter config")
 				failures+=1
-				# Compare actual emitted crystal/lobe commands and fallback against the
+			# Compare actual emitted crystal/lobe commands and fallback against the
 			# unchanged scalar reference, with overlapping cells and transforms.
 			var accelerated=BATCH.new()
 			if not accelerated.enable_acceleration():
@@ -212,5 +228,100 @@ func _run() -> void:
 					push_error("C++ shared batch did not split 65 groups into safe 64+1 calls")
 					failures+=1
 
+	failures+=_ellipse_parity(args.has("--cpp"))
 	print("Native Batch validation: ",bad_cases.size()," malformed command cases; ",failures," failures; ","C++" if args.has("--cpp") else "GDScript")
 	quit(0 if failures==0 else 1)
+
+## Independent copy of the original BIG.pool callback; deliberately does not
+## call the new Painter primitive or BIG.pool wrapper.
+func _pool_oracle(p,x: float,y: float,rx: float,ry: float,c: int,k: float) -> void:
+	if k<=0.004 or rx<1 or ry<0.5:
+		return
+	p.shade(x-rx,y-ry,x+rx,y+ry,func(px: float,py: float,out: Dictionary) -> void:
+		var dx: float=(px-x)/rx
+		var dy: float=(py-y)/ry
+		var d: float=dx*dx+dy*dy
+		if d<1:
+			var f: float=1-sqrt(d)
+			out.l=c
+			out.k=f*f*k
+	)
+
+func _ellipse_parity(cpp: bool) -> int:
+	var failures: int=0
+	for flip in [false,true]:
+		for angle in [0.0,0.17,-0.37]:
+			var expected=PAINTER.new(48,32,-7,5)
+			var scalar=PAINTER.new(48,32,-7,5)
+			var actual=PAINTER.new(48,32,-7,5)
+			var replay=PAINTER.new(48,32,-7,5)
+			for p in [expected,scalar,actual,replay]:
+				p.place(16.25,30.5,flip,angle)
+				p.fade=0.83
+				p.light_k=0.7
+				p.color.fill(0x12345678)
+				p.light.fill(0x7f112233)
+			var recorder_batch=BATCH.new()
+			recorder_batch.accelerator=RejectingBackend.new()
+			var recorder=recorder_batch.begin(actual)
+			# Overlap, saturation, clipping, fractional centers, threshold guards,
+			# and an entirely off-canvas ellipse.
+			for q in [[0.25,-1.5,28.75,8.5,0xff20a0ff,0.9],[3.5,-2.25,19.5,11.25,0xfff08040,2.0],[-19.0,0.0,14.0,5.5,0xff80ff20,0.45],[0.0,0.0,1.0,0.5,0xffffffff,0.6],[100.0,100.0,8.0,3.0,0xffffffff,0.8],[0.0,0.0,8.0,3.0,0xffffffff,0.004],[0.0,0.0,0.9,3.0,0xffffffff,1.0],[0.0,0.0,8.0,0.49,0xffffffff,1.0]]:
+				_pool_oracle(expected,q[0],q[1],q[2],q[3],q[4],q[5])
+				scalar.elliptical_glow(q[0],q[1],q[2],q[3],q[4],q[5])
+				recorder.elliptical_glow(q[0],q[1],q[2],q[3],q[4],q[5])
+			var encoded: PackedFloat64Array=recorder_batch.commands.duplicate()
+			var config: PackedFloat64Array=recorder_batch.current_config.duplicate()
+			recorder_batch.finish()
+			replay.place(3,4,false,0.21)
+			var saved_config: PackedFloat64Array=recorder_batch._config(replay)
+			recorder_batch._replay_group(replay,config,encoded)
+			if encoded.size()!=40 or not recorder_batch._valid_commands(encoded) or recorder_batch.rejected_calls!=1 or recorder_batch._config(replay)!=saved_config or actual.color!=expected.color or actual.light!=expected.light or scalar.color!=expected.color or scalar.light!=expected.light or replay.color!=expected.color or replay.light!=expected.light:
+				push_error("Elliptical glow scalar/rejected/replay parity failed")
+				failures+=1
+			if cpp:
+				var native_batch=BATCH.new()
+				var native_p=PAINTER.new(48,32,-7,5)
+				native_p.restore_batch_config(config)
+				native_p.color.fill(0x12345678)
+				native_p.light.fill(0x7f112233)
+				if not native_batch.enable_acceleration():
+					failures+=1
+				else:
+					native_batch._render_group(native_p,config,encoded)
+					if native_batch.accelerated_calls!=1 or native_batch.rejected_calls!=0 or native_p.color!=expected.color or native_p.light!=expected.light:
+						push_error("Elliptical glow native/oracle parity failed")
+						failures+=1
+					var shared_expected=PAINTER.new(48,32,-7,5)
+					var shared_actual=PAINTER.new(48,32,-7,5)
+					for p in [shared_expected,shared_actual]:
+						p.place(16.25,30.5,flip,angle)
+						p.fade=0.83
+						p.light_k=0.7
+						p.color.fill(0x12345678)
+						p.light.fill(0x7f112233)
+					var shared_batch=BATCH.new()
+					shared_batch.defer_finish=true
+					if not shared_batch.enable_acceleration():
+						failures+=1
+					else:
+						var pool_cases: Array=[[0.25,-1.5,28.75,8.5,0xff20a0ff,0.9],[3.5,-2.25,19.5,11.25,0xfff08040,2.0],[-19.0,0.0,14.0,5.5,0xff80ff20,0.45],[0.0,0.0,1.0,0.5,0xffffffff,0.6],[100.0,100.0,8.0,3.0,0xffffffff,0.8]]
+						for group_index in range(2):
+							if group_index==1:
+								for p in [shared_expected,shared_actual]:
+									p.place(18.25,12.5,not flip,angle+0.13)
+									p.fade=0.61
+									p.light_k=0.45
+							var shared_recorder=shared_batch.begin(shared_actual)
+							var first: int=0 if group_index==0 else 2
+							var last: int=2 if group_index==0 else pool_cases.size()
+							for q_index in range(first,last):
+								var q: Array=pool_cases[q_index]
+								_pool_oracle(shared_expected,q[0],q[1],q[2],q[3],q[4],q[5])
+								shared_recorder.elliptical_glow(q[0],q[1],q[2],q[3],q[4],q[5])
+							shared_batch.finish()
+						shared_batch.flush()
+						if shared_batch.accelerated_calls!=1 or shared_batch.accelerated_groups!=2 or shared_batch.rejected_calls!=0 or shared_actual.color!=shared_expected.color or shared_actual.light!=shared_expected.light:
+							push_error("Elliptical glow deferred render_batch_many parity failed")
+							failures+=1
+	return failures

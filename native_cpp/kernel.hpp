@@ -75,6 +75,27 @@ struct Frame {
             }
         }
     }
+    void elliptical_glow(double x,double y,double rx,double ry,uint32_t c,double k) {
+        if(k<=.004||rx<1.||ry<.5)return;
+        double ax=INFINITY,ay=INFINITY,bx=-INFINITY,by=-INFINITY;
+        for(int j=0;j<4;++j){
+            double lx=(j&1)?x+rx:x-rx,ly=(j&2)?y+ry:y-ry;
+            double sx=to_x(lx,ly),sy=to_y(lx,ly);
+            ax=std::min(ax,sx);ay=std::min(ay,sy);bx=std::max(bx,sx);by=std::max(by,sy);
+        }
+        int x0=std::max(ox,int(std::floor(ax))),x1=std::min(ox+w-1,int(std::ceil(bx)));
+        int y0=std::max(oy,int(std::floor(ay))),y1=std::min(oy+h-1,int(std::ceil(by)));
+        for(int sy=y0;sy<=y1;++sy)for(int sx=x0;sx<=x1;++sx){
+            double px=sx+.5,py=sy+.5;
+            double dx=(((px-tx)*cs+(py-ty)*sn)*mirror-x)/rx;
+            double dy=(-(px-tx)*sn+(py-ty)*cs-y)/ry;
+            double d=dx*dx+dy*dy;
+            if(d<1.){
+                double f=1.-std::sqrt(d);
+                add_light(sx,sy,c,f*f*k);
+            }
+        }
+    }
     void add_light(int sx,int sy,uint32_t c,double strength) {
         strength*=fade*light_k;
         if(strength<=.004||sx<ox||sy<oy||sx>=ox+w||sy>=oy+h)return;

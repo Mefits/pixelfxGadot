@@ -254,6 +254,20 @@ func glow(x: float,y: float,r: float,c: int,k: float=0.5) -> void:
             var bb: int=int(minf(255,((prior>>16)&255)+cb*strength))
             light[i]=-16777216|(bb<<16)|(gg<<8)|rr
 
+## Local-space elliptical additive light (original explosion pool profile).
+func elliptical_glow(x: float,y: float,rx: float,ry: float,c: int,k: float) -> void:
+    if k<=0.004 or rx<1 or ry<0.5:
+        return
+    var box: Rect2i=_bounds(x-rx,y-ry,x+rx,y+ry)
+    for sy in range(box.position.y,box.end.y):
+        for sx in range(box.position.x,box.end.x):
+            var dx: float=(from_x(sx+0.5,sy+0.5)-x)/rx
+            var dy: float=(from_y(sx+0.5,sy+0.5)-y)/ry
+            var d: float=dx*dx+dy*dy
+            if d<1:
+                var f: float=1-sqrt(d)
+                add(sx,sy,c,f*f*k)
+
 func rgba_bytes(is_light: bool=false) -> PackedByteArray:
     # PackedInt32Array.to_byte_array is an engine-native bulk conversion.
     # No per-pixel GDScript allocation/conversion. Zero light is transparent black.

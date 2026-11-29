@@ -84,7 +84,7 @@ func _run() -> void:
 		if tick==48:
 			live[1].set_placement(225,195,false,-0.11)
 			oracle[1].set_placement(225,195,false,-0.11)
-	if cpp and (c.batch.accelerated_groups<=c.batch.accelerated_calls or c.batch.rejected_calls!=0 or c.batch.lobe_commands<=0):
+	if cpp and (c.batch.accelerated_groups<=c.batch.accelerated_calls or c.batch.rejected_calls!=0 or c.batch.lobe_commands<=0 or c.batch.elliptical_glow_commands<=0):
 		failures+=1
 	# Rebuild presentation from event seeds and replay fixed ticks; compare
 	# the rebuilt state against the independently advanced oracle.
@@ -100,7 +100,7 @@ func _run() -> void:
 	ref.draw(q,oracle,Callable(self,"_actor"))
 	if p.color!=q.color or p.light!=q.light:
 		failures+=1
-	var row: Dictionary={"cpp":cpp,"ticks":97,"effects":5,"draw_p95_ms":_p95(draw_ms),"simulation_p95_ms":_p95(sim_ms),"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(convert_ms),"calls":c.batch.accelerated_calls,"groups":c.batch.accelerated_groups,"rejected":c.batch.rejected_calls,"lobe_commands":c.batch.lobe_commands,"failures":failures}
+	var row: Dictionary={"cpp":cpp,"ticks":97,"effects":5,"draw_p95_ms":_p95(draw_ms),"simulation_p95_ms":_p95(sim_ms),"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(convert_ms),"calls":c.batch.accelerated_calls,"groups":c.batch.accelerated_groups,"rejected":c.batch.rejected_calls,"lobe_commands":c.batch.lobe_commands,"elliptical_glow_commands":c.batch.elliptical_glow_commands,"failures":failures}
 	print(JSON.stringify(row))
 	var out: String=ProjectSettings.globalize_path("res://../reports/native-effects")
 	DirAccess.make_dir_recursive_absolute(out)

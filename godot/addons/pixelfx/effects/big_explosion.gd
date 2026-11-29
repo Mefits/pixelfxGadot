@@ -52,15 +52,66 @@ var rings: Array[Dictionary]=[]
 var batch=BATCH.new()
 var t: float=0
 var next_blast: int=0
+## Optional draw profiling; disabled in normal runtime and never feeds simulation.
+var profile_enabled: bool=false
+var profile_sections_us: Dictionary={}
+var profile_counts: Dictionary={}
+var profile_lobe_source: String="other"
+var last_back_slots: int=0
+var last_front_slots: int=0
+var max_back_slots: int=0
+var max_front_slots: int=0
+var total_back_slots: int=0
+var total_front_slots: int=0
 
 func _ground(_x: float) -> float:
 	return 0.0
 
+func profile_reset() -> void:
+	profile_sections_us.clear()
+	profile_counts.clear()
+
+func _profile_start() -> int:
+	return Time.get_ticks_usec() if profile_enabled else 0
+
+func _profile_end(section: String,start: int) -> void:
+	if profile_enabled:
+		profile_sections_us[section]=int(profile_sections_us.get(section,0))+Time.get_ticks_usec()-start
+
+func _profile_count(name: String,amount: int=1) -> void:
+	if profile_enabled and amount>0:
+		profile_counts[name]=int(profile_counts.get(name,0))+amount
+
+func _track_batch_slots(back: bool) -> void:
+	if not batch.recording:
+		return
+	if back:
+		last_back_slots+=batch.commands.size()
+	else:
+		last_front_slots+=batch.commands.size()
+
 func _draw_lobe(p,x: float,y: float,r: float,fire_ramp: Array,smoke_ramp: Array,fire: float,glow: float,a: float,z: float=0,dark: int=0,style: int=0) -> void:
+	if profile_enabled:
+		_profile_count("lobe_draw_invocations")
+		_profile_count(profile_lobe_source+"_lobe_invocations")
 	if batch.recording:
+		var before: int=batch.lobe_commands if profile_enabled else 0
 		batch.lobe(x,y,r,fire_ramp,smoke_ramp,fire,glow,a,z,dark,style)
+		if profile_enabled:
+			var emitted: int=batch.lobe_commands-before
+			if emitted>0:
+				_profile_count("lobe_batch_commands",emitted)
+			elif r<0.7 or a<=0.01:
+				_profile_count("lobe_early_rejects")
+			else:
+				_profile_count("lobe_scalar_fallbacks")
 	else:
 		SIM.lobe(p,x,y,r,fire_ramp,smoke_ramp,fire,glow,a,z,dark,style)
+		if profile_enabled:
+			if r<0.7 or a<=0.01:
+				_profile_count("lobe_early_rejects")
+			else:
+				_profile_count("lobe_scalar_calls")
 
 func _init(o: Dictionary={}) -> void:
 	batch=o.get("_batch",BATCH.new())
@@ -221,48 +272,114 @@ func _band(p,back: bool) -> void:
 		SIM.band(p,0,0.5,132*M.easing("outCubic",k),0.16,maxf(1,6*(1-k)),1.15-k,[stone.body,stone.light,colors[3],colors[6]],func(g: float): return (sin(g)<0)==back)
 
 func draw_back(p,_time: float=0.0) -> void:
+	last_back_slots=0
 	var d=batch.begin(p)
+	var stamp: int=_profile_start()
 	BIG.scorch(d,hr,t,52,3.4,1-M.smooth(DURATION-1.6,DURATION-0.3,t),3)
+	_profile_end("back_scorch",stamp)
+	stamp=_profile_start()
 	_band(d,true)
+	_profile_end("back_band",stamp)
+	_profile_count("back_particle_candidates",particles.list.size())
+	stamp=_profile_start()
 	BIG.draw_ps(d,particles,"back",fr)
+	_profile_end("back_particles",stamp)
+	_track_batch_slots(true)
+	stamp=_profile_start()
 	batch.finish()
 	batch.flush()
+	_profile_end("back_first_raster",stamp)
 	d=batch.begin(p)
+	_profile_count("column_lobe_candidates",column.lobes.size())
+	profile_lobe_source="column"
+	stamp=_profile_start()
 	column.draw(d,_top(),fr,sm,1-t/1.4,plume.hot())
+	_profile_end("column_draw",stamp)
+	_profile_count("plume_lobe_population",plume.lobes.size())
+	profile_lobe_source="plume"
+	stamp=_profile_start()
 	plume.draw(d,fr,sm)
+	_profile_end("plume_draw",stamp)
+	profile_lobe_source="other"
+	_track_batch_slots(true)
+	stamp=_profile_start()
 	batch.finish()
 	batch.flush()
+	_profile_end("column_plume_raster",stamp)
 	d=batch.begin(p)
+	stamp=_profile_start()
 	blazes.draw_back(d)
+	_profile_end("back_blazes",stamp)
+	_track_batch_slots(true)
+	stamp=_profile_start()
 	batch.finish()
 	batch.flush()
+	_profile_end("back_blazes_raster",stamp)
+	max_back_slots=maxi(max_back_slots,last_back_slots)
+	total_back_slots+=last_back_slots
 
 func draw(p,_time: float=0.0) -> void:
+	last_front_slots=0
 	var d=batch.begin(p)
+	var stamp: int=_profile_start()
 	_band(d,false)
+	_profile_end("front_band",stamp)
+	_track_batch_slots(false)
+	stamp=_profile_start()
 	batch.finish()
 	batch.flush()
+	_profile_end("front_band_raster",stamp)
+	stamp=_profile_start()
 	if t<0.04:
 		BIG.dome(p,colors,0,44,1)
 		p.glow(0,-30,68,WHITE,0.6)
 	elif t<0.11:
 		BIG.dome(p,colors,0,38-(t-0.04)*120,1-(t-0.04)/0.07)
+	_profile_end("initial_dome",stamp)
+	d=batch.begin(p)
+	stamp=_profile_start()
+	var trail_count: int=0
 	for b in rocks.list:
 		if b.has("pts"):
-			BIG.trail(p,b.pts,t,fr,sm,0.45,0.6+b.s*0.3,b.heat)
-		BIG.rock(p,b,stone,fr)
-	d=batch.begin(p)
-	BIG.draw_ps(d,particles,"front",fr)
-	if t<0.24:
-		SIM.flare(d,0,-14,70*pow(1-t/0.24,1.4),1-t/0.24,colors)
+			BIG.trail(d,b.pts,t,fr,sm,0.45,0.6+b.s*0.3,b.heat)
+			trail_count+=1
+	_profile_end("rock_trails_record",stamp)
+	_profile_count("rocks_drawn",rocks.list.size())
+	_profile_count("rock_trail_candidates",trail_count)
+	_track_batch_slots(false)
+	stamp=_profile_start()
 	batch.finish()
 	batch.flush()
+	_profile_end("rock_trails_raster",stamp)
+	stamp=_profile_start()
+	for b in rocks.list:
+		BIG.rock(p,b,stone,fr)
+	_profile_end("rock_shading",stamp)
+	d=batch.begin(p)
+	_profile_count("front_particle_candidates",particles.list.size())
+	stamp=_profile_start()
+	BIG.draw_ps(d,particles,"front",fr)
+	_profile_end("front_particles",stamp)
+	stamp=_profile_start()
+	if t<0.24:
+		SIM.flare(d,0,-14,70*pow(1-t/0.24,1.4),1-t/0.24,colors)
+	_profile_end("flare",stamp)
+	_track_batch_slots(false)
+	stamp=_profile_start()
+	batch.finish()
+	batch.flush()
+	_profile_end("front_particles_raster",stamp)
+	stamp=_profile_start()
 	if t<0.5:
 		var u: float=t/0.5
 		var r: float=34+80*M.easing("outCubic",u)
 		p.ring(0,0,r,maxf(1,3*(1-u)+0.5),colors[6] if u<0.3 else (colors[5] if u<0.6 else colors[3]),func(_v: float,a: float): return 0.0 if sin(a)>0 else minf(1,(1-u)*1.6))
 		BIG.glow_dome(p,0,0,r,6,colors[4],0.35*(1-u))
+	_profile_end("shockwave",stamp)
 	d=batch.begin(p)
+	_profile_count("flash_candidates",flashes.size())
+	_profile_count("ring_candidates",rings.size())
+	stamp=_profile_start()
 	for f in flashes:
 		var k2: float=f.life/f.max
 		var r: float=f.r*(0.8+0.2*k2)
@@ -273,11 +390,25 @@ func draw(p,_time: float=0.0) -> void:
 		var k2: float=r.life/r.max
 		var e: float=1-pow(k2,3)
 		d.ring(r.x,r.y,r.r0+(r.r1-r.r0)*e,maxf(1,r.thick*k2+0.4),r.c,minf(1,k2*1.6))
+	_profile_end("flashes_rings",stamp)
+	_track_batch_slots(false)
+	stamp=_profile_start()
 	batch.finish()
 	batch.flush()
+	_profile_end("flashes_rings_raster",stamp)
 	var hot: float=plume.hot()
 	var flash: float=maxf(0,1-t/0.9)
-	BIG.pool(p,0,1,150,22,colors[3],0.24*hot+0.5*flash*flash)
 	d=batch.begin(p)
+	stamp=_profile_start()
+	BIG.pool(d,0,1,150,22,colors[3],0.24*hot+0.5*flash*flash)
+	_profile_end("ground_pool_record",stamp)
+	stamp=_profile_start()
 	lights.draw(d)
+	_profile_end("lights_record",stamp)
+	_track_batch_slots(false)
+	stamp=_profile_start()
 	batch.finish()
+	batch.flush()
+	_profile_end("ground_pool_lights_raster",stamp)
+	max_front_slots=maxi(max_front_slots,last_front_slots)
+	total_front_slots+=last_front_slots

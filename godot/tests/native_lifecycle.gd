@@ -1,0 +1,149 @@
+extends SceneTree
+## Source-level contract fixture for the Native registry/Runtime/Composer seam.
+## The host snapshot below is deliberately a mock; this is not Combat proof.
+const REGISTRY=preload("res://addons/pixelfx/native/registry.gd")
+const COMPOSER=preload("res://addons/pixelfx/native/composer.gd")
+const PAINTER=preload("res://addons/pixelfx/native/painter.gd")
+const EXPECTED=PackedStringArray([
+	"arcane/arcane-beam","explosions/big-explosion","explosions/small-explosion",
+	"ice/frost-nova","impacts/blunt-hit","impacts/crit-hit","melee/sword-slash"
+])
+
+var failures: int=0
+var actor_calls: int=0
+var actor_saw_back: bool=false
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(ok: bool,label: String) -> void:
+	if not ok:
+		push_error("Native lifecycle contract: "+label)
+		failures+=1
+
+func _new(c,id: String,seed_value: int,x: float=256.0):
+	return REGISTRY.create(c,id,{"seed":seed_value,"x":x,"y":320.0})
+
+func _render(c,effects: Array,p) -> void:
+	p.clear()
+	c.draw(p,effects)
+
+func _actor_snapshot(p,event: Dictionary) -> void:
+	actor_calls+=1
+	for pixel in p.color:
+		if pixel!=0:
+			actor_saw_back=true
+			break
+	p.place(float(event.socket.x),float(event.socket.y))
+	p.dot(0,0,0xff12ab34)
+
+func _run() -> void:
+	_check(REGISTRY.ids()==EXPECTED,"stable authored ID set")
+	_check(not REGISTRY.has_effect("lightning/ball-lightning"),"unregistered effects stay out of this validated set")
+	_check(REGISTRY.metadata("melee/sword-slash").get("id")=="melee/sword-slash","metadata lookup returns authored META")
+	_check(REGISTRY.metadata("missing/id").is_empty(),"unknown metadata is empty")
+	var metadata_copy: Dictionary=REGISTRY.metadata("melee/sword-slash")
+	metadata_copy.options.palette[0]="#010203"
+	_check(REGISTRY.metadata("melee/sword-slash").options.palette[0]!="#010203","metadata nested values are deep-copied")
+	var composer=COMPOSER.new()
+	var cpp: bool=OS.get_cmdline_user_args().has("--cpp")
+	if cpp and not composer.enable_acceleration():
+		push_error("Native lifecycle contract: --cpp requested but Composer acceleration is unavailable")
+		quit(1)
+		return
+	var painter=PAINTER.new(512,400)
+	var ids: PackedStringArray=REGISTRY.ids()
+	var fixtures: Array=[]
+	for id in ids:
+		var a=_new(composer,id,37)
+		var b=_new(composer,id,37)
+		_check(a!=null and b!=null,"construct "+id)
+		if a==null or b==null:
+			continue
+		fixtures.append(a)
+		# Every selected effect advances through the same fixed tick sequence.
+		for tick in range(18):
+			a.update(1.0/60.0)
+			b.update(1.0/60.0)
+		_render(composer,[a],painter)
+		var color_a: PackedInt32Array=painter.color.duplicate()
+		var light_a: PackedInt32Array=painter.light.duplicate()
+		_render(composer,[b],painter)
+		_check(painter.color==color_a and painter.light==light_a,"same-seed replay "+id)
+		_render(composer,[a],painter)
+		var repeated_color: PackedInt32Array=painter.color.duplicate()
+		var repeated_light: PackedInt32Array=painter.light.duplicate()
+		_render(composer,[a],painter)
+		_check(painter.color==repeated_color and painter.light==repeated_light,"repeat render is read-only "+id)
+		_check(a.time==b.time,"independent instance clocks advance equally "+id)
+
+	# A seeded effect with visible random births must diverge for a different seed.
+	var seed_a=_new(composer,"melee/sword-slash",37)
+	var seed_b=_new(composer,"melee/sword-slash",38)
+	for tick in range(24):
+		seed_a.update(1.0/60.0)
+		seed_b.update(1.0/60.0)
+	_render(composer,[seed_a],painter)
+	var seeded_pixels: PackedInt32Array=painter.color.duplicate()
+	_render(composer,[seed_b],painter)
+	_check(painter.color!=seeded_pixels,"different seeds separate visible authored randomness")
+
+	# Mutating caller-owned nested options after creation cannot alter the instance.
+	var source_options: Dictionary={"seed":91,"palette":["#112233","#445566"]}
+	var owned=REGISTRY.create(composer,"melee/sword-slash",source_options)
+	source_options.palette[0]="#ffffff"
+	_check(owned.options.palette[0]!="#ffffff","nested option ownership")
+	var other=REGISTRY.create(composer,"melee/sword-slash",{"seed":92})
+	owned.set_placement(120,140,true,0.37)
+	_check(owned.options.x==120 and owned.options.y==140 and owned.options.flip and is_equal_approx(owned.options.angle,0.37),"host placement, flip and angle")
+	_check(other.options.x==0 and other.options.flip==false,"placement state is instance-local")
+	_render(composer,[owned],painter)
+	var placed: PackedInt32Array=painter.color.duplicate()
+	owned.set_placement(350,140,false,-0.2)
+	_render(composer,[owned],painter)
+	_check(painter.color!=placed,"placement transform changes presentation")
+
+	# Arcane Beam is a loop: stop starts the Runtime fade and done follows it.
+	var loop_fx=_new(composer,"arcane/arcane-beam",5)
+	loop_fx.update(0.1)
+	_check(not loop_fx.done(),"loop remains alive before stop")
+	loop_fx.stop()
+	loop_fx.update(0.15)
+	_render(composer,[loop_fx],painter)
+	# Runtime.draw assigns fade before the implementation's final front draw;
+	# Composer's trailing batch.flush does not reset Painter.fade.
+	_check(is_equal_approx(painter.fade,0.5),"stop fade remains on Painter after final front pass")
+	_check(not loop_fx.done(),"fade remains alive halfway")
+	loop_fx.update(0.16)
+	_check(loop_fx.done(),"loop completes after fade")
+	loop_fx.stop()
+	_check(loop_fx.done(),"repeated stop is idempotent")
+
+	# One-shot completion and repeated casts create fresh independent instances.
+	var cast_a=_new(composer,"melee/sword-slash",12)
+	var cast_b=_new(composer,"melee/sword-slash",12)
+	cast_a.update(0.76)
+	_check(cast_a.done() and not cast_b.done(),"one-shot completion is instance-local")
+	var cast_c=_new(composer,"melee/sword-slash",12)
+	_check(cast_c.time==0.0 and not cast_c.done(),"repeated cast starts at initial lifecycle state")
+
+	# Composer calls the actor pass between back/front scheduling. The snapshot
+	# is a mock host event record; rendering must leave its nested data untouched.
+	var mock_event: Dictionary={"event_id":17,"tick":240,"seed":37,"socket":{"x":256.0,"y":320.0},"fighter":[{"hp":100}]}
+	var snapshot_before: Dictionary=mock_event.duplicate(true)
+	var snap_hash: int=hash(mock_event)
+	actor_calls=0
+	actor_saw_back=false
+	painter.clear()
+	composer.draw(painter,[fixtures[1]],Callable(self,"_actor_snapshot").bind(mock_event))
+	_check(actor_calls==1,"Composer invokes host actor pass once")
+	_check(actor_saw_back,"Composer flushes effect back layer before host actor pass")
+	_check(mock_event==snapshot_before and hash(mock_event)==snap_hash,"render does not mutate mock host event snapshot")
+
+	# The selected seven do not implement set_actor; socket placement is supplied
+	# through set_placement. No actor-mask/socket adapter is claimed here.
+	for fx in fixtures:
+		_check(not fx.impl.has_method("set_actor"),"actor mask input is not exposed by this selected effect set")
+
+	print(JSON.stringify({"test":"native_lifecycle","backend":"cpp" if cpp else "scalar","registered":ids.size(),"failures":failures,"actor_pass_calls":actor_calls,"snapshot":"mock; not Combat proof"}))
+	quit(0 if failures==0 else 1)
