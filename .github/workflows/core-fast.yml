@@ -26,7 +26,7 @@ permissions:
 jobs:
   core:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +43,7 @@ jobs:
           echo /tmp/godot >> "$GITHUB_PATH"
       - run: godot --headless --path godot --editor --import
       - run: node tools/make_native_effects_fixture.mjs
-      - run: timeout 90s godot --headless --path godot --script res://tests/native_effects.gd
+      - run: timeout 180s godot --headless --path godot --script res://tests/native_effects.gd
       - run: timeout 30s godot --headless --path godot --script res://tests/core.gd
       - if: always()
         run: timeout 30s godot --headless --path godot --script res://tests/chain.gd

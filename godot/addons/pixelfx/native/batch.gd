@@ -4,6 +4,8 @@ extends RefCounted
 ## several effects share one native call and one color/light buffer conversion.
 const MAX_COMMAND_SLOTS: int=20*131072
 const MAX_SHARED_GROUPS: int=64
+const SIM=preload("res://addons/pixelfx/native/sim_shapes.gd")
+const PAL=preload("res://addons/pixelfx/native/palette.gd")
 var accelerator: Object
 var commands:=PackedFloat64Array()
 var painter
@@ -50,10 +52,10 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		return false
 	var i: int=0
 	while i<cmd.size():
-		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>11:
+		if not is_finite(cmd[i]) or floor(cmd[i])!=cmd[i] or cmd[i]<0 or cmd[i]>12:
 			return false
 		var op: int=int(cmd[i])
-		var stride: int=20 if op==8 else (12 if op==11 else 8)
+		var stride: int=20 if op==8 else (18 if op==12 else (12 if op==11 else 8))
 		if i+stride>cmd.size():
 			return false
 		for j in range(1,stride):
@@ -69,6 +71,16 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 			if absf(cmd[i+6])>16384.0 or absf(cmd[i+11])>16384.0 or cmd[i+7]<0.02 or cmd[i+7]>TAU or absf(absf(cmd[i+8])-1.0)>0.000000001 or cmd[i+9]<0 or cmd[i+9]>1 or cmd[i+10]<=0 or cmd[i+10]>10:
 				return false
 			for j in range(12,20):
+				if cmd[i+j]<0 or cmd[i+j]>4294967295.0 or floor(cmd[i+j])!=cmd[i+j]:
+					return false
+		elif op==12:
+			if cmd[i+3]<=0 or cmd[i+3]>1024 or cmd[i+4]<=0 or cmd[i+4]>1024 or absf(cmd[i+5])>1024:
+				return false
+			if cmd[i+6]<0 or cmd[i+6]>8 or (cmd[i+7]!=0 and cmd[i+7]!=1) or cmd[i+8]<-1 or cmd[i+8]>1:
+				return false
+			if cmd[i+9]<6 or cmd[i+9]>8 or floor(cmd[i+9])!=cmd[i+9]:
+				return false
+			for j in range(10,18):
 				if cmd[i+j]<0 or cmd[i+j]>4294967295.0 or floor(cmd[i+j])!=cmd[i+j]:
 					return false
 		elif op==11:
@@ -187,6 +199,23 @@ func crescent(cx: float,cy: float,radius: float,width: float,angle_start: float,
 	for i in range(8):
 		commands.append((int(ramp[i])&0xffffffff) if i<ramp.size() else 0)
 
+## Same argument contract as SIM.crystal (minus the Painter parameter).
+func crystal(x: float,base_y: float,h: float,w: float,lean: float,ramp: Array,opts: Dictionary={}) -> void:
+	assert(recording)
+	if h<1.5 or ramp.size()<6:
+		return
+	if ramp.size()>8:
+		var target=painter
+		finish()
+		flush()
+		SIM.crystal(target,x,base_y,h,w,lean,ramp,opts)
+		begin(target)
+		return
+	var colors: Array=PAL.fit(ramp,ramp.size())
+	commands.append_array(PackedFloat64Array([12,x,base_y,h,w,lean,float(opts.get("a",1.0)),1 if opts.get("white",false) else 0,float(opts.get("glint",-1.0)),colors.size()]))
+	for j in range(8):
+		commands.append((int(colors[j])&0xffffffff) if j<colors.size() else 0)
+
 func finish() -> void:
 	if not recording:
 		return
@@ -234,6 +263,13 @@ func _replay_group(p,cfg: PackedFloat64Array,cmd: PackedFloat64Array) -> void:
 	p.restore_batch_config(cfg)
 	var i: int=0
 	while i<cmd.size():
+		if int(cmd[i])==12:
+			var crystal_ramp: Array[int]=[]
+			for j in range(int(cmd[i+9])):
+				crystal_ramp.append(int(cmd[i+10+j]))
+			SIM.crystal(p,cmd[i+1],cmd[i+2],cmd[i+3],cmd[i+4],cmd[i+5],crystal_ramp,{"a":cmd[i+6],"white":cmd[i+7]==1,"glint":cmd[i+8]})
+			i+=18
+			continue
 		if int(cmd[i])==11:
 			p.line_profile(cmd[i+1],cmd[i+2],cmd[i+3],cmd[i+4],int(cmd[i+5]),int(cmd[i+6]),cmd[i+7],cmd[i+8])
 			i+=12

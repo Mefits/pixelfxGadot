@@ -1,6 +1,14 @@
 extends SceneTree
 const BATCH=preload("res://addons/pixelfx/native/batch.gd")
 const PAINTER=preload("res://addons/pixelfx/native/painter.gd")
+const SIM=preload("res://addons/pixelfx/native/sim_shapes.gd")
+
+# Force a rejected native call without relying on an installed older binary.
+class RejectingBackend extends RefCounted:
+	func render_batch(_color,_light,_config,_commands) -> Array:
+		return []
+	func render_batch_many(_color,_light,_configs,_commands) -> Array:
+		return []
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -31,14 +39,16 @@ func _run() -> void:
 	commands.append_array(PackedFloat64Array([9,8,8,4,0.75,0xff000000,0.5,0]))
 	commands.append_array(PackedFloat64Array([10,8,8,4,1,0xffffffff,1,0]))
 	commands.append_array(PackedFloat64Array([11,1,1,15,15,0xff000000,0xffffffff,0.5,0.6,0,0,0]))
+	var crystal:=PackedFloat64Array([12,8,12,9,6,-2,0.75,0,0.4,6,0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff,0,0])
+	commands.append_array(crystal)
 	if not batch._valid_commands(commands):
-		push_error("GDScript rejected valid opcodes 0–11")
+		push_error("GDScript rejected valid opcodes 0вЂ“12")
 		failures+=1
 
 	var bad_cases: Array[PackedFloat64Array]=[]
 	var bad: PackedFloat64Array
-	bad=PackedFloat64Array([12,0,0,0,0,0,0,0]); bad_cases.append(bad)
-	bad=commands.slice(commands.size()-20,commands.size()); bad.resize(19); bad_cases.append(bad)
+	bad=PackedFloat64Array([13,0,0,0,0,0,0,0]); bad_cases.append(bad)
+	bad=PackedFloat64Array([8,8,8,10,2,2,0,1,1,0,1,0,0xff000000,0xffffffff,0,0,0,0,0]); bad_cases.append(bad)
 	bad=PackedFloat64Array([8,8,8,10,0.2,2,0,1,1,0,1,0,0xff000000,0xffffffff,0,0,0,0,0,0]); bad_cases.append(bad)
 	bad=PackedFloat64Array([8,8,8,1025,2,2,0,1,1,0,1,0,0xff000000,0xffffffff,0,0,0,0,0,0]); bad_cases.append(bad)
 	bad=PackedFloat64Array([8,8,8,10,2,2,16385,1,1,0,1,0,0xff000000,0xffffffff,0,0,0,0,0,0]); bad_cases.append(bad)
@@ -49,10 +59,38 @@ func _run() -> void:
 	bad=PackedFloat64Array([9,8,8,4,0.75,4294967296.0,0.5,0]); bad_cases.append(bad)
 	bad=PackedFloat64Array([10,8,8,4,1025,0xffffffff,1,0]); bad_cases.append(bad)
 	bad=PackedFloat64Array([11,1,1,15,15,0xff000000,0xffffffff,1.2,0.6,0,0,0]); bad_cases.append(bad)
+	bad=crystal.duplicate(); bad.resize(17); bad_cases.append(bad)
+	for invalid in [[1,INF],[2,NAN],[3,0],[4,-1],[5,1025],[6,-0.1],[6,8.1],[7,0.5],[8,-1.1],[8,1.1],[9,5],[9,9],[9,6.5],[10,-1],[17,4294967296.0],[11,0.5]]:
+		bad=crystal.duplicate()
+		bad[int(invalid[0])]=float(invalid[1])
+		bad_cases.append(bad)
 	for i in range(bad_cases.size()):
 		if batch._valid_commands(bad_cases[i]):
 			push_error("GDScript accepted malformed command case "+str(i))
 			failures+=1
+
+	# Simulate an older extension rejecting a valid mixed stream. Valid groups
+	# replay in order, and the live Painter configuration is restored.
+	var rejecting=BATCH.new()
+	rejecting.accelerator=RejectingBackend.new()
+	rejecting.defer_finish=true
+	var actual_fallback=PAINTER.new(32,32)
+	var expected_fallback=PAINTER.new(32,32)
+	for mirror in [false,true]:
+		for p in [actual_fallback,expected_fallback]:
+			p.place(16.25,19.5,mirror,0.17)
+		var recorder=rejecting.begin(actual_fallback)
+		recorder.dot(-2,-2,0xff223344)
+		recorder.crystal(1.5,0.0,10.0,5.0,-2.0,[0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff],{"glint":0.4})
+		rejecting.finish()
+		expected_fallback.dot(-2,-2,0xff223344)
+		SIM.crystal(expected_fallback,1.5,0.0,10.0,5.0,-2.0,[0xff101010,0xff303030,0xff505050,0xff707070,0xff909090,0xffffffff],{"glint":0.4})
+	actual_fallback.place(7,9,false,0.21)
+	var saved: PackedFloat64Array=rejecting._config(actual_fallback)
+	rejecting.flush()
+	if actual_fallback.color!=expected_fallback.color or actual_fallback.light!=expected_fallback.light or rejecting._config(actual_fallback)!=saved or rejecting.rejected_calls!=3:
+		push_error("Rejected shared batch fallback parity/config restore failed")
+		failures+=1
 
 	var args: PackedStringArray=OS.get_cmdline_user_args()
 	if args.has("--cpp"):
@@ -69,7 +107,7 @@ func _run() -> void:
 			light.fill(0x23456789)
 			var valid_out: Array=native.render_batch(color,light,cfg,commands)
 			if valid_out.size()!=2:
-				push_error("C++ rejected valid opcodes 0–11")
+				push_error("C++ rejected valid opcodes 0вЂ“12")
 				failures+=1
 			for i in range(bad_cases.size()):
 				var rejected: Array=native.render_batch(color,light,cfg,bad_cases[i])
@@ -89,6 +127,34 @@ func _run() -> void:
 			if not native.render_batch(color,light,invalid_config,commands).is_empty():
 				push_error("C++ accepted an invalid Painter config")
 				failures+=1
+			# Compare actual emitted crystal commands and fallback against the
+			# unchanged scalar reference, with overlapping cells and transforms.
+			var accelerated=BATCH.new()
+			if not accelerated.enable_acceleration():
+				failures+=1
+			else:
+				var ramp: Array=[0xff102030,0xff304050,0xff506070,0xff708090,0xff90a0b0,0xffb0c0d0,0xffd0e0f0,0xffffffff]
+				for flip in [false,true]:
+					for angle in [0.0,0.37]:
+						var expected=PAINTER.new(64,64)
+						var actual=PAINTER.new(64,64)
+						var replay=PAINTER.new(64,64)
+						for p in [expected,actual,replay]:
+							p.place(32.25,37.5,flip,angle)
+							p.fade=0.8
+						var recorder=accelerated.begin(actual)
+						for white in [false,true]:
+							var opts: Dictionary={"a":0.75,"white":white,"glint":0.42 if not white else -1.0}
+							var x: float=1.25 if white else -2.75
+							SIM.crystal(expected,x,-0.25,19.5,9.25,-3.75,ramp,opts)
+							recorder.crystal(x,-0.25,19.5,9.25,-3.75,ramp,opts)
+						var encoded: PackedFloat64Array=accelerated.commands.duplicate()
+						var config: PackedFloat64Array=accelerated.current_config.duplicate()
+						accelerated.finish()
+						batch._replay_group(replay,config,encoded)
+						if actual.color!=expected.color or actual.light!=expected.light or replay.color!=expected.color or replay.light!=expected.light or accelerated.rejected_calls!=0:
+							push_error("Crystal native/replay pixel parity failed")
+							failures+=1
 			var shared=BATCH.new()
 			shared.defer_finish=true
 			if not shared.enable_acceleration():

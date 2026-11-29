@@ -126,6 +126,41 @@ struct Frame {
             else if(d2>=inner*inner)put_screen(sx,sy,c,a);
         }
     }
+    // core/sim.js crystal: iterate LOCAL integer cells, then use the same
+    // transformed dot as the reference. Screen-space inverse sampling changes
+    // coverage and overwrite order under rotation and must not be used here.
+    void crystal(double x,double base,double height,double width,double lean,double alpha,bool white,double glint,int n,const uint32_t *ramp) {
+        if(height<1.5||n<6)return;
+        const double top=base-height,ridge0=x-width*.14;
+        auto inside=[&](int px,int py){
+            double u=(base-(py+.5))/height;
+            return u>=0&&u<=1&&std::abs(px+.5-(x+lean*u))<=width/2*(1-u)+.35;
+        };
+        auto C=[&](int i){return ramp[std::max(0,n-1-i)];};
+        int x0=int(std::floor(x-width/2-std::abs(lean)-2));
+        int x1=int(std::ceil(x+width/2+std::abs(lean)+2));
+        int y0=int(std::floor(top))-1,y1=int(std::ceil(base));
+        for(int py=y0;py<y1;++py)for(int px=x0;px<=x1;++px){
+            if(!inside(px,py)){
+                if(inside(px-1,py)||inside(px+1,py)||inside(px,py+1)||(inside(px,py-1)&&py<base-1))
+                    put(px,py,ramp[0],alpha);
+                continue;
+            }
+            if(white){put(px,py,0xffffffffu,alpha);continue;}
+            double u=(base-(py+.5))/height,rx=ridge0+(x+lean-ridge0)*u,c=x+lean*u,hw=width/2*(1-u)+.35,fx=px+.5;
+            uint32_t col;
+            if(u>.9)col=0xffffffffu;
+            else if(std::abs(fx-rx)<.55)col=C(1);
+            else if(fx<rx)col=fx-(c-hw)<1?C(1):((fx-(c-hw))/std::max(1.,rx-(c-hw))>.55?C(2):C(3));
+            else col=c+hw-fx<1.2?C(std::min(n-2,6)):((fx-rx)/std::max(1.,c+hw-rx)>.5?C(5):C(4));
+            if(glint>=0&&fx<=rx+.6){
+                double g=std::abs(u-glint);
+                if(g<.05)col=0xffffffffu;
+                else if(g<.1)col=C(1);
+            }
+            put(px,py,col,alpha);
+        }
+    }
     void crescent(double cx,double cy,double radius,double width,double angle_start,double span,double direction,double age,double scale_y,double rotation,int ramp_size,const uint32_t *ramp) {
         if(std::abs(span)<.02||width<.3||ramp_size<2||scale_y<=0)return;
         double ca=std::cos(rotation),sa=std::sin(rotation),bounds=radius+2.;

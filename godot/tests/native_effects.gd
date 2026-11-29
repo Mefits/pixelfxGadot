@@ -6,7 +6,9 @@ const SCRIPTS={
 	"sword_slash":preload("res://addons/pixelfx/effects/sword_slash.gd"),
 	"blunt_hit":preload("res://addons/pixelfx/effects/blunt_hit.gd"),
 	"arcane_beam":preload("res://addons/pixelfx/effects/arcane_beam.gd"),
-	"crit_hit":preload("res://addons/pixelfx/effects/crit_hit.gd")}
+	"crit_hit":preload("res://addons/pixelfx/effects/crit_hit.gd"),
+	"frost_nova":preload("res://addons/pixelfx/effects/frost_nova.gd"),
+	"small_explosion":preload("res://addons/pixelfx/effects/small_explosion.gd")}
 const FIX="res://tests/fixtures/native_effects/"
 var failures: int=0
 
@@ -58,6 +60,12 @@ func _run() -> void:
 		var p=PAINTER.new(w,h)
 		var render_ms: Array[float]=[]
 		var update_ms: Array[float]=[]
+		var clear_ms: Array[float]=[]
+		var bytes_ms: Array[float]=[]
+		var present_ms: Array[float]=[]
+		var save_ms: Array[float]=[]
+		var color_diff: int=0
+		var light_diff: int=0
 		var diff: int=0
 		var diff_frames: int=0
 		var hard_diff: int=0
@@ -69,7 +77,7 @@ func _run() -> void:
 		var left
 		var right
 		var frame_dir: String=out.path_join(c.key)
-		var visual: bool=capture and c.variant=="default"
+		var visual: bool=capture and (c.variant=="default" or (c.variant=="transformed" and c.name in ["frost_nova","small_explosion"]))
 		if visual:
 			DirAccess.make_dir_recursive_absolute(frame_dir)
 			vp=SubViewport.new()
@@ -88,18 +96,22 @@ func _run() -> void:
 			right.configure(w,h)
 			right.position.x=w+4
 		for i in range(frames):
-			p.clear()
 			var t: int=Time.get_ticks_usec()
+			p.clear()
+			clear_ms.append((Time.get_ticks_usec()-t)/1000.0)
+			t=Time.get_ticks_usec()
 			fx.draw(p)
 			render_ms.append((Time.get_ticks_usec()-t)/1000.0)
+			t=Time.get_ticks_usec()
 			var col: PackedByteArray=p.rgba_bytes()
 			var light: PackedByteArray=p.rgba_bytes(true)
+			bytes_ms.append((Time.get_ticks_usec()-t)/1000.0)
 			if compare_backends:
 				p_gd.clear()
 				fx_gd.draw(p_gd)
 				var gd_col: PackedByteArray=p_gd.rgba_bytes()
 				var gd_light: PackedByteArray=p_gd.rgba_bytes(true)
-				for j in range(0,stride,4):
+				for j in range(0,stride,4) if col!=gd_col or light!=gd_light else []:
 					if col.decode_u32(j)!=gd_col.decode_u32(j):
 						backend_diff+=1
 						var rgb_delta: int=0
@@ -126,6 +138,8 @@ func _run() -> void:
 					var cd: bool=col.decode_u32(j)!=ec.decode_u32(j)
 					var ld: bool=light.decode_u32(j)!=el.decode_u32(j)
 					frame_diff+=int(cd)+int(ld)
+					color_diff+=int(cd)
+					light_diff+=int(ld)
 					if cd:
 						var rgb_delta: int=0
 						for k in range(3):
@@ -142,13 +156,17 @@ func _run() -> void:
 				left.painter.light=el.to_int32_array()
 				right.painter.color=col.to_int32_array()
 				right.painter.light=light.to_int32_array()
+				t=Time.get_ticks_usec()
 				left.present()
 				right.present()
+				present_ms.append((Time.get_ticks_usec()-t)/1000.0)
 				await RenderingServer.frame_post_draw
 				await RenderingServer.frame_post_draw
 				var got: Image=vp.get_texture().get_image()
+				t=Time.get_ticks_usec()
 				if got.save_png(frame_dir.path_join("%04d.png"%i))!=OK:
 					failures+=1
+				save_ms.append((Time.get_ticks_usec()-t)/1000.0)
 			t=Time.get_ticks_usec()
 			fx.update(1.0/float(c.fps))
 			update_ms.append((Time.get_ticks_usec()-t)/1000.0)
@@ -158,22 +176,53 @@ func _run() -> void:
 			vp.queue_free()
 		var calls: int=fx.impl.batch.accelerated_calls
 		var rejected: int=fx.impl.batch.rejected_calls
+		var back_slots: int=0
+		var front_slots: int=0
+		var max_back_slots: int=0
+		var max_front_slots: int=0
+		var total_back_slots: int=0
+		var total_front_slots: int=0
+		if fx.impl.get("last_back_slots")!=null:
+			back_slots=int(fx.impl.get("last_back_slots"))
+		if fx.impl.get("last_front_slots")!=null:
+			front_slots=int(fx.impl.get("last_front_slots"))
+		if fx.impl.get("max_back_slots")!=null:
+			max_back_slots=int(fx.impl.get("max_back_slots"))
+		if fx.impl.get("max_front_slots")!=null:
+			max_front_slots=int(fx.impl.get("max_front_slots"))
+		if fx.impl.get("total_back_slots")!=null:
+			total_back_slots=int(fx.impl.get("total_back_slots"))
+		if fx.impl.get("total_front_slots")!=null:
+			total_front_slots=int(fx.impl.get("total_front_slots"))
 		var row: Dictionary={"case":c.key,"frames":frames,"different_frames":diff_frames,"different_packed_pixels":diff,
 			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"backend_differences":backend_diff,
 			"backend_hard_differences":backend_hard_diff,"backend_max_rgb_delta":backend_max_rgb_delta,"render_p95_ms":_p95(render_ms),
-			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected}
+			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,
+			"color_differences":color_diff,"light_differences":light_diff,
+			"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(bytes_ms),
+			"two_surface_present_p95_ms":_p95(present_ms) if visual else null,
+			"png_save_p95_ms":_p95(save_ms) if visual else null,
+			"back_command_slots":back_slots,"front_command_slots":front_slots,
+			"max_back_command_slots":max_back_slots,"max_front_command_slots":max_front_slots,
+			"avg_back_command_slots":float(total_back_slots)/maxi(1,frames),
+			"avg_front_command_slots":float(total_front_slots)/maxi(1,frames)}
 		results.append(row)
 		print(JSON.stringify(row))
 		# V8 and Godot/libm can differ at a truncation boundary during
-		# repeated true-alpha blending of equal RGB values. Linux CI
-		# observed 18/13 one-unit RGB differences in Blunt; Beam 13.
-		# Strict remains available. No alpha or light changes allowed.
-		var allowed: int=32 if c.name in ["arcane_beam","blunt_hit"] and not args.has("--strict") else 0
+		# repeated true-alpha blending. Blunt/Beam retain the 32-pixel
+		# one-unit window; Frost Nova currently needs 1/7 such pixels.
+		# Strict remains available. No alpha or light changes are allowed.
+		var allowed: int=0
+		if not args.has("--strict"):
+			if c.name in ["arcane_beam","blunt_hit"]:
+				allowed=32
+			elif c.name=="frost_nova":
+				allowed=8
 		# Same-engine GDScript/C++ parity is strict even where the original
 		# V8-to-Godot reference allows a bounded one-channel rounding window.
 		var backend_allowed: int=0
 		if hard_diff>0 or diff>allowed or (compare_backends and (backend_hard_diff>0 or backend_diff>backend_allowed)) or (cpp and (calls<=0 or rejected>0)):
 			failures+=1
-	var f:=FileAccess.open(out.path_join("metrics_"+("cpp" if cpp else "gd")+".json"),FileAccess.WRITE)
+	var f:=FileAccess.open(out.path_join("metrics_"+("cpp" if cpp else "gd")+("_capture" if capture else "")+".json"),FileAccess.WRITE)
 	f.store_string(JSON.stringify({"upstream":manifest.upstream,"cases":results}, "\t"))
 	quit(1 if failures>0 else 0)
