@@ -80,10 +80,6 @@ jobs:
           $exe.DirectoryName >> $env:GITHUB_PATH
       - run: godot --headless --path godot --editor --import
       - run: node tools/make_native_effects_fixture.mjs
-      - name: Diagnose original/native RGB rounding
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: godot --headless --path godot --script res://tests/native_effects.gd -- --diagnose
       - run: godot --headless --path godot --script res://tests/native_effects.gd
       - run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --compare-backends
       - run: godot --headless --path godot --script res://tests/native_batch_validation.gd
