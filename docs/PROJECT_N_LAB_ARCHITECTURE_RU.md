@@ -2,11 +2,11 @@
 
 - **Актуальность:** 29 ноября 2026 года
 - **Рабочая ветка:** `local/project-n-lab`
-- **Последний implementation SHA:** `8df254133d0e8c60ebe62eba6daff114a89a87dd`
+- **Последний implementation SHA:** `968745b0dc99741e2225166e6fc1e897d7a5d10e`
 - **Godot:** `4.4.1.stable.official.49a5bc7b6`
 - **Original PixelFX submodule:** `5294518ce7c72e48b6100a744596e0acf57f2826`
 
-Документ фиксирует фактическую архитектуру, подтверждённые интеграции и оставшиеся разрывы. Это не утверждение, что вся платформа уже готова: вертикальный срез работает, но Character authoring, универсальная хореография, производительность и передача в игру ещё требуют завершения.
+Документ фиксирует фактическую архитектуру, подтверждённые интеграции и оставшиеся разрывы. Контрольная точка `968745b` — стабильный кандидат для пользовательской приёмки Unified vertical slice: сборка, локальные graphical tests, визуальные captures и remote CI прошли. Это не означает, что вся платформа или Project-N release готовы: Character authoring, универсальная хореография, полная квалификация производительности и consumer contract остаются в backlog.
 
 ## 1. Решение о границах продукта
 
@@ -227,7 +227,33 @@ Remote Aura/Unified run `46245291608` на том же workflow environment да
 
 На этом runner combined p95 снизился с 28.956 до 18.735 мс (−35.3%), active-Original interval — с 33.310 до 20.337 мс (−38.9%), Original active — с 12.833 до 7.538 мс (−41.3%). Idle/movement близки к бюджету, но всё ещё выше 16.67 мс; attack и active-Original остаются выше. Это значимое улучшение, но не 60 FPS qualification. Локальный Intel Arc профиль (29.796/33.593 мс) остаётся отдельным измерением другой графической среды.
 
-После включения opt-in acceleration выполнен новый локальный графический прогон: `artifacts/test-20e730b-20261129T091530272468Z`. Он подтвердил `stage_original_acceleration_enabled=true`, `viewport_capture_available=true`, `hit_pixel_delta=8373`; Original active p95 составил 5.792 мс, draw — 2.180 мс, update — 0.170 мс, placement — 0.122 мс, present — 5.026 мс. Общий combined p95 этого локального прогона — 35.906 мс, Character body — 33.475 мс; локальные GPU/CPU окна заметно шумят и не являются 60 FPS доказательством. Вывод: Original CPU draw сократился, но следующий bottleneck — Character body/bridge/smoke; remote CI для ускоренного StageFX ещё ожидается.
+После включения opt-in acceleration выполнен локальный графический прогон `artifacts/test-20e730b-20261129T091530272468Z`. Он подтвердил `stage_original_acceleration_enabled=true`, `viewport_capture_available=true`, `hit_pixel_delta=8373`; Original active p95 составил 5.792 мс, draw — 2.180 мс, update — 0.170 мс, placement — 0.122 мс, present — 5.026 мс. Общий combined p95 этого локального прогона — 35.906 мс, Character body — 33.475 мс; локальные GPU/CPU окна заметно шумят и не являются 60 FPS доказательством. Это исторический результат до SpatialBody checkpoint; ожидание remote CI для StageFX acceleration закрыто runs `46251331674` и `46251331735`, описанными ниже.
+
+### Контрольная точка `968745b` — SpatialBody payload и пользовательская приёмка
+
+Изменение `968745b0dc99741e2225166e6fc1e897d7a5d10e` переводит треугольные payloads SpatialBody на value-type `Vector3`; Native C++ reader принимает как `Vector3`, так и legacy `Array`. Crop/bounds callers также читают оба формата. Source review не обнаружил блокирующих несовместимостей, ошибок depth ordering или изменения семантики Z-buffer. Смешанный `Vector3` + legacy `Array` набор в одном render пока не выделен в отдельный regression fixture — это coverage gap, не известный runtime defect.
+
+Remote Aura/Unified run `46251331674` на Linux runner (Godot 4.4.1, Mesa llvmpipe) выполнил 120-frame профиль и завершился PASS:
+
+| Метрика | p95 |
+|---|---:|
+| Combined presentation | 17.132 мс |
+| Combined при активном Original | 18.426 мс |
+| Idle presentation | 16.423 мс |
+| Movement presentation | 16.531 мс |
+| Attack presentation | 19.511 мс |
+| Character body | 16.391 мс |
+| Character Bridge | 5.183 мс |
+| `make_parts` | 3.693 мс |
+| Character smoke | 4.889 мс |
+| Native body raster | 1.387 мс |
+| Original active | 2.368 мс |
+
+Это результат конкретного CI runner, а не целевой пользовательской машины. Combined p95 и active-Original p95 выше 16.67 мс; 60 FPS qualification **не пройдена**. Idle/movement значения на этом runner близки к бюджету, но не доказывают устойчивые 60 FPS на пользовательском оборудовании.
+
+Локальные graphical tests на Intel Arc 140T / OpenGL Compatibility прошли дважды: `artifacts/test-968745b-20261129T102124687783Z` и `artifacts/test-968745b-20261129T102334756788Z`. Во втором прогоне 120-frame combined presentation p95 — 49.489 мс; idle — 31.774 мс, movement — 28.350 мс, attack — 49.361 мс, simultaneous trade — 49.996 мс. Эти локальные значения нельзя смешивать с CI runner metrics: разные CPU/GPU/driver paths. Trade distribution содержит 8 samples, hit distribution — 1 sample; их p95/p99 не являются устойчивыми оценками и сохранены только как диагностические наблюдения.
+
+Для текущего acceptance build все пять PNG (`hit`, `idle`, `trade`, `stagefx viewport`, `stagefx trade viewport`) совпали с baseline `test-20e730b-20261129T091530272468Z` по полному SHA-256. Это подтверждает byte-exact parity для зафиксированных сценариев, но не заменяет полный визуальный review всех возможных поз и клипов.
 
 ## 10. CI и визуальные доказательства
 
@@ -243,7 +269,16 @@ Remote Aura/Unified run `46245291608` на том же workflow environment да
 
 Локальные проверки текущего кода прошли: native build; `original_accel.gd` — 84 host frames, 186 unaccelerated batch layer comparisons, 6 accelerated batch layer comparisons, 0 failures; `unified_character_vfx.gd` — graphical PASS с `viewport_capture_available=true`, hit image delta 8,373 pixels, front-only pass и two-fighter trade batch assertions; `creature_launcher.gd` — graphical PASS, 0 failures. Артефакты: `artifacts/test-f41230a-20261129T085709051321Z`, `artifacts/test-f41230a-20261129T084733778885Z` и `artifacts/test-f41230a-20261129T084920705726Z`. Осмотрены `unified-stagefx-viewport.png`, `unified-stagefx-trade-viewport.png`, `launcher.png`, `qa-preview.png` и `qa-window.png`.
 
-Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полностью зелёный: Aura/Unified run `46245291608`; C++ Windows/Linux + package run `46245291596`. Aura artifact `15303956279` содержит 120-frame metrics, Unified viewport/trade captures, launcher и QA Preview/window captures. Complete Toolkit package artifact `15303906415` содержит 1,677 entries, `original_bundle.txt`, `original_catalog.json`, Linux `.so`, Windows `.dll`, unified sources/tests и архитектурный документ в версии snapshot `8df2541`; package validation прошла. Текущий repository-документ после CI обновлён с окончательными run IDs и performance-результатами. В C++ logs обеих платформ остаётся нефатальное `27 resources still in use at exit` после `Godot --editor --import`; оно присутствовало и на предыдущем SHA `f41230a`, поэтому не связано с batch patch, но требует отдельного наблюдения. Follow-up с включением StageFX acceleration после `8df2541` локально проверен, но ещё не закоммичен и не прошёл remote CI.
+Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полностью зелёный: Aura/Unified run `46245291608`; C++ Windows/Linux + package run `46245291596`. Aura artifact `15303956279` содержит 120-frame metrics, Unified viewport/trade captures, launcher и QA Preview/window captures. Complete Toolkit package artifact `15303906415` содержит 1,677 entries, `original_bundle.txt`, `original_catalog.json`, Linux `.so`, Windows `.dll`, unified sources/tests и архитектурный документ в версии snapshot `8df2541`; package validation прошла. В C++ logs обеих платформ на том историческом SHA оставался non-fatal `27 resources still in use at exit` после `Godot --editor --import`; он не блокировал jobs. Указанный тогда незакоммиченный StageFX acceleration follow-up позднее вошёл в интеграционную историю и теперь подтверждён актуальными runs `46251331674` и `46251331735` на `968745b`.
+
+Для `968745b0dc99741e2225166e6fc1e897d7a5d10e` Actions завершены полностью:
+
+- Aura/Unified: run `46251331674` — PASS; artifact `15305863854` (`aura-study-003`, 12,221,890 bytes). В логе подтверждены 120 samples, `renderer_ready=true`, пустые `failures`, Original acceleration enabled, обе стороны trade (`trade_seen=[true,true]`), две Aura impact layers и один Original batch с двумя effects.
+- Optional C++ raster: run `46251331735` — Windows PASS, Linux PASS, package PASS. Artifacts: Windows `15305688330`, Linux `15306710153`, complete toolkit package `15306511889`, custom previews `15305688326` / `15306466793`.
+- Локальная сборка с обязательным `--original`: PASS, `artifacts/build-968745b-20261129T102020376342Z`.
+- Локальный graphical `unified_character_vfx`: PASS в обоих прогонах, указанных выше; реальные full viewport и trade viewport captures присутствуют.
+
+Эти статусы относятся только к SHA `968745b`. Они не распространяются автоматически на последующие commits.
 
 Для любого следующего отчёта указывать точный SHA, run ID и artifact; не переносить PASS с предыдущего коммита на текущий.
 
@@ -290,19 +325,54 @@ Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полнос�
 - Любой presentation adapter читает authoritative world state/events; он не создаёт боевые casts и не меняет snapshot.
 - Сначала проверять существующие primitives/runtime и reuse их; не портировать один и тот же эффект/алгоритм повторно.
 - Remote pushes разрешены в текущую integration branch для запуска требуемых GitHub Actions; merge в `main`, force push и необратимые Git операции запрещены без отдельного решения владельца.
-- Сохранять все worktrees, branches, stash/reflog, submodules, ignored/untracked assets и captures. `.uid` sidecars, созданные Godot import, оставлены untracked и не включены в commits; не удалять их без отдельного аудита UID references.
+- Сохранять все worktrees, branches, stash/reflog, submodules, ignored/untracked assets и captures. На checkpoint `968745b` в `unified-010` присутствуют 473 untracked `.uid` sidecars, созданных Godot import; они не включаются в commits и не удаляются без отдельного аудита UID references.
 - Original PixelFX submodule pointer не менять без отдельного обоснования и проверки.
 - В отчётах различать: **интегрировано**, **частично интегрировано**, **эксперимент**, **не проверено**, **отклонено**. Тестовый PASS не означает художественную готовность.
 
-## 14. Текущие блокирующие разрывы
+## 14. Backlog после пользовательской приёмки
 
-1. Закоммитить и получить remote CI/120-frame профиль для opt-in C++ primitive acceleration внутри StageFX; сохранить exact pixel parity и JS fallback для неподдерживаемых платформ.
-2. Разложить Character smoke на render/composite/history-sampling costs и сократить GDScript hot path без изменения пикселей.
-3. Сократить `Bridge.make_parts`/shape preparation и оценить cache reuse по реальным pose keys.
-4. Подключить Character Lab profiles, proportions и editable rig к единому Unified Character contract.
-5. Расширить authored/choreography clip contract и проверить IK/support/360° actions в реальном бою и rollback.
-6. Свести Original/Native/Composer authoring к одному effect registry и одному runtime path без дублирующих реализаций.
-7. Отдельно расследовать non-fatal `27 resources still in use` warning после editor import.
-8. После стабильной версии пройти Project-N consumer gate.
+Следующие пункты **не блокируют приёмку текущего Unified vertical slice** и не должны запускать новые оптимизационные циклы в рамках закрытия `968745b`. Возвращаться к ним отдельными ограниченными задачами после пользовательского review.
 
-**Итоговый статус:** единая точка входа и работающий Unified Combat vertical slice существуют. Character VFX/Aura, Original PixelFX и Environment подключены к реальной боевой сцене; QA использует тот же runtime. Полная унификация Character authoring и choreography ещё не завершена. Цель 60 FPS не достигнута. Project-N пока не потребляет эту ветку.
+### P1 — функциональная полнота перед Project-N consumer gate
+
+1. Подключить persistent Character Lab profiles отдельно для P1/P2. Сейчас Unified View загружает `control.json`, P2 получает палитровый вариант, а `Bridge.combat()` отвергает non-unit shape. Безопасный первый этап — mesh-only profile с неизменными authoritative joint offsets и `foot=1.0`; полноценные длины костей требуют одного общего rig для Combat и rendering.
+2. Ввести общий `PresentationFrame`/Character asset contract и корректный reset sidecar/socket history при смене профиля. Не создавать второй skeleton или отдельный Character runtime.
+3. Расширить generic choreography clip registry. Сейчас в бою подключено ограниченное подмножество clips; `spatial_g20` и `spatial_hook` — selected actions, а не универсальная поддержка всех authored clips.
+4. Продолжить gameplay qualification IK/support/360° с контактами и rollback. `spatial_double_spin`/720° оставить экспериментом до подтверждения authoritative contact semantics.
+5. Свести Original/Native/Composer authoring к согласованному effect registry без дублирования runtime и без заявления, что весь Original catalog уже перенесён в Native.
+6. Пройти Project-N consumer gate: versioned package, 60 Hz ↔ 120 Hz adapter contract, commands/state/contacts/sockets/events, replay/rollback, licensing и captures. Project-N в рамках текущего этапа не изменялся.
+
+### P2 — дополнительные проверки и качество инструментов
+
+1. Добавить regression fixture, где `Vector3` и legacy `Array` triangles присутствуют в одном render, с overlap/crop parity. Текущий source review блокирующих ошибок не нашёл.
+2. Сравнить полный обычный Painter и C++-accelerated Original batch path на одном наборе captures; текущие доказательства включают exact baseline parity ускоренного Unified path и отдельные batch/sequential layer tests.
+3. Увеличить hit/trade sample counts для устойчивых p95/p99; текущие 1 и 8 samples годятся только как диагностика.
+4. Отдельно квалифицировать full presentation p95/p99/max на целевом пользовательском оборудовании. Бюджет 16.67 мс пока не подтверждён.
+5. Добавить GIF/MP4 capture в QA Preview; текущая пользовательская кнопка сохраняет PNG полного viewport 960×540.
+6. При следующем C++ editor-import CI наблюдать исторический warning `27 resources still in use at exit`; он не блокировал текущие успешные jobs.
+
+## 15. Сценарий пользовательской приёмки
+
+Открыть `godot/project.godot` в Godot `4.4.1` и запустить проект. Главный экран — `godot/lab/main.tscn`; шесть основных модулей открываются кнопками или горячими клавишами:
+
+- `N` — Character Studio: геометрия, palette, reference fitting и библиотека профилей.
+- `M` — Motion & Choreography: авторинг и просмотр клипов.
+- `B` или `C` — Unified Combat.
+- `V` или `Y` — VFX & Aura.
+- `E` — Environment.
+- `Q` — QA & Preview.
+
+Для наиболее полного проверенного сценария открыть **Q — QA & Preview**. Он встраивает тот же `unified_010/scene.tscn`, а не отдельную боевую симуляцию. Нажать `Пуск / пауза`, затем проверить:
+
+1. P1: `A/D` движение, `Shift` бег, `Space` прыжок, `S` блок, `F` лёгкая атака, `G` тяжёлая атака, `H` skill, `W` mobility, `Q` defense/parry, `E` fist cast.
+2. P2: `←/→` движение, `Ctrl` бег, `Enter` прыжок, `↓` блок, `K` лёгкая атака, `L` тяжёлая атака, `O` skill, `↑` mobility, `U` defense/parry, `M` fist cast.
+3. Выполнить встречные атаки P1/P2: проверить одновременные contacts, две Aura impact layers и Original effects.
+4. Кнопка `Replay / restore`: проверить 24 fixed ticks, restore и точное повторное состояние/contact trace.
+5. Кнопка `Render isolation`: проверить, что redraw не меняет simulation snapshot/events.
+6. Кнопка `Сохранить PNG`: сохранить полный viewport 960×540 в `user://lab_captures`.
+
+В прямом **Combat** дополнительно доступны: `F1` диагностика, `F5` Environment, `F6` Original PixelFX, `F8` pause, `F10` knockdown mode, `F11` selected Spatial actions, `F12` Character VFX, `R` reset, `Esc` меню. При включённом Spatial `3/4` запускают selected P1 actions, `5/6` — selected P2 actions. Это не означает, что все Spatial clips или 720° experiment приняты.
+
+**Что считать успешной приёмкой:** проект запускается; два бойца управляются независимо; движение/атаки/прыжок/защита отображаются; Aura и Original effects появляются на реальных combat events; Environment можно включать; Replay/restore и Render isolation показывают PASS; PNG сохраняется. Отдельно оценить художественное качество на своей машине. Character Studio profiles пока не подменяют боевую анатомию Unified Combat.
+
+**Итоговый статус:** `968745b` — стабильный кандидат для ручной приёмки текущего Unified vertical slice. Unified Combat остаётся authoritative; Character VFX/Aura, Original PixelFX batch acceleration и Environment подключены к реальному combat runtime; QA Preview работает поверх того же runtime. Все обязательные CI jobs на этом SHA прошли, пять контрольных captures совпадают с baseline. Цель 60 FPS не достигнута и не заявляется. Character profile integration, generic choreography, расширенная Spatial qualification и Project-N consumer contract перенесены в backlog.

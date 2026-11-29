@@ -29,6 +29,12 @@ func percentile(samples:Array,p:float)->int:
     var rank:int=clampi(int(ceil(float(sorted.size())*p))-1,0,sorted.size()-1)
     return int(sorted[rank])
 
+func distribution(samples:Array)->Dictionary:
+    if samples.is_empty():return {"n":0,"p50":0,"p95":0,"p99":0,"max":0}
+    var sorted:Array=samples.duplicate()
+    sorted.sort()
+    return {"n":sorted.size(),"p50":percentile(sorted,.50),"p95":percentile(sorted,.95),"p99":percentile(sorted,.99),"max":int(sorted[-1])}
+
 func changed_pixels(a:Image,b:Image)->int:
     if a==null or b==null or a.get_size()!=b.get_size():return -1
     var left:PackedByteArray=a.get_data()
@@ -196,6 +202,11 @@ func run()->void:
     var stage_original_batch_effects_at_hit:int=0
     var stage_original_us_at_hit:int=0
     var stage_environment_us_at_hit:int=0
+    var hit_presentation_samples:Array=[]
+    var hit_bridge_samples:Array=[]
+    var hit_make_parts_samples:Array=[]
+    var hit_smoke_samples:Array=[]
+    var hit_original_samples:Array=[]
     var stage_original_error_at_hit:String=""
     var back_surface_visible_at_hit:bool=false
     var front_surface_visible_at_hit:bool=false
@@ -212,6 +223,11 @@ func run()->void:
         var frame_events:Array=frame_data.get("events",[])
         if not frame_events.is_empty() and not saw_hit:
             saw_hit=true
+            hit_presentation_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
+            hit_bridge_samples.append(scene.character_vfx_view.bridge_us)
+            hit_make_parts_samples.append(scene.character_vfx_view.bridge.make_parts_us)
+            hit_smoke_samples.append(scene.character_vfx_view.smoke_us)
+            hit_original_samples.append(scene.stage.original_us)
             hit_event=frame_events[0]
             attack_image=scene.sprite.texture.get_image() if scene.sprite.texture!=null else null
             hit_pixel_delta=changed_pixels(idle_image,attack_image)
@@ -302,9 +318,25 @@ func run()->void:
     var trade_seen:Array=[false,false]
     var trade_impact_pixels:Array=[0,0]
     var trade_impact_events:Array=[0,0]
+    var trade_frames:int=0
+    var trade_presentation_samples:Array=[]
+    var trade_body_samples:Array=[]
+    var trade_fx_samples:Array=[]
+    var trade_bridge_samples:Array=[]
+    var trade_make_parts_samples:Array=[]
+    var trade_smoke_samples:Array=[]
+    var trade_original_samples:Array=[]
     for frame in 24:
         scene.advance()
         scene.redraw()
+        trade_frames+=1
+        trade_body_samples.append(scene.view.body_us)
+        trade_fx_samples.append(scene.view.fx_us)
+        trade_bridge_samples.append(scene.character_vfx_view.bridge_us)
+        trade_make_parts_samples.append(scene.character_vfx_view.bridge.make_parts_us)
+        trade_smoke_samples.append(scene.character_vfx_view.smoke_us)
+        trade_original_samples.append(scene.stage.original_us)
+        trade_presentation_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
         for slot in 2:
             for event in scene.character_vfx_view.ability_frames[slot].get("events",[]):
                 if str(event.get("result","")) in ["hit","block","parry"]:trade_seen[slot]=true
@@ -545,6 +577,9 @@ func run()->void:
         "trade_original_batch_calls":trade_original_batch_calls,
         "trade_original_batch_effects":trade_original_batch_effects,
         "performance_frames":total_samples.size(),
+        "performance_warmup_frames_before_sample":idle_presentation_samples.size()+movement_presentation_samples.size()+attack_presentation_samples.size()+trade_frames,
+        "performance_sample_start":"after simultaneous two-fighter trade; 120 fixed ticks include active impact and recovery",
+        "trade_frames":trade_frames,
         "active_original_frames":original_samples.size(),
         "idle_frames":idle_presentation_samples.size(),
         "idle_presentation_us_p95":percentile(idle_presentation_samples,.95),
@@ -648,6 +683,51 @@ func run()->void:
         "fighter_1_native_buffer_growths_total":fighter_buffer_growth_total[1],
         "combined_presentation_us_p95":percentile(total_samples,.95),
         "combined_original_active_presentation_us_p95":percentile(active_total_samples,.95),
+        "performance_distributions":{
+            "idle_presentation":distribution(idle_presentation_samples),
+            "idle_body":distribution(idle_body_samples),
+            "idle_fx":distribution(idle_fx_samples),
+            "movement_presentation":distribution(movement_presentation_samples),
+            "movement_body":distribution(movement_body_samples),
+            "movement_fx":distribution(movement_fx_samples),
+            "attack_presentation":distribution(attack_presentation_samples),
+            "attack_body":distribution(attack_body_samples),
+            "attack_fx":distribution(attack_fx_samples),
+            "hit_presentation":distribution(hit_presentation_samples),
+            "hit_bridge":distribution(hit_bridge_samples),
+            "hit_make_parts":distribution(hit_make_parts_samples),
+            "hit_smoke":distribution(hit_smoke_samples),
+            "hit_original":distribution(hit_original_samples),
+            "trade_presentation":distribution(trade_presentation_samples),
+            "trade_body":distribution(trade_body_samples),
+            "trade_fx":distribution(trade_fx_samples),
+            "trade_bridge":distribution(trade_bridge_samples),
+            "trade_make_parts":distribution(trade_make_parts_samples),
+            "trade_smoke":distribution(trade_smoke_samples),
+            "trade_original":distribution(trade_original_samples),
+            "combined_presentation":distribution(total_samples),
+            "combined_original_active_presentation":distribution(active_total_samples),
+            "character_body":distribution(body_samples),
+            "character_view_body":distribution(character_view_body_samples),
+            "character_bridge":distribution(bridge_samples),
+            "character_shape_rows":distribution(shape_rows_samples),
+            "character_make_parts":distribution(make_parts_samples),
+            "character_appearance":distribution(appearance_samples),
+            "character_smoke":distribution(character_smoke_samples),
+            "character_composer_render":distribution(character_composer_samples),
+            "character_smoke_composite":distribution(character_smoke_composite_samples),
+            "character_native_raster":distribution(native_raster_samples),
+            "character_raster_wall":distribution(raster_wall_samples),
+            "character_crop":distribution(crop_samples),
+            "stage_original_active":distribution(original_samples),
+            "stage_original_draw":distribution(original_draw_samples),
+            "fighter_0_bridge":distribution(fighter_bridge_samples[0]),
+            "fighter_1_bridge":distribution(fighter_bridge_samples[1]),
+            "fighter_0_make_parts":distribution(fighter_make_parts_samples[0]),
+            "fighter_1_make_parts":distribution(fighter_make_parts_samples[1]),
+            "fighter_0_shape_rows":distribution(fighter_shape_rows_samples[0]),
+            "fighter_1_shape_rows":distribution(fighter_shape_rows_samples[1])
+        },
         "viewport_capture_available":viewport_image!=null,
         "trade_viewport_capture_available":trade_viewport_available,
         "airborne_seen":airborne_seen,
