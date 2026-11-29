@@ -80,6 +80,11 @@ var window_count:int=0
 var last_parts:int=0
 var last_error:String=""
 var last_ability:Dictionary={}
+# Only schema 2 requests additive compositing. The legacy color path never
+# reads the light buffer or changes its historical output.
+var native_light_compositor_enabled:bool=true
+var light_native_used:bool=false
+var light_compositor:Object
 func _init()->void:
     if ClassDB.class_exists("PixelFXBodyRaster"):raster=ClassDB.instantiate("PixelFXBodyRaster")
     if ClassDB.class_exists("PixelFXAuraRaster"):aura=ClassDB.instantiate("PixelFXAuraRaster")
@@ -120,6 +125,20 @@ func setup()->bool:
         bridge.body.spatial.native_spatial_loft_enabled=true
         reset()
     return ready
+# Transactional selection on the existing view: invalid profiles cannot
+# replace either actor, clear history, or change presentation toggles.
+func configure_sidecar(profile:Dictionary)->bool:
+    if not ready or not FxProfile.problem(profile).is_empty():return false
+    if profile.character_profile_id!=player_profile.id or profile.character_profile_id!=target_profile.id:return false
+    var primary=Runtime.new()
+    var secondary=Runtime.new()
+    if not primary.configure(profile,player_profile.id) or not secondary.configure(profile,target_profile.id):return false
+    fx=primary
+    fx_secondary=secondary
+    sidecar=profile.duplicate(true)
+    reset()
+    return true
+
 func reset()->void:
     fx.reset()
     fx_secondary.reset()
@@ -238,8 +257,14 @@ func body_blit(out:Image,parts:Array,root_x:float,profile:Dictionary)->bool:
     out.blend_rect(im,Rect2i(Vector2i.ZERO,bounds.size),Vector2i(x,0)+bounds.position)
     return true
 func composite(out:Image,painter)->void:
+    light_native_used=false
+    var modern:bool=int(sidecar.get("schema",1))==2
+    composite_color(out,painter,modern)
+    if modern:composite_light(out,painter)
+
+func composite_color(out:Image,painter,modern:bool)->void:
     var bounds:Rect2i=Rect2i(0,0,W,H)
-    if painter.track_bounds:
+    if not modern and painter.track_bounds:
         bounds=painter.content_bounds()
         if not bounds.has_area():return
     var stamp:int=Time.get_ticks_usec()
@@ -249,6 +274,11 @@ func composite(out:Image,painter)->void:
     var im:=Image.create_from_data(W,H,false,Image.FORMAT_RGBA8,bytes)
     composite_image_us+=Time.get_ticks_usec()-stamp
     stamp=Time.get_ticks_usec()
+    if modern:
+        # Direct native lightning writes do not maintain tracked bounds.
+        # Actual alpha coverage is authoritative for modern color layers.
+        bounds=im.get_used_rect()
+        if not bounds.has_area():return
     var cropped:Image=im.get_region(bounds)
     composite_crop_us+=Time.get_ticks_usec()-stamp
     stamp=Time.get_ticks_usec()
@@ -259,6 +289,40 @@ func composite(out:Image,painter)->void:
     out.blend_rect(cropped,Rect2i(Vector2i.ZERO,scaled_size),bounds.position*SCALE)
     composite_blend_us+=Time.get_ticks_usec()-stamp
     composite_pixels+=scaled_size.x*scaled_size.y
+
+# Match the established Aura compositor: saturated RGB addition, and opaque
+# alpha only on a pixel receiving nonzero RGB light. Independent of color
+# bounds, including light-only pixels outside the color silhouette.
+func composite_light(out:Image,painter)->void:
+    if painter.light.count(0)==painter.light.size():return
+    if out.get_format()!=Image.FORMAT_RGBA8 or out.get_size()!=Vector2i(W*SCALE,H*SCALE):return
+    var pixels:PackedByteArray=out.get_data()
+    if native_light_compositor_enabled:
+        if light_compositor==null and ClassDB.class_exists("PixelFXRaster"):
+            light_compositor=ClassDB.instantiate("PixelFXRaster")
+        if light_compositor!=null and light_compositor.has_method("add_light_scaled"):
+            var composed:PackedByteArray=light_compositor.add_light_scaled(pixels,painter.light,W,H,SCALE)
+            if composed.size()==pixels.size():
+                out.set_data(W*SCALE,H*SCALE,false,Image.FORMAT_RGBA8,composed)
+                light_native_used=true
+                return
+    var width:int=W*SCALE
+    for index in painter.light.size():
+        var value:int=painter.light[index]
+        var red:int=value&255
+        var green:int=(value>>8)&255
+        var blue:int=(value>>16)&255
+        if red+green+blue==0:continue
+        var x:int=index%W
+        var y:int=floori(float(index)/float(W))
+        for dy in SCALE:
+            for dx in SCALE:
+                var at:int=((y*SCALE+dy)*width+x*SCALE+dx)*4
+                pixels[at]=mini(255,int(pixels[at])+red)
+                pixels[at+1]=mini(255,int(pixels[at+1])+green)
+                pixels[at+2]=mini(255,int(pixels[at+2])+blue)
+                pixels[at+3]=255
+    out.set_data(W*SCALE,H*SCALE,false,Image.FORMAT_RGBA8,pixels)
 
 ## Shared UnifiedView seam: the caller owns world stepping, camera, background,
 ## output image and combat FX. All geometry/sockets here are world-space.

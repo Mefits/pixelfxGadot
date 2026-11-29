@@ -19,6 +19,8 @@ on:
       - 'native_cpp/extension.cpp'
       - 'native_cpp/aura_kernel.hpp'
       - 'godot/tests/unified_aura_028.gd'
+      - 'godot/tests/character_vfx_modern.gd'
+      - 'godot/tests/character_vfx_profile_switch.gd'
       - 'godot/tests/creature_launcher.gd'
       - 'godot/tests/creature_vfx_visual.gd'
       - 'tools/build_original_runtime.mjs'
@@ -67,6 +69,16 @@ jobs:
           set -euo pipefail
           "$GODOT" --headless --path godot --editor --import 2>&1 | tee aura-028-results/import.log
           if grep -Ei 'Failed to load.*pixelfx|pixelfx.*(missing|not found)|SCRIPT ERROR' aura-028-results/import.log; then exit 1; fi
+      - name: Character VFX v2 contract, native/scalar and legacy regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p aura-028-results/character-vfx aura-028-results/character-vfx-legacy
+          timeout 180s "$GODOT" --headless --path godot --audio-driver Dummy --script res://tests/character_vfx_modern.gd -- "$PWD/aura-028-results/character-vfx" 2>&1 | tee aura-028-results/character-vfx.log
+          grep -q 'CHARACTER_VFX_MODERN_FAILURES 0' aura-028-results/character-vfx.log
+          timeout 300s "$GODOT" --headless --path godot --audio-driver Dummy --script res://tests/character_vfx_compat.gd -- "$PWD/aura-028-results/character-vfx-legacy" 2>&1 | tee aura-028-results/character-vfx-legacy.log
+          test -s aura-028-results/character-vfx-legacy/character_vfx_metrics.json
+          if grep -E 'SCRIPT ERROR|ERROR:|Parse Error|Failed to load script' aura-028-results/character-vfx{,-legacy}.log; then exit 1; fi
       - name: Seven abilities, Aura roles, Unified resolver and deterministic presentation replay
         shell: bash
         run: |
@@ -87,6 +99,10 @@ jobs:
           set -euo pipefail
           export XDG_DATA_HOME="$RUNNER_TEMP/workshop-user-data"
           mkdir -p "$XDG_DATA_HOME" aura-028-results/workshop
+          mkdir -p aura-028-results/character-vfx-switch
+          timeout 180s xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path godot --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/character_vfx_profile_switch.gd -- "$PWD/aura-028-results/character-vfx-switch" 2>&1 | tee aura-028-results/character-vfx-switch.log
+          grep -q 'Character VFX profile switch failures: 0' aura-028-results/character-vfx-switch.log
+          if grep -E 'SCRIPT ERROR|ERROR:|Parse Error|Failed to load script' aura-028-results/character-vfx-switch.log; then exit 1; fi
           timeout 240s xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path godot --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/creature_vfx_visual.gd -- "$PWD/aura-028-results/workshop" 2>&1 | tee aura-028-results/workshop.log
           if grep -E 'SCRIPT ERROR|ERROR:|Parse Error|Failed to load script' aura-028-results/workshop.log; then exit 1; fi
           grep -q 'VFX workshop GL failures: 0' aura-028-results/workshop.log

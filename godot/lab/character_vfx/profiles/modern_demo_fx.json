@@ -1,0 +1,358 @@
+{
+  "schema": 2,
+  "id": "modern_ambient",
+  "name": "Modern ambient regression fixture",
+  "character_profile_id": "control",
+  "ambient": [
+    {
+      "id": "origin_sparks",
+      "socket": "hand_near",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          -2,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1.5
+      },
+      "render_pass": "behind_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "origin_sparks",
+        "seed": 630,
+        "layers": [
+          {
+            "type": "sparks",
+            "enabled": true,
+            "anchor": "origin",
+            "follow": false,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#79c9ff",
+            "size": 2.8,
+            "end_size": 1,
+            "alpha": 0.9,
+            "end_alpha": 0.15,
+            "speed": 22,
+            "end_speed": 10,
+            "count": 16,
+            "spread": 68,
+            "angle": -30,
+            "gravity": 0,
+            "glow": 0.35,
+            "x": 2,
+            "y": -1,
+            "curve": "ease out",
+            "collision": false,
+            "emitter": {
+              "rate": 18,
+              "life": 0.65,
+              "life_jitter": 0.1,
+              "shape": "disc",
+              "radius": 3
+            },
+            "curves": {
+              "size": [
+                [
+                  0,
+                  2.8
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              "speed": [
+                [
+                  0,
+                  22
+                ],
+                [
+                  1,
+                  10
+                ]
+              ],
+              "glow": [
+                [
+                  0,
+                  0.35
+                ],
+                [
+                  1,
+                  0.15
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "target_sparks",
+      "socket": "hand_near",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          -2,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1.5
+      },
+      "render_pass": "front_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "target_sparks",
+        "seed": 630,
+        "layers": [
+          {
+            "type": "sparks",
+            "enabled": true,
+            "anchor": "target",
+            "follow": true,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#ffb65f",
+            "size": 2.8,
+            "end_size": 1,
+            "alpha": 0.9,
+            "end_alpha": 0.15,
+            "speed": 22,
+            "end_speed": 10,
+            "count": 16,
+            "spread": 68,
+            "angle": -30,
+            "gravity": 0,
+            "glow": 0.35,
+            "x": 2,
+            "y": -1,
+            "curve": "ease out",
+            "collision": false,
+            "emitter": {
+              "rate": 18,
+              "life": 0.65,
+              "life_jitter": 0.1,
+              "shape": "disc",
+              "radius": 3
+            }
+          }
+        ]
+      },
+      "target_socket": "hand_far"
+    },
+    {
+      "id": "ribbon_trail",
+      "socket": "hand_near",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          -2,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1.5
+      },
+      "render_pass": "behind_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "ribbon_trail",
+        "seed": 629,
+        "layers": [
+          {
+            "type": "trail",
+            "enabled": true,
+            "anchor": "origin",
+            "follow": false,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#7f91e8",
+            "size": 4,
+            "end_size": 1,
+            "alpha": 0.9,
+            "end_alpha": 0.15,
+            "speed": 22,
+            "end_speed": 10,
+            "count": 16,
+            "spread": 68,
+            "angle": -30,
+            "gravity": 0,
+            "glow": 0.35,
+            "x": 2,
+            "y": -1,
+            "curve": "ease out",
+            "collision": false,
+            "trail": {
+              "life": 0.5,
+              "rate": 32,
+              "break_distance": 36,
+              "style": "ribbon",
+              "jitter": 1.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "aimed_tendril",
+      "socket": "shoulder_near",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          -2,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1.5
+      },
+      "render_pass": "front_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "aimed_tendril",
+        "seed": 630,
+        "layers": [
+          {
+            "type": "tendril",
+            "enabled": true,
+            "anchor": "origin",
+            "follow": true,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#be68aa",
+            "size": 4,
+            "end_size": 2,
+            "alpha": 0.9,
+            "end_alpha": 0.15,
+            "speed": 22,
+            "end_speed": 10,
+            "count": 16,
+            "spread": 68,
+            "angle": 0,
+            "gravity": 0,
+            "glow": 0.35,
+            "x": 2,
+            "y": -1,
+            "curve": "ease out",
+            "collision": false,
+            "organic": {
+              "arms": 2,
+              "length": 18,
+              "wave": 4,
+              "frequency": 1.2,
+              "taper": 0.8,
+              "pulse": 0.15,
+              "stretch": 0.2,
+              "aim": true
+            }
+          }
+        ]
+      },
+      "target_socket": "hand_far"
+    },
+    {
+      "id": "aimed_beam",
+      "socket": "hand_near",
+      "enabled": true,
+      "transform": {
+        "offset": [
+          0,
+          -2,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 1.5
+      },
+      "render_pass": "front_body",
+      "playback": {
+        "mode": "loop",
+        "phase": 0,
+        "period": 1.4
+      },
+      "preset": {
+        "schema": 1,
+        "name": "aimed_beam",
+        "seed": 627,
+        "layers": [
+          {
+            "type": "beam",
+            "enabled": true,
+            "anchor": "origin",
+            "follow": true,
+            "start": 0,
+            "duration": 1.4,
+            "color": "#66e7ff",
+            "size": 3,
+            "end_size": 2,
+            "alpha": 0.9,
+            "end_alpha": 0.15,
+            "speed": 22,
+            "end_speed": 10,
+            "count": 16,
+            "spread": 68,
+            "angle": 0,
+            "gravity": 0,
+            "glow": 0.55,
+            "x": 2,
+            "y": -1,
+            "curve": "ease out",
+            "collision": false,
+            "field": {
+              "thickness": 1.5,
+              "length": 30,
+              "aspect": 0.65,
+              "rotation": 90,
+              "distortion": 0.1,
+              "aim": true
+            }
+          }
+        ]
+      },
+      "target_socket": "hand_far"
+    }
+  ],
+  "attachments": []
+}

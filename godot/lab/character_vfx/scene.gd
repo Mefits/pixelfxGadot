@@ -1,5 +1,6 @@
 extends Node2D
 const View=preload("view.gd")
+const FxProfile=preload("profile.gd")
 const World=preload("res://lab/aura_study_003/world.gd")
 const Trace=preload("res://lab/aura_study_003/trace.gd")
 const FK=preload("res://lab/spatial_lab/spatial_fk.gd")
@@ -57,7 +58,7 @@ func _physics_process(_dt:float)->void:
         return
     if sprite.texture==null:sprite.texture=ImageTexture.create_from_image(image)
     else:sprite.texture.update(image)
-    hud.text="Character VFX compatibility prototype | %s | tick %d | CPU %.2f ms\nT turn / duel   1-3 timing   Q head   W shoulder near   E shoulder far   F wings   A fist visual\nR reset   Space pause | HP %s | active particles %d"%["turn" if mode==0 else ["sharp","balanced","heavy"][timing],t,view.render_us/1000.,str(world.actors[1].hp),view.particles]
+    hud.text="Character VFX | %s | %s | tick %d | CPU %.2f ms\nM legacy/modern   T turn/duel   1-3 timing   Q/W/E first 3 bindings   F wings   A fist\nR reset   Space pause | HP %s | active particles %d"%["modern" if int(view.sidecar.schema)==2 else "legacy","turn" if mode==0 else ["sharp","balanced","heavy"][timing],t,view.render_us/1000.,str(world.actors[1].hp),view.particles]
     t+=1
     if mode==1 and t>=Trace.TICKS:reset()
 func _unhandled_key_input(e:InputEvent)->void:
@@ -69,11 +70,18 @@ func _unhandled_key_input(e:InputEvent)->void:
         return
     if not ready_ok:return
     match e.physical_keycode:
+        KEY_M:
+            var path:String="res://lab/character_vfx/profiles/control_fx.json" if int(view.sidecar.schema)==2 else "res://lab/character_vfx/profiles/modern_demo_fx.json"
+            if view.configure_sidecar(FxProfile.load_profile(path)):
+                reset()
+            else:
+                hud.text="Character VFX profile rejected: "+path
         KEY_T:mode=1-mode;reset()
         KEY_1,KEY_2,KEY_3:timing=e.physical_keycode-KEY_1;mode=1;reset()
         KEY_Q,KEY_W,KEY_E:
             var i:int=0 if e.physical_keycode==KEY_Q else (1 if e.physical_keycode==KEY_W else 2)
-            view.sidecar.ambient[i].enabled=not view.sidecar.ambient[i].enabled
+            if i<view.sidecar.ambient.size():
+                view.sidecar.ambient[i].enabled=not view.sidecar.ambient[i].enabled
         KEY_F:view.wings_on=not view.wings_on
         KEY_A:view.ability_on=not view.ability_on
         KEY_R:reset()
