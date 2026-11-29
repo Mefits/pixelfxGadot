@@ -37,7 +37,7 @@ func _bar(a: float,b: float,y: float,h: float,c: Color,outline: bool=false) -> v
     var x0: float=maxf(LEFT,x_at(a))
     var x1: float=minf(size.x-4,x_at(b))
     if x1<=x0:return
-    draw_rect(Rect2(x0,y,x1-x0,h),c,not outline,1)
+    draw_rect(Rect2(x0,y,x1-x0,h),c,not outline,-1 if not outline else 1)
 func _draw() -> void:
     if preset.is_empty():return
     _clamp_view()

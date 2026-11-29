@@ -1,4 +1,36 @@
 # VFX Workshop
+
+## PFX Next. Эксперимент стадии I
+
+В конце списка пресетов Workshop находятся восемь редактируемых композиций. Слой можно отключить, передвинуть, привязать к сокету, перекрасить, изменить время и огибающие размера и прозрачности. У мембраны count задаёт число выступов, spread деформацию края. У потока count задаёт число складок, size ширину массы, target направление. У клинка и кисти size задаёт длину, angle ориентацию. Скорость внутреннего течения привязана к целому числу оборотов за цикл. Команда «Вариант» меняет исходную фазу. В Character VFX клавиша N последовательно выбирает восемь профилей v2. Для новой способности используйте слои существующего Composer или привяжите surface_profile(index) к Character VFX. Сохранённый пресет Workshop использует обычную схему 1.
+
+| Семейство | Художественный механизм | Повторное применение |
+|---|---|---|
+| Плазма | Волнистое сечение с локальными горячими кромками, вложенные оболочки или орбитальные складки | Барьеры, поля заряда |
+| Меч | Сборка граней, подвижный блик на лезвии, запаздывающая поверхность взмаха | Кристаллическая броня, пики |
+| Кисть | Плечо, локоть, запястье и цепочки фаланг с меняющейся геометрией | Призрачные конечности |
+| Поток | Группа скрученных поверхностей на кривых Безье с движущимся световым гребнем | Щупальца, управляемые струи |
+| Разлом | Тёмное ядро, изменяемая кромка, тангенциальный сдвиг фоновых пикселей в Workshop | Оптические аномалии |
+| Столкновение | Два фронта определяют область контакта и силу вытеснения общей остаточной массы | Встречные атаки, взаимодействия с дымом |
+
+Цвет и грани растеризует существующий Painter на CPU. Нативный batch обрабатывает эллиптический свет. Экранный шейдер Workshop читает уже нарисованный фон через hint_screen_texture. В CPU-представлении Unified доступны материальные слои разлома, экранная рефракция реализована в Workshop. Профили Character VFX используют цель на скелете носителя. Для встречного удара с разнесёнными бойцами предназначен Workshop. Контакт является визуальным и не подменяет боевой resolver. Отдельный контракт внешнего Interactive VFX в этом checkpoint не найден.
+
+### Воспроизведение
+
+Из корня экспериментальной копии с Godot 4.4.1 и собранным Native PixelFX:
+
+```sh
+godot --path godot res://lab/vfx_workshop.tscn
+godot --path godot --rendering-method gl_compatibility --script res://tests/pfx_next_capture.gd -- ABSOLUTE_OUTPUT_DIRECTORY
+python tools/pfx_next_media.py ABSOLUTE_OUTPUT_DIRECTORY docs/pfx-next
+godot --headless --path godot --script res://tests/pfx_next_unified.gd
+godot --headless --path godot --script res://tests/pfx_next_scaling.gd
+godot --headless --path godot --script res://tests/character_vfx_modern.gd
+```
+
+[Кадры, GIF 1× и 0,5×, сравнение оптики, метрики](pfx-next/). Каждый захват содержит 144 исходных PNG с шагом 1/60 с, 240×160, 2,4 с. GIF 1× показывает каждый третий исходный кадр с интервалом 50 мс. PNG получены чтением настоящего viewport. На одном контрольном кадре каждого эффекта проверяется точное воспроизведение после перехода по времени. Отдельная проверка отключает только рефракцию и сравнивает байты кадра. В тесте Unified две копии World получают одинаковые команды, состояние сравнивается после каждого вызова презентации. Полные исходные последовательности сохраняет capture и загружает CI.
+
+Для сопоставления стоимости используйте metrics.json. Composer включает генерацию и CPU raster. frame_wait_and_readback включает ожидание графического кадра и чтение изображения. Это не GPU timestamp. Измерения на Intel Arc 140T, OpenGL Compatibility, Windows. Медиана/p95/p99/max рендера Unified для двух бойцов в последовательности из 192 кадров составили 42,703/108,099/132,160/133,521 мс. Бюджет 16,667 мс превышен. На этапе оптимизации отдельно профилировать заполнение граней, свечение, объединение проходов и тело бойца. Художественная приёмка остаётся за владельцем, инженерная — за Sol.
 Y opens the layered composer. Seven primitive types (lightning, sparks, glow, ring, slash, droplets, smoke), up to 12 ordered layers, editable start and lifetime, start/end size, opacity, speed, curve easing, color, count, angle, gravity, glow and offsets. Four example presets. Add/copy/delete/reorder. Click timeline or scrub; playback, loop, moving anchor, background and seed. Save/load JSON in user://vfx_presets. Existing original catalog and custom workshop remain separate.
 Runtime: preload res://addons/pixelfx/composer/renderer.gd and preset.gd; load validated preset, create renderer, enable_acceleration(), call render(surface.painter,preset,time,anchors,floor_y,provider), then surface.present(). Anchors origin/hand/target are Vector2 positions in painter coordinates; provider(name,time) may supply recorded moving anchor positions for deterministic seeking. Follow uses current time, non-follow uses layer start. The preview is 240x160 at 2x nearest. CPU render timing excludes texture upload. Particles use analytic time evaluation and simplified floor deflection, not arbitrary level geometry; no node graph or original catalog parameter editing yet. Lightning uses existing PixelFX zigzag/stroke; other blocks are new procedural compositions over the existing painter, not exact ports of original effects. Count is capped at four for lightning. No automatic integration with combat events yet.
 

@@ -1,0 +1,106 @@
+{
+  "blade": {
+    "composer": {
+      "max_ms": 15.947,
+      "median_ms": 4.421,
+      "p95_ms": 10.557
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 48.253,
+      "median_ms": 15.847,
+      "p95_ms": 27.543
+    },
+    "replay_frame": 51
+  },
+  "clash": {
+    "composer": {
+      "max_ms": 38.405,
+      "median_ms": 29.214,
+      "p95_ms": 36.363
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 157.383,
+      "median_ms": 42.428,
+      "p95_ms": 65.566
+    },
+    "replay_frame": 51
+  },
+  "flame": {
+    "composer": {
+      "max_ms": 29.426,
+      "median_ms": 14.582,
+      "p95_ms": 25.183
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 106.989,
+      "median_ms": 21.159,
+      "p95_ms": 33.34
+    },
+    "replay_frame": 51
+  },
+  "hand": {
+    "composer": {
+      "max_ms": 13.904,
+      "median_ms": 7.956,
+      "p95_ms": 11.408
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 74.151,
+      "median_ms": 31.958,
+      "p95_ms": 59.033
+    },
+    "replay_frame": 51
+  },
+  "orbit": {
+    "composer": {
+      "max_ms": 22.039,
+      "median_ms": 13.595,
+      "p95_ms": 18.294
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 74.88,
+      "median_ms": 28.739,
+      "p95_ms": 51.661
+    },
+    "replay_frame": 51
+  },
+  "rift": {
+    "composer": {
+      "max_ms": 21.534,
+      "median_ms": 12.032,
+      "p95_ms": 18.239
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 130.946,
+      "median_ms": 28.009,
+      "p95_ms": 60.282
+    },
+    "replay_frame": 51
+  },
+  "shell": {
+    "composer": {
+      "max_ms": 31.005,
+      "median_ms": 22.181,
+      "p95_ms": 28.883
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 57.438,
+      "median_ms": 31.387,
+      "p95_ms": 43.037
+    },
+    "replay_frame": 51
+  },
+  "stream": {
+    "composer": {
+      "max_ms": 22.927,
+      "median_ms": 17.003,
+      "p95_ms": 21.693
+    },
+    "frame_wait_and_readback": {
+      "max_ms": 107.186,
+      "median_ms": 30.037,
+      "p95_ms": 59.735
+    },
+    "replay_frame": 51
+  }
+}

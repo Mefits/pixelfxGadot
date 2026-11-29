@@ -1,4 +1,24 @@
 extends RefCounted
+
+# Bind a Workshop recipe to the existing v2 socket and render-pass contract.
+static func surface_profile(index:int)->Dictionary:
+    var result:=load_profile("res://lab/character_vfx/profiles/modern_demo_fx.json")
+    if result.is_empty() or index<0 or index>=P.SURFACE_NAMES.size():return {}
+    var binding:Dictionary=result.ambient[0].duplicate(true)
+    binding.preset=P.surface_demo(index)
+    for layer in binding.preset.layers:
+        if layer.anchor=="hand":layer.anchor="origin"
+    binding.socket="chest" if index<3 or index==6 else "hand_near"
+    binding.target_socket="hand_far"
+    binding.transform={"offset":[0,0,0],"rotation_deg":[0,0,0],"scale":1.}
+    binding.render_pass="behind_body" if index<3 else "front_body"
+    binding.playback={"mode":"loop","phase":0.0,"period":2.4}
+    result.id="pfx_next_"+str(index)
+    result.name=P.SURFACE_NAMES[index]
+    result.ambient=[binding]
+    result.attachments=[]
+    return result
+
 const P=preload("res://addons/pixelfx/composer/preset.gd")
 const S=preload("sockets.gd")
 const MAX_BYTES=131072
@@ -68,7 +88,7 @@ static func aims(l:Dictionary)->bool:
 
 static func needs_target(p:Dictionary)->bool:
     for l in p.layers:
-        if l.anchor=="target" or aims(l):return true
+        if l.anchor=="target" or aims(l) or l.type in ["flow_fold","front_fold","pressure_debris"]:return true
     return false
 
 static func modern_problem(p:Dictionary)->String:

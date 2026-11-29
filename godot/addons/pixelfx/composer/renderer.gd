@@ -1,6 +1,7 @@
 extends RefCounted
 ## Stateless-at-time evaluation using the existing PixelFX painter and bolt algorithms.
 ## Anchor provider signature: (name: String, time: float) -> Vector2.
+const Surface=preload("energy_surface.gd")
 const P=preload("res://addons/pixelfx/composer/preset.gd")
 const B=preload("res://addons/pixelfx/native/batch.gd")
 const L=preload("res://addons/pixelfx/native/lightning.gd")
@@ -38,6 +39,20 @@ func render(painter,preset: Dictionary,time: float,anchors: Dictionary={},floor_
     trail_segments=0
     organic_segments=0
     field_segments=0
+    var fronts:Array=[]
+    for candidate in preset.layers:
+        if candidate.type!="front_fold" or not candidate.enabled:continue
+        var progress:float=(time-float(candidate.start))/float(candidate.duration)
+        if progress<0. or progress>=1.:continue
+        var key:String=candidate.anchor
+        var t:float=time if candidate.follow else float(candidate.start)
+        var start:=origin(key,t,anchors,provider)+Vector2(candidate.x,candidate.y)
+        var end:=origin("hand" if key=="target" else "target",t,anchors,provider)
+        fronts.append(start.lerp(start.lerp(end,.5),smoothstep(.02,.34,progress)))
+    var contact:Dictionary={}
+    if fronts.size()==2:
+        var distance:float=fronts[0].distance_to(fronts[1])
+        contact={"center":fronts[0].lerp(fronts[1],.5),"force":1.-smoothstep(0.,14.,distance),"paired":distance<14.}
     for i in range(preset.layers.size()):
         var l: Dictionary=preset.layers[i]
         var age: float=time-float(l.start)
@@ -56,6 +71,22 @@ func render(painter,preset: Dictionary,time: float,anchors: Dictionary={},floor_
         var pos: Vector2=origin(l.anchor,time if l.follow else float(l.start),anchors,provider)+Vector2(l.x,l.y)
         var color: int=PAL.from_hex(l.color)
         var seed0: int=R.hash32([int(preset.seed),i])
+        if l.type in P.SURFACES:
+            batch.flush()
+            var sample_time:float=time if l.follow else float(l.start)
+            var other:String="hand" if l.anchor=="target" else "target"
+            var movement:Vector2=origin(l.anchor,sample_time,anchors,provider)-origin(l.anchor,maxf(0.,sample_time-.08),anchors,provider)
+            painter.fade=alpha
+            var end:=origin(other,sample_time,anchors,provider)
+            var light_center:Vector2=contact.get("center",pos) if l.type=="pressure_debris" else pos
+            var aura_size:float=size*.86
+            var emitter=batch.begin(painter)
+            emitter.elliptical_glow(light_center.x,light_center.y,maxf(1.,aura_size),maxf(1.,aura_size*.86),color,glow*alpha*.65)
+            batch.finish()
+            batch.flush()
+            Surface.draw(painter,l,pos,end,movement,u,size,color,seed0,contact)
+            painter.fade=1.
+            continue
         if l.type in P.FIELD_TYPES:
             var field_target: Vector2=origin("target",time if l.follow else float(l.start),anchors,provider)
             var field_batch=batch.begin(painter)

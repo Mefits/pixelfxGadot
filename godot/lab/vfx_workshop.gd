@@ -119,7 +119,7 @@ func _ready() -> void:
     left.size=Vector2(172,475)
     add_child(left)
     _label(left,"ПРЕСЕТЫ")
-    demos=_option(left,["Электроразряд","Кислота","Удар когтем","Вспышка огня","Поток энергии","Электрический шлейф","Живая ткань","Ударная волна","Энергетический луч","Вихрь","Энергетическая сфера","Разлом","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах","Способность: Ember Bolt","Способность: Crescent Rift","Способность: Impact Rush","Способность: Electric Breakthrough","Способность: Solar Beam Lance","Способность: Vortex Comet","Способность: Faultline Breaker","Контакт: Ember Bolt","Контакт: Crescent Rift","Контакт: Impact Rush","Контакт: Electric Breakthrough","Контакт: Solar Beam Lance","Контакт: Vortex Comet","Контакт: Faultline Breaker"],_request_demo)
+    demos=_option(left,["Электроразряд","Кислота","Удар когтем","Вспышка огня","Поток энергии","Электрический шлейф","Живая ткань","Ударная волна","Энергетический луч","Вихрь","Энергетическая сфера","Разлом","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах","Способность: Ember Bolt","Способность: Crescent Rift","Способность: Impact Rush","Способность: Electric Breakthrough","Способность: Solar Beam Lance","Способность: Vortex Comet","Способность: Faultline Breaker","Контакт: Ember Bolt","Контакт: Crescent Rift","Контакт: Impact Rush","Контакт: Electric Breakthrough","Контакт: Solar Beam Lance","Контакт: Vortex Comet","Контакт: Faultline Breaker"] + P.SURFACE_NAMES,_request_demo)
     demos.fit_to_longest_item=false
     demos.clip_text=true
     preset.name=UI.label(preset.name)
@@ -919,6 +919,7 @@ func _process(dt: float) -> void:
         clock=0
         time=minf(time,_effect_duration())
         stage.time=time
+        stage.prepare_surface_preview(preset)
         stage.queue_redraw()
         renderer.render(surface.painter,preset,time,{},128,stage.anchor)
         surface.present()
@@ -927,6 +928,7 @@ func _process(dt: float) -> void:
             compare_stage.sweep=stage.sweep
             compare_stage.bright=stage.bright
             compare_stage.time=time
+            compare_stage.prepare_surface_preview(reference)
             compare_stage.queue_redraw()
             if compare_renderer.accelerated!=renderer.accelerated:
                 compare_renderer.enable_acceleration(renderer.accelerated)

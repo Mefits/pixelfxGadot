@@ -11,6 +11,7 @@ var view=View.new()
 var rig=FK.new()
 var idle=Idle.new()
 var world
+var surface_index:int=-1
 var mode:int=0
 var timing:int=1
 var t:int=0
@@ -58,7 +59,7 @@ func _physics_process(_dt:float)->void:
         return
     if sprite.texture==null:sprite.texture=ImageTexture.create_from_image(image)
     else:sprite.texture.update(image)
-    hud.text="Character VFX | %s | %s | tick %d | CPU %.2f ms\nM legacy/modern   T turn/duel   1-3 timing   Q/W/E first 3 bindings   F wings   A fist\nR reset   Space pause | HP %s | active particles %d"%["modern" if int(view.sidecar.schema)==2 else "legacy","turn" if mode==0 else ["sharp","balanced","heavy"][timing],t,view.render_us/1000.,str(world.actors[1].hp),view.particles]
+    hud.text="Character VFX | %s | %s | tick %d | CPU %.2f ms\nM legacy/modern   N PFX Next   T turn/duel   1-3 timing   Q/W/E first 3 bindings   F wings   A fist\nR reset   Space pause | HP %s | active particles %d"%["modern" if int(view.sidecar.schema)==2 else "legacy","turn" if mode==0 else ["sharp","balanced","heavy"][timing],t,view.render_us/1000.,str(world.actors[1].hp),view.particles]
     t+=1
     if mode==1 and t>=Trace.TICKS:reset()
 func _unhandled_key_input(e:InputEvent)->void:
@@ -70,6 +71,9 @@ func _unhandled_key_input(e:InputEvent)->void:
         return
     if not ready_ok:return
     match e.physical_keycode:
+        KEY_N:
+            surface_index=(surface_index+1)%8
+            if view.configure_sidecar(FxProfile.surface_profile(surface_index)):reset()
         KEY_M:
             var path:String="res://lab/character_vfx/profiles/control_fx.json" if int(view.sidecar.schema)==2 else "res://lab/character_vfx/profiles/modern_demo_fx.json"
             if view.configure_sidecar(FxProfile.load_profile(path)):

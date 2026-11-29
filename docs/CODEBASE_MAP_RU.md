@@ -1,5 +1,7 @@
 # PROJECT N LAB — карта кода для агента
 
+PFX Next (эксперимент) — Composer `energy_surface.gd`, `folded_ribbon.gd` и `local_refraction.gdshader`, каталог `preset.gd::surface_demo`, привязка `character_vfx/profile.gd::surface_profile`. [Авторинг, проверки и материалы](VFX_WORKSHOP.md).
+
 Проверено по `6a41df4` (tag `lab-1.0-unified-foundation`, 29.11.2026). Рабочая ветка: `integration/aura-028-unified`. Один runtime, не несколько движков. Карта — маршрутизатор, не полный каталог файлов; перед изменениями сверять HEAD и реальные callers.
 
 ## 0. Быстрый вход

@@ -1,5 +1,7 @@
 extends RefCounted
-const TYPES=["lightning","sparks","glow","ring","slash","droplets","smoke","trail","tendril","organic_mass","shockwave","beam","vortex","orb","rift"]
+const SURFACES=["membrane","orbit_fold","flow_fold","front_fold","crystal_blade","spirit_hand","lens_core","pressure_debris"]
+const SURFACE_NAMES=["Плазма · факел","Плазма · панцирь","Плазма · орбиты","Кристальный клинок","Призрачная кисть","Разветвлённое течение","Пространственный шов","Встречный удар"]
+const TYPES=["lightning","sparks","glow","ring","slash","droplets","smoke","trail","tendril","organic_mass","shockwave","beam","vortex","orb","rift","membrane","orbit_fold","flow_fold","front_fold","crystal_blade","spirit_hand","lens_core","pressure_debris"]
 const ANCHORS=["origin","hand","target","shoulder_near","elbow_near","shoulder_far","elbow_far"]
 const FOLDER="user://vfx_presets"
 const CURVES=["linear","ease in","ease out","smooth"]
@@ -136,6 +138,14 @@ static func layer(kind: String="sparks") -> Dictionary:
         "smoke":l.color="#87919d";l.size=3.0;l.end_size=9.0;l.speed=18.0;l.end_speed=12.0;l.gravity=-10.0;l.glow=0.0;l.duration=1.4;l.alpha=.6;l.spread=65.0;l.follow=false
         "sparks":l.size=2.0;l.end_size=.5
         "trail":l.anchor="hand";l.duration=1.2;l.size=7.0;l.end_size=.5;l.follow=false;l.trail=trail_defaults()
+    if kind in SURFACES:
+        l.duration=2.4
+        l.size=24.
+        l.end_size=24.
+        l.end_alpha=1.
+        l.angle=0.
+        l.count=4
+        l.speed=64.
     if kind in ORGANIC_TYPES:
         l.organic=organic_defaults()
         l.anchor="hand"
@@ -167,7 +177,36 @@ static func layer(kind: String="sparks") -> Dictionary:
         if kind!="shockwave":
             l.curves={"alpha":[[0.0,0.0],[.12,1.0],[.78,1.0],[1.0,0.0]]}
     return l
+static func surface_demo(index: int) -> Dictionary:
+    # Recipes contain ordinary editable layers, including legacy layers.
+    var recipes=[
+        [["membrane",33,"#fa6335",7,300],["membrane",26,"#ffc450",4,155]],
+        [["membrane",33,"#409b9e",2,40],["membrane",27,"#a3ecd7",3,20],["orbit_fold",23,"#57bacd",3,90]],
+        [["orbit_fold",37,"#8c69d4",3,180],["orbit_fold",28,"#e482c1",3,180]],
+        [["crystal_blade",61,"#56b7cb",1,180]],
+        [["spirit_hand",57,"#c279d1",5,180]],
+        [["flow_fold",14,"#3b9cc4",4,180],["flow_fold",6,"#c4eed7",2,90]],
+        [["lens_core",33,"#9b68cc",5,180]],
+        [["front_fold",13,"#ea8046",3,180],["front_fold",11,"#607bd1",4,180],["pressure_debris",40,"#ffdc9b",32,180]]
+    ]
+    var layers: Array=[]
+    for spec in recipes[index]:
+        var l:=layer(spec[0])
+        l.size=float(spec[1])
+        l.end_size=l.size
+        l.color=spec[2]
+        l.count=spec[3]
+        l.spread=float(spec[4])
+        l.anchor="origin" if index<3 or index==6 else "hand"
+        if index==6:l.x=34.
+        if index==7 and layers.size()==1:l.anchor="target";l.angle=180.
+        if index>=3:l.curves={"alpha":[[0.,0.],[.11,1.],[.80,1.],[1.,0.]]}
+        layers.append(l)
+    return {"schema":1,"name":SURFACE_NAMES[index],"seed":617,"layers":layers}
+
 static func demo(which: int=0) -> Dictionary:
+    var first:=17+ABILITY_ROLES.size()
+    if which>=first and which<first+SURFACE_NAMES.size():return surface_demo(which-first)
     if which>=12 and which<12+AURA_ROLES.size():return aura_demo(AURA_ROLES[which-12])
     if which>=17 and which<17+ABILITY_ROLES.size():
         var role:String=ABILITY_ROLES[which-17]
