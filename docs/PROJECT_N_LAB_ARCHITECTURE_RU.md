@@ -1,12 +1,27 @@
 # PROJECT N LAB — архитектура и состояние интеграции
 
+## PROJECT N LAB 1.0 — Unified Foundation
+
+Единственная рабочая основа последующей разработки — `integration/aura-028-unified`, worktree `unified-native-pixelfx`. Фиксация технологической базы не означает production qualification: 60 FPS, художественная приёмка, расширенная хореография, единый Character asset и consumer gate остаются отдельными критериями. Исторические ветки не удалять.
+
+### Консолидационный аудит и решения (29.11.2026)
+
+- Проверены 32 локальные и 81 удалённая ссылка LAB, 2 локальные и 3 удалённые ссылки Project-N, 20 worktrees; удалённые refs сверены через fetch/ls-remote. Прежние Combat/Unified/QA варианты присутствуют в ancestry или эквивалентных патчах. Исторические лаборатории не требуют повторного merge.
+- Локальный каталог `artifacts/lab-freeze-audit-20261129` в корне workspace содержит полный реестр `branch-disposition.csv`, отчёт, проверенные Git bundles обоих репозиториев и Original, три патча незакоммиченных изменений и три архива браузерного Sandbox. Не удалять исходные worktrees и generated evidence.
+- N-KB: перенесены шесть изменений из `1a8773e`, включая Combat Design, Combat Playtest, Fighting References. Канонический INDEX — в текущей integration branch; старый main — историческая ветка, не источник runtime.
+- Старый dirty patch `character-vfx-contract` (`61271ee`, 19 hunks, пять файлов) разобран полностью: актуальный deferred Batch с transform/order barriers, position-only history sampling, cropped compositing и два независимых Character runtime уже покрывают безопасные части. Старый open-recording batch, window cache (same-tick correction/history eviction/clamping), shallow socket snapshots, возвращаемые mutable Images и повторно используемые изменяемые wing meshes отвергнуты из-за рисков корректности. Исходный патч сохранён; scratch-only buffers, константы топологии и безопасный cache contract — будущий performance backlog, не обязательная интеграция. Не переносить их без parity/ownership/replay tests.
+- Standalone Aura `dce26b5`: сохранена [историческая приёмка](AURA_VFX_028_ACCEPTANCE_RU.md); её отдельный resolver, launcher и CI не переносятся. QA переносить на Unified; прежний harness фактически проверял replay только Energy Bolt, остальные флаги default true не являются доказательством.
+- Сохранить `feature/lab-1.0-motion-handoff` (`8bb8f0f`), `experiment/astra-box2d-handoff` (`a0afd94`), `experiment/astra-box2d-active-attacker` (`2dfa1d3`) как R&D: не авторитетная физика Combat, незакрытые gates. Motion Stylization `0bf8d92` — четыре модуля в Unified; альтернативы Burst/Detached и старые стенды сохранены в ветках. Ранние 092–099c — исторические исследования; 099d доступен в отдельном P studio.
+- Архив Astra `d279ad1` содержит 8 из 27 исходников; исходный ZIP с остальными 19 не найден в доступном workspace. Сохранить ref, искать оригинал отдельно. Не реконструировать исходники. Interactive VFX как отдельный движок не обнаружен; существующие field/organic/stream primitives не означают готовую разрушаемость.
+- Project-N остаётся отдельным consumer; ветки game M6.3/preview и браузерные Sandbox сохранены, но не merged в LAB. Не переносить неподтверждённые gameplay decisions.
+
 ## Текущий кандидат — Unified + Native PixelFX + Aura/Ability 0.28
 
 Рабочая ветка нового этапа: `integration/aura-028-unified`, основание — ранее принятый Native + Unified commit `255787e`. Предыдущая ветка `integration/unified-native-pixelfx` сохраняется неизменной. В этот этап добавлены семь authored Ability profiles, единый resolver через `Combat009.World` / `UnifiedWorld`, casts и root-motion budgets, Character socket/pose bridge, event-driven Aura VFX, Impact Landing для ability hits, расширение VFX Workshop/Catalog и Native C++ light compositor.
 
 Важная граница: боевые контакты, движение, hit/block/miss, launch и snapshot принадлежат authoritative World; Presenter/Character/VFX только читают события и состояние. Fist knockdown остаётся под контролем Unified Combat, ability-hit body reaction — под контролем Impact Landing. Ни второй resolver, ни второй игровой runtime не создаются.
 
-Добавлены отдельные проверки `godot/tests/unified_aura_028.gd` и `.github/workflows/unified-aura-028.yml`. Локальные build, семь способностей, block/miss/trade, rollback/replay, launcher и регрессия Character/Original проверены. Интеграционный тест остаётся красным только по performance gate: p95 до 92.667 мс при бюджете 16.667 мс. Remote CI и художественная приёмка остаются обязательными; зелёные CI предыдущей Native ветки не являются доказательством этого кандидата. Обычный Combat сохраняет Native/Original fist presentation, вход Z использует Composer, обе точки входа используют один World. Полная карта и доказательства — [Aura 0.28 Unified integration](AURA_028_UNIFIED_INTEGRATION_RU.md).
+Добавлены отдельные проверки `godot/tests/unified_aura_028.gd` и `.github/workflows/unified-aura-028.yml`. Локальные build, семь способностей, block/miss/trade, rollback/replay, launcher и регрессия Character/Original проверены. Интеграционный тест остаётся красным только по performance gate: исходный p95 до 92.667 мс, после локальной оптимизации до 49.045 мс при бюджете 16.667 мс. Remote CI и художественная приёмка остаются обязательными; зелёные CI предыдущей Native ветки не являются доказательством этого кандидата. Обычный Combat сохраняет Native/Original fist presentation, вход Z использует Composer, обе точки входа используют один World. Полная карта и доказательства — [Aura 0.28 Unified integration](AURA_028_UNIFIED_INTEGRATION_RU.md).
 
 ## Интеграционный кандидат Native PixelFX
 
@@ -300,7 +315,7 @@ Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полнос�
 
 ## 11. Project-N consumer gate
 
-Текущий `Project-N` checkout: branch `main`, HEAD `afaa9ef`, tracked worktree clean. Его `AGENTS.md` определяет LAB как внешнюю R&D платформу и игру как consumer. `Project-N` сейчас использует собственный 120 Hz игровой цикл; LAB Combat рассчитан на 60 Hz. Частоты нельзя менять или считать взаимозаменяемыми автоматически.
+На момент аудита `Project-N` checkout: branch `main`, HEAD `8f75023`, локальная правка AGENTS.md сохранена отдельно; `local/n-integration` — `afaa9ef`. Его `AGENTS.md` определяет LAB как внешнюю R&D платформу и игру как consumer. `Project-N` сейчас использует собственный 120 Hz игровой цикл; LAB Combat рассчитан на 60 Hz. Частоты нельзя менять или считать взаимозаменяемыми автоматически.
 
 Пока нет принятого LAB release contract и production import в Project-N. Перед интеграцией необходимы:
 
@@ -336,7 +351,7 @@ Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полнос�
 
 ## 13. Правила разработки и Git
 
-- Все production изменения остаются в `pixelfxGadot`, в существующей ветке `local/project-n-lab` и текущем интеграционном worktree `unified-010`.
+- Все новые production изменения LAB остаются в `pixelfxGadot`, исходная ветка `integration/aura-028-unified`, worktree `unified-native-pixelfx`. `local/project-n-lab` и `unified-010` — исторический checkpoint.
 - Не переписывать Combat resolver ради архитектурной чистоты. Не создавать второй Character skeleton, второй Motion player или второй VFX runtime.
 - Любой presentation adapter читает authoritative world state/events; он не создаёт боевые casts и не меняет snapshot.
 - Сначала проверять существующие primitives/runtime и reuse их; не портировать один и тот же эффект/алгоритм повторно.

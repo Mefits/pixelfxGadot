@@ -1,7 +1,7 @@
 extends Node2D
 const UI=preload("res://lab/ui_ru.gd")
 ## Launcher only. No effect renderer, pool or simulation created until a lab opens.
-const VERSION="Unified Runtime"
+const VERSION="1.0 Unified Foundation"
 const VIEW=preload("res://lab/library_view.gd")
 var view_state=VIEW.new()
 var scope:OptionButton

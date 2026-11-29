@@ -94,6 +94,21 @@ jobs:
           Set-Content -Path (Join-Path $exe.DirectoryName "godot.cmd") -Value ('@"' + $exe.FullName + '" %*')
           $exe.DirectoryName >> $env:GITHUB_PATH
       - run: godot --headless --path godot --editor --import
+      - name: SpatialLoft exact raster and crop parity
+        if: github.ref == 'refs/heads/integration/aura-028-unified'
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'reports/spatial-raster'
+          godot --headless --path godot --audio-driver Dummy --script res://tests/spatial_raster_002.gd -- "$out"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $m = Get-Content (Join-Path $out 'metrics.json') -Raw | ConvertFrom-Json
+          if ($m.failures.Count -ne 0 -or $m.parity_cases -ne 52 -or $m.crop_cases -ne 16) { throw 'SpatialLoft parity not established' }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && github.ref == 'refs/heads/integration/aura-028-unified' }}
+        with:
+          name: spatial-raster-${{ runner.os }}
+          path: reports/spatial-raster/
+          if-no-files-found: ignore
       - run: node tools/make_native_effects_fixture.mjs
       - run: godot --headless --path godot --script res://tests/native_batch_validation.gd
       - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp

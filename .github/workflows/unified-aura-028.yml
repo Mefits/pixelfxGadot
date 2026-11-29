@@ -20,6 +20,7 @@ on:
       - 'native_cpp/aura_kernel.hpp'
       - 'godot/tests/unified_aura_028.gd'
       - 'godot/tests/creature_launcher.gd'
+      - 'godot/tests/creature_vfx_visual.gd'
       - 'tools/build_original_runtime.mjs'
       - 'tools/unified_aura_028_media.py'
       - 'package.json'
@@ -46,7 +47,7 @@ jobs:
         run: |
           pip install scons pillow
           npm install --no-package-lock --no-audit --no-fund
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1-mesa-dri
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb xauth libgl1-mesa-dri libglx-mesa0 libegl1
       - name: Bundle the locked Original PixelFX library
         run: node tools/build_original_runtime.mjs
       - name: Build Native PixelFX, Body, Aura and Original C++ extension
@@ -60,6 +61,7 @@ jobs:
           mkdir -p godot/.godot aura-028-results
           echo res://addons/pixelfx/pixelfx.gdextension > godot/.godot/extension_list.cfg
       - name: Import the combined Godot project
+        id: import_godot
         shell: bash
         run: |
           set -euo pipefail
@@ -74,6 +76,25 @@ jobs:
           grep -q 'Unified Aura 0.28 failures: 0' aura-028-results/engine.log
           test -s aura-028-results/metrics.json
           test -s aura-028-results/manifest.json
+      - name: Graphical Aura and Ability Workshop acceptance
+        if: ${{ !cancelled() && steps.import_godot.outcome == 'success' }}
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+          MESA_GL_VERSION_OVERRIDE: '3.3'
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/workshop-user-data"
+          mkdir -p "$XDG_DATA_HOME" aura-028-results/workshop
+          timeout 240s xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path godot --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/creature_vfx_visual.gd -- "$PWD/aura-028-results/workshop" 2>&1 | tee aura-028-results/workshop.log
+          if grep -E 'SCRIPT ERROR|ERROR:|Parse Error|Failed to load script' aura-028-results/workshop.log; then exit 1; fi
+          grep -q 'VFX workshop GL failures: 0' aura-028-results/workshop.log
+          for role in charge cast hit block miss; do test -s "aura-028-results/workshop/vfx-aura-$role.png"; done
+          for role in bolt blade dash electric beam vortex wave; do
+            test -s "aura-028-results/workshop/vfx-ability-$role.png"
+            test -s "aura-028-results/workshop/vfx-ability-hit-$role.png"
+          done
       - name: Encode and decode-verify 60 FPS clips
         if: ${{ always() && hashFiles('aura-028-results/manifest.json') != '' && hashFiles('aura-028-results/metrics.json') != '' }}
         run: python tools/unified_aura_028_media.py --input aura-028-results

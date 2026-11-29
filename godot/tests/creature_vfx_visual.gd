@@ -1,6 +1,7 @@
 extends SceneTree
 const S=preload("res://lab/vfx_workshop.tscn")
 const P=preload("res://addons/pixelfx/composer/preset.gd")
+const B=preload("res://addons/creature/vfx_bindings.gd")
 var failures: int=0
 func _initialize() -> void:call_deferred("_run")
 func check(ok: bool,msg: String) -> void:
@@ -46,8 +47,9 @@ func _run() -> void:
     await process_frame
     check(scene.renderer.active_layers>=2 and scene.renderer.batch.accelerated_calls>0,"Rendered edited effect")
     check(scene.timeline.get_global_rect().end.y<=540 and scene.list.get_global_rect().end.x<=194 and scene.perf.get_global_rect().end.x<=686,"Workshop fits screen")
-    var dir: String=ProjectSettings.globalize_path("res://../reports")
-    DirAccess.make_dir_recursive_absolute(dir)
+    var args:=OS.get_cmdline_user_args()
+    var dir:String=ProjectSettings.globalize_path(args[0]) if args.size()>0 else ProjectSettings.globalize_path("res://../reports")
+    check(DirAccess.make_dir_recursive_absolute(dir)==OK,"Create Workshop capture directory")
     await RenderingServer.frame_post_draw
     check(root.get_texture().get_image().save_png(dir.path_join("vfx-workshop.png"))==OK,"Capture VFX")
     scene._select_demo(5)
@@ -78,6 +80,93 @@ func _run() -> void:
         check(is_equal_approx(float(scene.preset.layers[0].field.thickness),4.0),"Field inspector")
         await RenderingServer.frame_post_draw
         check(root.get_texture().get_image().save_png(dir.path_join("vfx-"+P.FIELD_TYPES[i]+".png"))==OK,"Capture field")
+    check(scene.binding_role.item_count==B.ROLES.size(),"Aura roles visible in Workshop binding selector")
+    check(scene.demos.item_count==12+P.AURA_ROLES.size()+P.ABILITY_ROLES.size(),"All Aura and ability demos exposed")
+    var aura_names=["charge","cast","hit","block","miss"]
+    for i in range(P.AURA_ROLES.size()):
+        scene._select_demo(12+i)
+        scene._seek(P.duration(scene.preset)*.42)
+        await process_frame
+        await process_frame
+        check(P.valid(scene.preset) and scene.renderer.active_layers>0,"Aura demo visible "+P.AURA_ROLES[i])
+        if i==0:check(scene.renderer.particles>0,"Aura charge particles")
+        if i==1:check(scene.stage.moving and scene.renderer.trail_segments>0,"Aura cast trail follows moving anchor")
+        if i==2:check(scene.renderer.field_segments>0 and scene.renderer.organic_segments>0,"Aura impact field and arcs")
+        await RenderingServer.frame_post_draw
+        check(root.get_texture().get_image().save_png(dir.path_join("vfx-aura-"+aura_names[i]+".png"))==OK,"Capture Aura demo "+P.AURA_ROLES[i])
+    var ability_names=["bolt","blade","dash","electric","beam","vortex","wave"]
+    var ability_seek=[.66,.27,.15,.78,.48,.62,.48]
+    for i in range(ability_names.size()):
+        scene._select_demo(17+i)
+        var has_trail:bool=false
+        for layer in scene.preset.layers:
+            if layer.type=="trail":has_trail=true
+        check(scene.stage.moving==has_trail and scene.stage.sweep==has_trail,"Ability preview movement matches trail presence "+ability_names[i])
+        if has_trail:
+            check(scene.stage.anchor("hand",.1)!=scene.stage.anchor("hand",.3),"Ability trail anchor actually moves "+ability_names[i])
+        scene._seek(ability_seek[i])
+        await process_frame
+        await process_frame
+        check(P.valid(scene.preset) and scene.renderer.active_layers>0,"Ability Composer demo visible "+ability_names[i])
+        if ability_names[i] in ["bolt","vortex"]:check(scene.renderer.field_segments>0 and scene.renderer.trail_segments>0,"Orb/vortex trajectory fields and trail "+ability_names[i])
+        if ability_names[i] in ["blade","beam","wave"]:check(scene.renderer.field_segments>0,"Ability field geometry "+ability_names[i])
+        if ability_names[i]=="electric":check(scene.renderer.trail_segments>0 and scene.renderer.active_layers>=5,"Electric Breakthrough phase layers and trail")
+        if ability_names[i]=="dash":
+            check(scene.renderer.organic_segments>0,"Impact rush tendrils")
+            scene._seek(.32)
+            await process_frame
+            await process_frame
+            check(scene.renderer.trail_segments>0,"Impact rush motion trail")
+        await RenderingServer.frame_post_draw
+        check(root.get_texture().get_image().save_png(dir.path_join("vfx-ability-"+ability_names[i]+".png"))==OK,"Capture ability preset "+ability_names[i])
+    for i in range(7):
+        scene._select_demo(24+i)
+        scene._seek(.04)
+        await process_frame
+        await process_frame
+        check(P.valid(scene.preset) and scene.renderer.active_layers>0,"Ability impact Composer preset visible "+ability_names[i])
+        await RenderingServer.frame_post_draw
+        check(root.get_texture().get_image().save_png(dir.path_join("vfx-ability-hit-"+ability_names[i]+".png"))==OK,"Capture ability impact "+ability_names[i])
+    # Preserve any prior binding file, including its exact bytes. The CI
+    # invocation also uses isolated user data for all Workshop writes.
+    var prior_binding_exists:bool=FileAccess.file_exists(B.PATH)
+    var prior_binding_bytes:PackedByteArray=FileAccess.get_file_as_bytes(B.PATH) if prior_binding_exists else PackedByteArray()
+    var prior_binding_bank:Dictionary=scene.binding_bank.duplicate(true)
+    var aura_role_index:int=B.ROLES.find("aura_hit")
+    scene.binding_role.select(aura_role_index)
+    scene.preset=P.aura_demo("aura_hit")
+    scene._bind_current()
+    check(scene.binding_bank.has("aura_hit") and scene.binding_info.text.contains("Aura Confirmed Impact"),"Bind Aura impact event role")
+    check(B.load_bank().has("aura_hit"),"Aura impact binding persisted")
+    scene._select_demo(0)
+    scene._load_bound()
+    check(scene.preset==P.aura_demo("aura_hit"),"Aura impact preset data restored")
+    check(scene.preset.name=="Aura Confirmed Impact","Load bound Aura impact preset")
+    scene._unbind_current()
+    check(not scene.binding_bank.has("aura_hit") and not B.load_bank().has("aura_hit"),"Unbind Aura impact event role")
+    var ability_hit_role:int=B.ROLES.find("ability_hit_electric")
+    scene.binding_role.select(ability_hit_role)
+    scene.preset=P.ability_demo("electric",true)
+    scene._bind_current()
+    check(scene.binding_bank.has("ability_hit_electric"),"Bind Electric Breakthrough contact role")
+    check(B.load_bank().has("ability_hit_electric"),"Ability contact binding persisted")
+    scene._select_demo(0)
+    scene._load_bound()
+    check(scene.preset==P.ability_demo("electric",true),"Ability contact preset data restored")
+    check(scene.preset.name=="Electric Breakthrough · Contact","Load bound ability contact preset")
+    scene._unbind_current()
+    check(not scene.binding_bank.has("ability_hit_electric") and not B.load_bank().has("ability_hit_electric"),"Unbind ability contact role")
+    if prior_binding_exists:
+        var restore_file:=FileAccess.open(B.PATH,FileAccess.WRITE)
+        check(restore_file!=null,"Restore previous binding file")
+        if restore_file!=null:
+            restore_file.store_buffer(prior_binding_bytes)
+            restore_file.close()
+            check(FileAccess.get_file_as_bytes(B.PATH)==prior_binding_bytes,"Previous binding file restored byte-for-byte")
+    elif FileAccess.file_exists(B.PATH):
+        check(DirAccess.remove_absolute(ProjectSettings.globalize_path(B.PATH))==OK,"Remove test-created binding file")
+    scene.binding_bank=prior_binding_bank
+    scene._binding_sync()
     scene._select_demo(0)
     scene._seek(.3)
     await process_frame

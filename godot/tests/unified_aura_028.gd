@@ -10,7 +10,9 @@ const Composite=preload("res://addons/pixelfx/native/image_composite.gd")
 const Painter=preload("res://addons/pixelfx/native/painter.gd")
 const Renderer=preload("res://addons/pixelfx/composer/renderer.gd")
 const FRAMES:int=180
-const REPLAY_TICK:int=90
+const REPLAY_TICK:int=Trace.CAST_TICK
+const CombatBase=preload("res://lab/combat_study_001/world.gd")
+const Air=preload("res://lab/combat_study_004/air.gd")
 
 var failures:int=0
 var app
@@ -146,6 +148,68 @@ func find_hit_gap(action:String)->float:
                 return gap
     return -1.0
 
+# Probe the actual event's directional preset independently on the same
+# art canvas and camera transform that the integrated renderer used at contact.
+func impact_mask(presenter,event:Dictionary,canvas:Dictionary)->Dictionary:
+    var role:String=presenter._ability_event_role(event)
+    var visual:Dictionary=presenter.event_visual(event,presenter.bank[role],2,canvas.offset)
+    var paint=Painter.new(int(canvas.width),int(canvas.height))
+    var anchors:Dictionary={"origin":visual.point,"hand":visual.point,"target":visual.point}
+    presenter.renderer.render(paint,visual.preset,0.0,anchors,float(canvas.floor_y),Callable(),false)
+    var mask:=PackedByteArray()
+    mask.resize(int(canvas.width)*int(canvas.height))
+    var pixels:int=0
+    for i in mask.size():
+        if paint.color[i]!=0 or paint.light[i]!=0:
+            mask[i]=1
+            pixels+=1
+    return {"mask":mask,"point":visual.point,"normal":visual.normal,"seed":int(visual.preset.seed),"pixels":pixels}
+
+func mask_overlap(a:PackedByteArray,b:PackedByteArray)->float:
+    var count_a:int=0
+    var count_b:int=0
+    var intersection:int=0
+    for i in mini(a.size(),b.size()):
+        if a[i]!=0:count_a+=1
+        if b[i]!=0:count_b+=1
+        if a[i]!=0 and b[i]!=0:intersection+=1
+    var denominator:int=mini(count_a,count_b)
+    return float(intersection)/float(denominator) if denominator>0 else 1.0
+
+# Impact Rush uses Combat009's authoritative travel ledger, not the
+# standalone prototype's separate World. No rendering or timing here.
+func check_rush_spacing(gap:float,both:bool)->Dictionary:
+    setup_scene(gap)
+    var world=app.world
+    var initial_gap:float=world.root_x(1)-world.root_x(0)
+    var min_gap:float=initial_gap
+    for t in FRAMES:
+        var pair:Array=Trace.ability_commands(t,"trade" if both else "hit","impact_dash")
+        world.step(pair[0],pair[1])
+        min_gap=minf(min_gap,world.root_x(1)-world.root_x(0))
+    var travel:Array=[-1.0,-1.0]
+    for row in world.full_dash_travel:
+        travel[int(row[1])]=float(row[2])
+    var hits:int=0
+    var outcomes:int=0
+    for event in world.contacts:
+        if str(event.get("attack",""))!="impact_dash":continue
+        outcomes+=1
+        if str(event.get("result",""))=="hit":hits+=1
+    # Combat004 reserves Air.GAP (26), which is stricter than the physical pushbox (14).
+    var free_lane:float=maxf(0.0,initial_gap-Air.GAP)
+    var budget:float=minf(float(Profiles.DATA.impact_dash.movement.distance),free_lane*(0.5 if both else 1.0))
+    check(min_gap>=CombatBase.PUSH_GAP-.001,"Impact Rush preserves authoritative pushbox")
+    check(float(travel[0])>=0.0 and float(travel[0])<=budget+.001,"Impact Rush respects authored/free-lane travel budget")
+    if budget>.001:check(float(travel[0])>0.0,"Impact Rush actually consumes available lane")
+    if both:
+        check(float(travel[1])>=0.0 and float(travel[1])<=budget+.001,"Simultaneous Impact Rush shares free lane")
+        check(outcomes==2,"Both simultaneous Impact Rush casts resolve")
+    else:
+        check(outcomes==1,"Close Impact Rush resolves exactly once")
+        if budget>.001:check(hits==1,"Close Impact Rush with available movement hits")
+    return {"both":both,"initial_gap":initial_gap,"min_gap":min_gap,"travel":travel,"per_slot_budget":budget,"hits":hits,"outcomes":outcomes}
+
 func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_action:String="",mirror:bool=false,replay:bool=false)->Dictionary:
     setup_scene(gap)
     var world=app.world
@@ -182,10 +246,14 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
     var landing_x:Array=[0.0,0.0]
     var post_landing_slide:Array=[0.0,0.0]
     var movement_seen:bool=false
-    var parity_checked:bool=false
+    var parity_checks:int=0
     var parity_ok:bool=false
-    var world_snapshot:PackedByteArray
-    var view_snapshot:PackedByteArray
+    var replay_checks:int=0
+    var snapshots:Dictionary={}
+    var replay_ticks:Array=[REPLAY_TICK,REPLAY_TICK+1]
+    # Retain the previous late restore coverage for the original two cases.
+    if (action=="energy_bolt" and scenario=="hit") or scenario=="trade":replay_ticks.append(90)
+    var trade_canvas:Dictionary={}
     var tail_inputs:Array=[]
     var tail_world_after:Array=[]
     var tail_pixel_hashes:Array=[]
@@ -194,9 +262,8 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
     var interaction:Dictionary=Profiles.DATA[action].interaction
     for t in FRAMES:
         var pair:Array=Trace.ability_commands(t,scenario,action,other_action,mirror)
-        if replay and t==REPLAY_TICK:
-            world_snapshot=world.save()
-            view_snapshot=view.save_presentation()
+        if replay and replay_ticks.has(t):
+            snapshots[t]={"world":world.save(),"view":view.save_presentation()}
         if replay and t>=REPLAY_TICK:
             tail_inputs.append(pair.duplicate(true))
         var started:int=Time.get_ticks_usec()
@@ -216,8 +283,8 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
                 "block":block_count+=1
                 "parry":parry_count+=1
                 "miss":miss_count+=1
-        var verify_native_parity:bool=action=="energy_bolt" and scenario=="hit" and hit_count>0 and not parity_checked
-        view.presenter.verify_compositor=verify_native_parity
+        # The measured pass always uses the normal accelerated renderer.
+        view.presenter.verify_compositor=false
         sim_times.append(sim_us)
         var after_step:PackedByteArray=world.save()
         started=Time.get_ticks_usec()
@@ -238,12 +305,14 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
         if image!=null:
             check(image.get_size()==Vector2i(792,420),"Unified Aura output keeps the 792x420 extended canvas")
             check(after_step==world.save(),"Aura presentation does not mutate the authoritative world: "+action)
-            if replay and t>=REPLAY_TICK:
-                tail_world_after.append(after_step)
-                tail_pixel_hashes.append(digest(image.get_data()))
+            if scenario=="trade" and hit_count==2 and trade_canvas.is_empty():
+                trade_canvas={"width":view.presenter.art_width,"height":view.presenter.art_height,"floor_y":view.presenter.floor_y,"offset":view.offset()}
             if capture:
                 var save_error:Error=image.save_png(frame_dir.path_join("frame_%03d.png"%t))
                 check(save_error==OK,"Capture frame "+action+" "+str(t))
+        if replay and t>=REPLAY_TICK:
+            tail_world_after.append(after_step)
+            tail_pixel_hashes.append(digest(image.get_data()) if image!=null else "")
         max_events=maxi(max_events,view.presenter.active_events.size())
         max_tracks=maxi(max_tracks,view.presenter.ability_tracks.size())
         max_layers=maxi(max_layers,int(view.presenter.active_layers))
@@ -285,32 +354,46 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
         if action=="impact_dash":
             for movement in world.full_dash_travel:
                 if int(movement[1])==0 and float(movement[2])>0.1:movement_seen=true
-        if verify_native_parity:
-            if image!=null:
-                check(view.presenter.compositor!=null and view.presenter.compositor.has_method("add_light_scaled"),"Native light compositor is available")
-                check(view.presenter.native_compositor_used,"Native light compositor is exercised by the integrated frame")
-                parity_ok=view.presenter.last_composite_parity
-                check(parity_ok,"Native and scalar Aura/Ability compositor outputs match byte-for-byte")
-            view.presenter.verify_compositor=false
-            parity_checked=true
-        if replay and t>=REPLAY_TICK:
-            # State and pixel hashes are retained for deterministic presentation replay.
-            pass
-    var replay_ok:bool=true
+    var replay_ok:bool=false
     if replay:
-        check(not world_snapshot.is_empty() and not view_snapshot.is_empty(),"World and presentation snapshots captured")
-        world.restore(world_snapshot)
-        var restored:bool=view.restore_presentation(view_snapshot)
-        check(restored,"Aura presentation snapshot accepts matching profile/bank signatures")
-        for i in tail_inputs.size():
-            var pair:Array=tail_inputs[i]
-            world.step(pair[0],pair[1])
-            var replay_state:PackedByteArray=world.save()
-            var replay_image:Image=view.render(world)
-            var same_state:bool=replay_state==tail_world_after[i]
-            var same_pixels:bool=replay_image!=null and digest(replay_image.get_data())==tail_pixel_hashes[i]
-            replay_ok=replay_ok and same_state and same_pixels
-        check(replay_ok,"Aura and ability VFX restore/replay is deterministic")
+        replay_ok=snapshots.size()==replay_ticks.size() and tail_inputs.size()==FRAMES-REPLAY_TICK and tail_world_after.size()==tail_inputs.size() and tail_pixel_hashes.size()==tail_inputs.size()
+        check(replay_ok,"Complete replay inputs, snapshots and reference frames: "+action+"/"+scenario)
+        parity_ok=true
+        if replay_ok:
+            for at in replay_ticks:
+                var snapshot:Dictionary=snapshots[at]
+                if snapshot.world.is_empty() or snapshot.view.is_empty():
+                    replay_ok=false
+                    continue
+                world.restore(snapshot.world)
+                var restored:bool=view.restore_presentation(snapshot.view)
+                check(restored,"Restore Aura snapshot: "+action+"/"+scenario+" tick "+str(at))
+                if not restored:
+                    replay_ok=false
+                    continue
+                # Verify native/scalar light on every active frame of the first
+                # replay only. All expensive scalar work is outside timing.
+                for i in range(int(at)-REPLAY_TICK,tail_inputs.size()):
+                    var pair:Array=tail_inputs[i]
+                    world.step(pair[0],pair[1])
+                    var replay_state:PackedByteArray=world.save()
+                    view.presenter.verify_compositor=at==REPLAY_TICK
+                    var replay_image:Image=view.render(world)
+                    var same_state:bool=replay_state==tail_world_after[i] and world.save()==replay_state
+                    var same_pixels:bool=replay_image!=null and not str(tail_pixel_hashes[i]).is_empty() and digest(replay_image.get_data())==tail_pixel_hashes[i]
+                    replay_ok=replay_ok and same_state and same_pixels
+                    replay_checks+=1
+                    if at==REPLAY_TICK and view.presenter.active_layers>0:
+                        var native_used:bool=view.presenter.native_compositor_used
+                        if native_used:parity_checks+=1
+                        parity_ok=parity_ok and native_used and view.presenter.last_composite_parity
+                    view.presenter.verify_compositor=false
+        var expected_replay_checks:int=0
+        for at in replay_ticks:expected_replay_checks+=FRAMES-int(at)
+        replay_ok=replay_ok and replay_checks==expected_replay_checks and replay_checks>0
+        parity_ok=parity_ok and parity_checks>0
+        check(replay_ok,"Aura state and pixel replay: "+action+"/"+scenario)
+        check(parity_ok,"Active native/scalar light parity: "+action+"/"+scenario)
     var trade_events:Array=[]
     if scenario=="trade":
         for event in world.contacts:
@@ -321,6 +404,13 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
     var trade_normals_present:bool=false
     var trade_normal_dot:float=1.0
     var trade_center_distance:float=0.0
+    var trade_masks_checked:bool=false
+    var trade_masks_ok:bool=false
+    var trade_mask_overlap:float=1.0
+    var trade_mask_pixels:Array=[0,0]
+    var trade_mask_seeds:Array=[0,0]
+    var trade_visual_center_distance:float=0.0
+    var trade_visual_normal_dot:float=1.0
     if trade_events.size()>=2:
         var event_a:Dictionary=trade_events[0]
         var event_b:Dictionary=trade_events[1]
@@ -335,6 +425,20 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
         trade_normals_present=bool(event_a.get("normal_present",false)) and bool(event_b.get("normal_present",false))
         trade_normal_dot=normal_a.dot(normal_b)
         trade_center_distance=point_a.distance_to(point_b)
+        if trade_same_tick and not trade_canvas.is_empty():
+            var mask_a:Dictionary=impact_mask(view.presenter,event_a,trade_canvas)
+            var mask_b:Dictionary=impact_mask(view.presenter,event_b,trade_canvas)
+            trade_masks_checked=true
+            trade_mask_overlap=mask_overlap(mask_a.mask,mask_b.mask)
+            trade_mask_pixels=[mask_a.pixels,mask_b.pixels]
+            trade_mask_seeds=[mask_a.seed,mask_b.seed]
+            var visual_a:Vector2=mask_a.point
+            var visual_b:Vector2=mask_b.point
+            var visual_normal_a:Vector2=mask_a.normal
+            var visual_normal_b:Vector2=mask_b.normal
+            trade_visual_center_distance=visual_a.distance_to(visual_b)
+            trade_visual_normal_dot=visual_normal_a.dot(visual_normal_b)
+            trade_masks_ok=trade_visual_center_distance>=12.0 and trade_visual_normal_dot<=-.9 and mask_a.seed!=mask_b.seed and int(mask_a.pixels)>0 and int(mask_b.pixels)>0 and trade_mask_overlap<.55
     var result:Dictionary={
         "action":action,"scenario":scenario,"gap":gap,"frames":FRAMES,"captured":capture,
         "hits":hit_count,"blocks":block_count,"parries":parry_count,"misses":miss_count,
@@ -347,12 +451,16 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
         "max_entities":max_entities,"max_airborne_height":max_airborne,"max_projectile_arc":max_arc_height,
         "max_wave_travel":max_wave_travel,"projectile_released":projectile_released,
         "beam_active":beam_active,"blade_active":blade_active,"wave_grounded":wave_grounded,
-        "reaction_seen":reaction_seen,"movement_seen":movement_seen,"native_scalar_parity":parity_ok,
-        "replay_ok":replay_ok,"reaction_phases_by_slot":reaction_phases,
+        "reaction_seen":reaction_seen,"movement_seen":movement_seen,
+        "native_scalar_parity_executed":parity_checks>0,"native_scalar_parity_checks":parity_checks,"native_scalar_parity":parity_ok,
+        "replay_executed":replay_checks>0,"replay_checks":replay_checks,"replay_ticks":replay_ticks if replay else [],"replay_ok":replay_ok,"reaction_phases_by_slot":reaction_phases,
         "airborne_samples_by_slot":airborne_samples,"landed_by_slot":landed_by_slot,
         "post_landing_slide_by_slot":post_landing_slide,"trade_same_tick":trade_same_tick,
         "trade_ids_distinct":trade_ids_distinct,"trade_normals_present":trade_normals_present,
-        "trade_normal_dot":trade_normal_dot,"trade_center_distance":trade_center_distance
+        "trade_normal_dot":trade_normal_dot,"trade_center_distance":trade_center_distance,
+        "trade_masks_checked":trade_masks_checked,"trade_masks_ok":trade_masks_ok,"trade_mask_overlap":trade_mask_overlap,
+        "trade_mask_pixels":trade_mask_pixels,"trade_mask_seeds":trade_mask_seeds,
+        "trade_visual_center_distance":trade_visual_center_distance,"trade_visual_normal_dot":trade_visual_normal_dot
     }
     var timing:Dictionary={}
     for key in profile:
@@ -408,8 +516,7 @@ func _run()->void:
         var gap:float=find_hit_gap(action)
         check(gap>0.0,"Reachable hit lane for "+action)
         if gap<=0.0:continue
-        var replay:bool=action=="energy_bolt"
-        var result:Dictionary=run_scenario(action,"hit",gap,true,"",false,replay)
+        var result:Dictionary=run_scenario(action,"hit",gap,true,"",false,true)
         results.append(result)
         check(int(result.hits)>0,"Unified resolver confirms hit for "+action)
         check(int(result.max_vfx_events)>0 and int(result.max_ability_tracks)>0,"Aura/ability VFX tracks render for "+action)
@@ -431,13 +538,13 @@ func _run()->void:
         if action=="energy_blade":check(bool(result.blade_active),"Crescent Rift uses a swept blade")
 
     var bolt_gap:float=find_hit_gap("energy_bolt")
-    var block_result:Dictionary=run_scenario("energy_bolt","block",bolt_gap,false)
+    var block_result:Dictionary=run_scenario("energy_bolt","block",bolt_gap,false,"",false,true)
     results.append(block_result)
     check(int(block_result.blocks)>0 and int(block_result.hits)==0,"Guard resolves the ability as a block")
-    var miss_result:Dictionary=run_scenario("vortex_orb","miss",160.0,false)
+    var miss_result:Dictionary=run_scenario("vortex_orb","miss",160.0,false,"",false,true)
     results.append(miss_result)
     check(int(miss_result.misses)>0 and int(miss_result.hits)==0,"Out-of-range projectile resolves as a miss")
-    var trade_result:Dictionary=run_scenario("electric_breakthrough","trade",52.0,true,"electric_breakthrough",true)
+    var trade_result:Dictionary=run_scenario("electric_breakthrough","trade",52.0,true,"electric_breakthrough",true,true)
     results.append(trade_result)
     check(int(trade_result.hits)==2 and bool(trade_result.trade_same_tick),"Simultaneous Electric Breakthrough abilities resolve on the same tick")
     check(bool(trade_result.trade_ids_distinct) and bool(trade_result.trade_normals_present) and float(trade_result.trade_normal_dot)<=-.9,"Simultaneous ability contacts preserve distinct entities and opposite contact normals")
@@ -445,9 +552,17 @@ func _run()->void:
     check(int(trade_result.airborne_samples_by_slot[0])>0 and int(trade_result.airborne_samples_by_slot[1])>0 and bool(trade_result.landed_by_slot[0]) and bool(trade_result.landed_by_slot[1]),"Both simultaneous heavy hits launch and land independently")
     check(trade_result.reaction_phases_by_slot[0].has("DOWN") and trade_result.reaction_phases_by_slot[1].has("DOWN") and trade_result.reaction_phases_by_slot[0].has("RECOVER") and trade_result.reaction_phases_by_slot[1].has("RECOVER"),"Both simultaneous Impact Landing reactions reach DOWN and RECOVER")
     check(float(trade_result.post_landing_slide_by_slot[0])>=1.0 and float(trade_result.post_landing_slide_by_slot[1])>=1.0,"Both simultaneous heavy reactions preserve post-landing slide")
-    for result in results:total_frame_p95=maxf(total_frame_p95,float(result.p95_frame_ms))
+    check(bool(trade_result.trade_masks_checked) and bool(trade_result.trade_masks_ok),"Simultaneous Electric Breakthrough impacts have independent directional raster masks")
+    check(results.size()==Profiles.ACTIONS.size()+3,"All seven abilities plus block, miss and trade exercised")
+    for result in results:
+        check(bool(result.replay_executed) and bool(result.replay_ok),"Actual replay verified: "+str(result.action)+"/"+str(result.scenario))
+        check(bool(result.native_scalar_parity_executed) and bool(result.native_scalar_parity),"Actual native/scalar parity verified: "+str(result.action)+"/"+str(result.scenario))
+        total_frame_p95=maxf(total_frame_p95,float(result.p95_frame_ms))
     check(total_frame_p95<=16.667,"Aura + ability 95th-percentile simulation/render budget stays within 60 FPS")
 
+    var rush_gap:float=find_hit_gap("impact_dash")
+    var rush_spacing:Array=[check_rush_spacing(Air.GAP,false),check_rush_spacing(Air.GAP+6.0,false),check_rush_spacing(maxf(rush_gap,Air.GAP+6.0),true)] if rush_gap>0.0 else []
+    check(rush_spacing.size()==3,"Close and simultaneous Impact Rush spacing probes executed")
     var manifest:Dictionary={"frames_per_scenario":FRAMES,"scenarios":[]}
     for result in results:
         if bool(result.get("captured",false)):manifest.scenarios.append(str(result.action)+"-"+str(result.scenario))
@@ -456,7 +571,7 @@ func _run()->void:
     if manifest_file!=null:
         manifest_file.store_string(JSON.stringify(manifest,"  "))
         manifest_file.close()
-    var metrics:Dictionary={"candidate":"Unified Aura + Ability 0.28","frames_per_scenario":FRAMES,"actions":Profiles.ACTIONS,"results":results,"p95_frame_ms_max":total_frame_p95,"failures":failures}
+    var metrics:Dictionary={"candidate":"Unified Aura + Ability 0.28","frames_per_scenario":FRAMES,"actions":Profiles.ACTIONS,"results":results,"p95_frame_ms_max":total_frame_p95,"rush_spacing":rush_spacing,"failures":failures}
     var file:=FileAccess.open(output_dir.path_join("metrics.json"),FileAccess.WRITE)
     check(file!=null,"Write integrated Aura metrics")
     if file!=null:

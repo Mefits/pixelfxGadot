@@ -126,6 +126,13 @@ The interrupted integration was preserved in `artifacts/aura028-resume-backup-20
 
 Status: functional local integration candidate, not a 60 FPS-qualified or production release. Remote CI on the published commit and user artistic acceptance remain separate gates. The local machine has ffmpeg but not ffprobe; local media decoding can use ffmpeg frame counts and presentation timestamps, while CI installs both tools.
 
+### Performance candidate f1a2b80 — 29.11.2026
+
+- Native SpatialLoft: isolated RGBA/depth/sample parity 52/52, crop reconstruction 16/16; enabled only for Character VFX.
+- Windows graphical Character VFX PASS (test-a3db885-20261129T175956766754Z), five exact PNGs; Aura 1440/1440 exact PNGs (test-a3db885-20261129T180048131565Z). Worst integrated p95 92.667 → 49.045 ms, performance gate FAIL.
+- Correction: only Energy Bolt replay was executed by the original integrated harness; other scenarios had a default true result. Do not treat all ten flags as proof of replay. Native/scalar compositor parity was tested on one frame.
+- Remote a3db885: Native core and Optional C++ PASS; vertical slice and unified Aura FAIL. No CI for f1a2b80. Historical standalone acceptance retained in [AURA_VFX_028_ACCEPTANCE_RU](AURA_VFX_028_ACCEPTANCE_RU.md).
+
 ## Deferred items
 
 - Target-device/full-scene 60 FPS and p99 qualification.

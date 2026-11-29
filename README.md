@@ -1,8 +1,8 @@
-# PROJECT N LAB — Unified Engine
+# PROJECT N LAB 1.0 — Unified Foundation
 
 `pixelfxGadot` is the single production platform for Project N's character, motion, combat, VFX and environment R&D. It is one Godot project with one main runtime and six functional modules — not a collection of independent engines.
 
-**Current integration candidate:** `integration/aura-028-unified` (Native + Unified base `255787e` + Aura/Ability 0.28)
+**Canonical development branch:** `integration/aura-028-unified` (Unified + Native PixelFX + Aura/Ability 0.28). Start future LAB work from this branch, not historical `main` or standalone prototypes.
 
 **Current source snapshot and verified CI:** see [the architecture status](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md)
 
@@ -25,7 +25,7 @@ The launcher is `godot/lab/main.gd`. The production combat scene is `godot/lab/u
 
 ## Start
 
-1. Clone this repository with submodules: `git clone --recurse-submodules https://github.com/Mefits/pixelfxGadot.git`.
+1. Clone this repository with submodules: `git clone --branch integration/aura-028-unified --recurse-submodules https://github.com/Mefits/pixelfxGadot.git`.
 2. Open `godot/project.godot` in Godot 4.4.1.
 3. Run the project to open the LAB launcher.
 4. Open **QA & Preview** to inspect the integrated two-fighter runtime, pause/step/reset, replay/restore and capture.
@@ -36,7 +36,7 @@ On the shared Windows workspace, `START-UNIFIED-AURA.cmd` launches the current i
 For repository checks use the existing `workspace.cmd` workflows. First import Godot resources when setting up a fresh checkout. The known integration test is:
 
 ```powershell
-.\workspace.cmd test unified-010 unified_character_vfx --output
+.\workspace.cmd test unified-native-pixelfx unified_character_vfx --output
 ```
 
 Aura/Unified and native C++ verification run through the existing GitHub Actions workflows:
