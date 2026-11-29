@@ -264,21 +264,9 @@ class Column:
 					lobes.remove_at(i)
 	func draw(p,top: float,fr: Array,sm: Array,fire: float,glow: float) -> void:
 		var length: float=maxf(10,-top)
-		# Preserve upstream JavaScript's stable Array.sort order for equal y values.
-		var order: Array[int]=[]
-		for i in range(lobes.size()):
-			order.append(i)
-		# GDScript's Array.sort_custom is not relied on for stability: use a
-		# stable insertion sort with the same numeric ascending comparator.
-		for i in range(1,order.size()):
-			var key: int=order[i]
-			var j: int=i-1
-			while j>=0 and float(lobes[order[j]].y)>float(lobes[key].y):
-				order[j+1]=order[j]
-				j-=1
-			order[j+1]=key
-		for index in order:
-			var b: Dictionary=lobes[index]
+		var list: Array[Dictionary]=lobes.duplicate()
+		list.sort_custom(func(a: Dictionary,b: Dictionary): return a.y<b.y)
+		for b in list:
 			var u: float=clampf(-b.y/length,0,1)
 			var foot: float=pow(1-u,4)
 			var w: float=o.w+o.foot*foot

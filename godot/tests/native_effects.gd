@@ -283,7 +283,7 @@ func _run() -> void:
 			"max_frame_packed_differences":max_frame_diff,
 			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"backend_differences":backend_diff,
 			"backend_hard_differences":backend_hard_diff,"backend_max_rgb_delta":backend_max_rgb_delta,"render_p95_ms":_p95(render_ms),
-			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,
+			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,"profile_enabled":profile_enabled,"profile_split_pool_lights":profile_enabled,
 			"color_differences":color_diff,"light_differences":light_diff,
 			"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(bytes_ms),
 			"two_surface_present_p95_ms":_p95(present_ms) if visual else null,
