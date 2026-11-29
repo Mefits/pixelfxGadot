@@ -1,0 +1,2223 @@
+{
+  "adapter": "",
+  "display": "headless",
+  "engine": {
+    "build": "official",
+    "hash": "49a5bc7b616bd04689a2c89e89bda41f50241464",
+    "hex": 263169,
+    "major": 4,
+    "minor": 4,
+    "patch": 1,
+    "status": "stable",
+    "string": "4.4.1-stable (official)",
+    "timestamp": 0
+  },
+  "failures": [],
+  "frames_per_pass": 180,
+  "live_demo": {
+
+  },
+  "mode": "headless",
+  "results": [
+    {
+      "block": 0,
+      "case": "idle",
+      "contacts": {
+
+      },
+      "counts": {
+        "active_layers": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "active_original": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "crop_area": {
+          "max": 30388,
+          "mean": 27839.9444444444,
+          "n": 180,
+          "p50": 27740,
+          "p95": 30024,
+          "p99": 30316
+        },
+        "history_samples": {
+          "max": 102,
+          "mean": 86.0888888888889,
+          "n": 180,
+          "p50": 90,
+          "p95": 98,
+          "p99": 100
+        },
+        "native_buffer_growths": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "max": 90,
+          "mean": 76.6777777777778,
+          "n": 180,
+          "p50": 80,
+          "p95": 86,
+          "p99": 90
+        },
+        "raster_calls": {
+          "max": 2,
+          "mean": 2.0,
+          "n": 180,
+          "p50": 2,
+          "p95": 2,
+          "p99": 2
+        },
+        "windows": {
+          "max": 12,
+          "mean": 9.41111111111111,
+          "n": 180,
+          "p50": 10,
+          "p95": 12,
+          "p99": 12
+        }
+      },
+      "final_world_sha256": "9545d5a10332570fe609d84456f3e6e9412b1202b6d10332acd8abe83283f7f7",
+      "native_calls": 720,
+      "native_rejects": 0,
+      "passes": [
+        {
+          "step_view": {
+            "max_us": 33934,
+            "mean_us": 18039.6,
+            "n": 180,
+            "over_budget": 110,
+            "p50_us": 17589,
+            "p95_us": 25501,
+            "p99_us": 30539
+          }
+        }
+      ],
+      "reference_frames": 180,
+      "reference_rgba_sha256": "d64d52ceeb2f623a1ee251358a3177c08f1a658020b31362021b2b09293dce01",
+      "reference_world_sha256": "f4821ffe725c4d2d7fd149d4c5e78a5c51eaf2e45927c966e420fb110c633567",
+      "spec": {
+        "ability": false,
+        "action": "",
+        "block": 0,
+        "gap": 52.0,
+        "id": "idle",
+        "scenario": "idle",
+        "variant": "A"
+      },
+      "timings_us": {
+        "body_inclusive": {
+          "max_us": 29346,
+          "mean_us": 14980.9222222222,
+          "n": 180,
+          "over_budget": 60,
+          "p50_us": 14628,
+          "p95_us": 21689,
+          "p99_us": 26564
+        },
+        "bridge": {
+          "max_us": 7071,
+          "mean_us": 2907.18333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2749,
+          "p95_us": 4066,
+          "p99_us": 5132
+        },
+        "character_attachment": {
+          "max_us": 1986,
+          "mean_us": 503.722222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 473,
+          "p95_us": 747,
+          "p99_us": 1063
+        },
+        "character_crop": {
+          "max_us": 1084,
+          "mean_us": 535.116666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 510,
+          "p95_us": 773,
+          "p99_us": 859
+        },
+        "character_native_raster": {
+          "max_us": 9315,
+          "mean_us": 2030.11111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1884,
+          "p95_us": 2906,
+          "p99_us": 4564
+        },
+        "character_raster_wall": {
+          "max_us": 10507,
+          "mean_us": 2659.81111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2475,
+          "p95_us": 3944,
+          "p99_us": 7301
+        },
+        "cpu_step_redraw": {
+          "max_us": 34331,
+          "mean_us": 18348.9777777778,
+          "n": 180,
+          "over_budget": 113,
+          "p50_us": 17863,
+          "p95_us": 25773,
+          "p99_us": 30958
+        },
+        "fist_aura": {
+          "max_us": 1113,
+          "mean_us": 629.283333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 625,
+          "p95_us": 831,
+          "p99_us": 1042
+        },
+        "fx_inclusive": {
+          "max_us": 1404,
+          "mean_us": 847.277777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 840,
+          "p95_us": 1065,
+          "p99_us": 1321
+        },
+        "make_parts": {
+          "max_us": 2264,
+          "mean_us": 309.5,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 280,
+          "p95_us": 427,
+          "p99_us": 765
+        },
+        "pre_render_update": {
+          "max_us": 162,
+          "mean_us": 78.0722222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 75,
+          "p95_us": 111,
+          "p99_us": 137
+        },
+        "presenter_composer": {
+          "max_us": 288,
+          "mean_us": 106.583333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 101,
+          "p95_us": 149,
+          "p99_us": 263
+        },
+        "presenter_composite": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "presenter_update": {
+          "max_us": 121,
+          "mean_us": 36.6944444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 35,
+          "p95_us": 50,
+          "p99_us": 97
+        },
+        "presenter_vfx": {
+          "max_us": 288,
+          "mean_us": 106.861111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 101,
+          "p95_us": 149,
+          "p99_us": 263
+        },
+        "shape_rows": {
+          "max_us": 3931,
+          "mean_us": 1357.66666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1290,
+          "p95_us": 1922,
+          "p99_us": 2471
+        },
+        "simulation": {
+          "max_us": 5033,
+          "mean_us": 2192.42222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2093,
+          "p95_us": 3043,
+          "p99_us": 4520
+        },
+        "smoke_blend": {
+          "max_us": 495,
+          "mean_us": 265.75,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 276,
+          "p95_us": 413,
+          "p99_us": 482
+        },
+        "smoke_composer": {
+          "max_us": 9524,
+          "mean_us": 4910.38333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 4967,
+          "p95_us": 7466,
+          "p99_us": 9018
+        },
+        "smoke_composite": {
+          "max_us": 973,
+          "mean_us": 537.205555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 545,
+          "p95_us": 783,
+          "p99_us": 948
+        },
+        "smoke_convert_bytes": {
+          "max_us": 186,
+          "mean_us": 95.5444444444445,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 94,
+          "p95_us": 125,
+          "p99_us": 177
+        },
+        "smoke_crop": {
+          "max_us": 152,
+          "mean_us": 38.8666666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 38,
+          "p95_us": 56,
+          "p99_us": 84
+        },
+        "smoke_draw": {
+          "max_us": 13712,
+          "mean_us": 5574.66111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 5547,
+          "p95_us": 8423,
+          "p99_us": 10673
+        },
+        "smoke_image": {
+          "max_us": 45,
+          "mean_us": 14.0666666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 13,
+          "p95_us": 20,
+          "p99_us": 31
+        },
+        "smoke_resize": {
+          "max_us": 275,
+          "mean_us": 96.5166666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 94,
+          "p95_us": 182,
+          "p99_us": 260
+        },
+        "smoke_runtime_overhead": {
+          "max_us": 5668,
+          "mean_us": 664.277777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 614,
+          "p95_us": 1008,
+          "p99_us": 2233
+        },
+        "smoke_total": {
+          "max_us": 14964,
+          "mean_us": 6347.78333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 6354,
+          "p95_us": 9390,
+          "p99_us": 11949
+        },
+        "step_view": {
+          "max_us": 33934,
+          "mean_us": 18039.6,
+          "n": 180,
+          "over_budget": 110,
+          "p50_us": 17589,
+          "p95_us": 25501,
+          "p99_us": 30539
+        },
+        "view_render": {
+          "max_us": 30774,
+          "mean_us": 15847.1777777778,
+          "n": 180,
+          "over_budget": 71,
+          "p50_us": 15489,
+          "p95_us": 22659,
+          "p99_us": 27622
+        }
+      },
+      "variant": "A",
+      "visible_frames": 180
+    },
+    {
+      "block": 0,
+      "case": "ordinary",
+      "contacts": {
+        "cross/hit": 3
+      },
+      "counts": {
+        "active_layers": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "active_original": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "crop_area": {
+          "max": 35466,
+          "mean": 28904.5722222222,
+          "n": 180,
+          "p50": 28512,
+          "p95": 33113,
+          "p99": 35046
+        },
+        "history_samples": {
+          "max": 102,
+          "mean": 86.0888888888889,
+          "n": 180,
+          "p50": 90,
+          "p95": 98,
+          "p99": 100
+        },
+        "native_buffer_growths": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "max": 90,
+          "mean": 76.6777777777778,
+          "n": 180,
+          "p50": 80,
+          "p95": 86,
+          "p99": 90
+        },
+        "raster_calls": {
+          "max": 2,
+          "mean": 2.0,
+          "n": 180,
+          "p50": 2,
+          "p95": 2,
+          "p99": 2
+        },
+        "windows": {
+          "max": 12,
+          "mean": 9.41111111111111,
+          "n": 180,
+          "p50": 10,
+          "p95": 12,
+          "p99": 12
+        }
+      },
+      "final_world_sha256": "9627e49394f384910030516b5d08babefc33575f9d2bfc7324f92baafea00038",
+      "native_calls": 720,
+      "native_rejects": 0,
+      "passes": [
+        {
+          "step_view": {
+            "max_us": 37373,
+            "mean_us": 19879.0666666667,
+            "n": 180,
+            "over_budget": 140,
+            "p50_us": 18963,
+            "p95_us": 26426,
+            "p99_us": 32600
+          }
+        }
+      ],
+      "reference_frames": 180,
+      "reference_rgba_sha256": "dd39ea1991830aeba0997f53db4e315971e23eb2cec3d64c804cb12b6f141f2e",
+      "reference_world_sha256": "dda9983a81fc8b8897acc1419393a700760df05d1b73ab8acfc4bb96fa056897",
+      "spec": {
+        "ability": false,
+        "action": "cross",
+        "block": 0,
+        "gap": 28.0,
+        "id": "ordinary",
+        "scenario": "hit",
+        "variant": "A"
+      },
+      "timings_us": {
+        "body_inclusive": {
+          "max_us": 33954,
+          "mean_us": 16829.5666666667,
+          "n": 180,
+          "over_budget": 80,
+          "p50_us": 16059,
+          "p95_us": 22980,
+          "p99_us": 28773
+        },
+        "bridge": {
+          "max_us": 9449,
+          "mean_us": 3208.06666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 3161,
+          "p95_us": 4677,
+          "p99_us": 7088
+        },
+        "character_attachment": {
+          "max_us": 924,
+          "mean_us": 552.6,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 531,
+          "p95_us": 765,
+          "p99_us": 899
+        },
+        "character_crop": {
+          "max_us": 1076,
+          "mean_us": 616.905555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 581,
+          "p95_us": 898,
+          "p99_us": 1051
+        },
+        "character_native_raster": {
+          "max_us": 17363,
+          "mean_us": 2409.13888888889,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 2166,
+          "p95_us": 3526,
+          "p99_us": 4330
+        },
+        "character_raster_wall": {
+          "max_us": 18169,
+          "mean_us": 3116.71666666667,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 2868,
+          "p95_us": 4386,
+          "p99_us": 5539
+        },
+        "cpu_step_redraw": {
+          "max_us": 37812,
+          "mean_us": 20210.6722222222,
+          "n": 180,
+          "over_budget": 148,
+          "p50_us": 19309,
+          "p95_us": 26826,
+          "p99_us": 32943
+        },
+        "fist_aura": {
+          "max_us": 954,
+          "mean_us": 648.961111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 636,
+          "p95_us": 819,
+          "p99_us": 924
+        },
+        "fx_inclusive": {
+          "max_us": 2974,
+          "mean_us": 1006.35,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 897,
+          "p95_us": 1797,
+          "p99_us": 2866
+        },
+        "make_parts": {
+          "max_us": 1269,
+          "mean_us": 324.238888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 322,
+          "p95_us": 532,
+          "p99_us": 734
+        },
+        "pre_render_update": {
+          "max_us": 241,
+          "mean_us": 95.0055555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 88,
+          "p95_us": 143,
+          "p99_us": 238
+        },
+        "presenter_composer": {
+          "max_us": 218,
+          "mean_us": 111.372222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 106,
+          "p95_us": 148,
+          "p99_us": 213
+        },
+        "presenter_composite": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "presenter_update": {
+          "max_us": 66,
+          "mean_us": 38.7111111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 37,
+          "p95_us": 51,
+          "p99_us": 57
+        },
+        "presenter_vfx": {
+          "max_us": 219,
+          "mean_us": 111.716666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 106,
+          "p95_us": 148,
+          "p99_us": 214
+        },
+        "shape_rows": {
+          "max_us": 3360,
+          "mean_us": 1456.93888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1466,
+          "p95_us": 2279,
+          "p99_us": 3340
+        },
+        "simulation": {
+          "max_us": 4139,
+          "mean_us": 2017.98888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1957,
+          "p95_us": 3264,
+          "p99_us": 3628
+        },
+        "smoke_blend": {
+          "max_us": 575,
+          "mean_us": 265.444444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 265,
+          "p95_us": 409,
+          "p99_us": 514
+        },
+        "smoke_composer": {
+          "max_us": 10136,
+          "mean_us": 5531.97777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 5414,
+          "p95_us": 7904,
+          "p99_us": 10025
+        },
+        "smoke_composite": {
+          "max_us": 940,
+          "mean_us": 512.133333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 503,
+          "p95_us": 732,
+          "p99_us": 866
+        },
+        "smoke_convert_bytes": {
+          "max_us": 147,
+          "mean_us": 98.6055555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 95,
+          "p95_us": 122,
+          "p99_us": 144
+        },
+        "smoke_crop": {
+          "max_us": 64,
+          "mean_us": 34.5833333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 34,
+          "p95_us": 45,
+          "p99_us": 59
+        },
+        "smoke_draw": {
+          "max_us": 11434,
+          "mean_us": 6238.80555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 6085,
+          "p95_us": 8891,
+          "p99_us": 11333
+        },
+        "smoke_image": {
+          "max_us": 27,
+          "mean_us": 15.3888888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 15,
+          "p95_us": 22,
+          "p99_us": 27
+        },
+        "smoke_resize": {
+          "max_us": 147,
+          "mean_us": 68.5166666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 68,
+          "p95_us": 99,
+          "p99_us": 135
+        },
+        "smoke_runtime_overhead": {
+          "max_us": 1409,
+          "mean_us": 706.827777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 677,
+          "p95_us": 1029,
+          "p99_us": 1314
+        },
+        "smoke_total": {
+          "max_us": 12721,
+          "mean_us": 7005.52222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 6862,
+          "p95_us": 9981,
+          "p99_us": 12511
+        },
+        "step_view": {
+          "max_us": 37373,
+          "mean_us": 19879.0666666667,
+          "n": 180,
+          "over_budget": 140,
+          "p50_us": 18963,
+          "p95_us": 26426,
+          "p99_us": 32600
+        },
+        "view_render": {
+          "max_us": 35134,
+          "mean_us": 17861.0777777778,
+          "n": 180,
+          "over_budget": 101,
+          "p50_us": 17096,
+          "p95_us": 25063,
+          "p99_us": 29884
+        }
+      },
+      "variant": "A",
+      "visible_frames": 180
+    },
+    {
+      "block": 0,
+      "case": "electric_trade",
+      "contacts": {
+        "electric_breakthrough/hit": 2
+      },
+      "counts": {
+        "active_layers": {
+          "max": 14,
+          "mean": 4.96666666666667,
+          "n": 180,
+          "p50": 0,
+          "p95": 14,
+          "p99": 14
+        },
+        "active_original": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "crop_area": {
+          "max": 36456,
+          "mean": 28188.2,
+          "n": 180,
+          "p50": 28272,
+          "p95": 34848,
+          "p99": 36408
+        },
+        "history_samples": {
+          "max": 102,
+          "mean": 86.0888888888889,
+          "n": 180,
+          "p50": 90,
+          "p95": 98,
+          "p99": 100
+        },
+        "native_buffer_growths": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "max": 90,
+          "mean": 76.6777777777778,
+          "n": 180,
+          "p50": 80,
+          "p95": 86,
+          "p99": 90
+        },
+        "raster_calls": {
+          "max": 2,
+          "mean": 2.0,
+          "n": 180,
+          "p50": 2,
+          "p95": 2,
+          "p99": 2
+        },
+        "windows": {
+          "max": 12,
+          "mean": 9.41111111111111,
+          "n": 180,
+          "p50": 10,
+          "p95": 12,
+          "p99": 12
+        }
+      },
+      "final_world_sha256": "1ee6c598a8b3b6355001a38e61b7b5638d896ccedce6a8e475ffef031dd7f311",
+      "native_calls": 720,
+      "native_rejects": 0,
+      "passes": [
+        {
+          "step_view": {
+            "max_us": 52689,
+            "mean_us": 24186.5333333333,
+            "n": 180,
+            "over_budget": 170,
+            "p50_us": 20932,
+            "p95_us": 38730,
+            "p99_us": 44862
+          }
+        }
+      ],
+      "reference_frames": 180,
+      "reference_rgba_sha256": "158d6c34df793db692c615c440e456f202b7cebe85007cd71cdec975d4f5a218",
+      "reference_world_sha256": "7c17166c5074e002ea75831b0974b43546843ba1d13ea7a24d8bb0ad6e6b58ab",
+      "spec": {
+        "ability": true,
+        "action": "electric_breakthrough",
+        "block": 0,
+        "gap": 52.0,
+        "id": "electric_trade",
+        "scenario": "trade",
+        "variant": "A"
+      },
+      "timings_us": {
+        "body_inclusive": {
+          "max_us": 39753,
+          "mean_us": 16070.4277777778,
+          "n": 180,
+          "over_budget": 58,
+          "p50_us": 15497,
+          "p95_us": 19714,
+          "p99_us": 35344
+        },
+        "bridge": {
+          "max_us": 17934,
+          "mean_us": 3100.71666666667,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 2917,
+          "p95_us": 4383,
+          "p99_us": 14594
+        },
+        "character_attachment": {
+          "max_us": 1350,
+          "mean_us": 527.505555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 490,
+          "p95_us": 721,
+          "p99_us": 810
+        },
+        "character_crop": {
+          "max_us": 914,
+          "mean_us": 562.855555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 541,
+          "p95_us": 769,
+          "p99_us": 893
+        },
+        "character_native_raster": {
+          "max_us": 3728,
+          "mean_us": 2051.23333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1969,
+          "p95_us": 2838,
+          "p99_us": 3434
+        },
+        "character_raster_wall": {
+          "max_us": 4364,
+          "mean_us": 2696.3,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2608,
+          "p95_us": 3704,
+          "p99_us": 4362
+        },
+        "cpu_step_redraw": {
+          "max_us": 53083,
+          "mean_us": 24723.8444444444,
+          "n": 180,
+          "over_budget": 176,
+          "p50_us": 21728,
+          "p95_us": 39329,
+          "p99_us": 46627
+        },
+        "fist_aura": {
+          "max_us": 12960,
+          "mean_us": 3032.33888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 670,
+          "p95_us": 9879,
+          "p99_us": 12631
+        },
+        "fx_inclusive": {
+          "max_us": 23394,
+          "mean_us": 6194.45555555556,
+          "n": 180,
+          "over_budget": 16,
+          "p50_us": 1054,
+          "p95_us": 18061,
+          "p99_us": 22433
+        },
+        "make_parts": {
+          "max_us": 766,
+          "mean_us": 300.294444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 294,
+          "p95_us": 441,
+          "p99_us": 677
+        },
+        "pre_render_update": {
+          "max_us": 2535,
+          "mean_us": 358.438888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 279,
+          "p95_us": 987,
+          "p99_us": 1632
+        },
+        "presenter_composer": {
+          "max_us": 8307,
+          "mean_us": 2077.48333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 136,
+          "p95_us": 6212,
+          "p99_us": 7199
+        },
+        "presenter_composite": {
+          "max_us": 4115,
+          "mean_us": 835.283333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 2230,
+          "p99_us": 3701
+        },
+        "presenter_update": {
+          "max_us": 2478,
+          "mean_us": 308.211111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 227,
+          "p95_us": 931,
+          "p99_us": 1533
+        },
+        "presenter_vfx": {
+          "max_us": 10012,
+          "mean_us": 2913.28333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 136,
+          "p95_us": 8030,
+          "p99_us": 9829
+        },
+        "shape_rows": {
+          "max_us": 11661,
+          "mean_us": 1405.26666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1348,
+          "p95_us": 1968,
+          "p99_us": 2700
+        },
+        "simulation": {
+          "max_us": 21798,
+          "mean_us": 1892.03333333333,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 1799,
+          "p95_us": 3021,
+          "p99_us": 4484
+        },
+        "smoke_blend": {
+          "max_us": 1458,
+          "mean_us": 546.25,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 398,
+          "p95_us": 1149,
+          "p99_us": 1455
+        },
+        "smoke_composer": {
+          "max_us": 12763,
+          "mean_us": 5052.11666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 4857,
+          "p95_us": 6650,
+          "p99_us": 10453
+        },
+        "smoke_composite": {
+          "max_us": 2376,
+          "mean_us": 1039.34444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 722,
+          "p95_us": 1936,
+          "p99_us": 2376
+        },
+        "smoke_convert_bytes": {
+          "max_us": 425,
+          "mean_us": 98.2055555555555,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 95,
+          "p95_us": 122,
+          "p99_us": 135
+        },
+        "smoke_crop": {
+          "max_us": 199,
+          "mean_us": 72.55,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 53,
+          "p95_us": 143,
+          "p99_us": 168
+        },
+        "smoke_draw": {
+          "max_us": 14453,
+          "mean_us": 5724.82777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 5510,
+          "p95_us": 7426,
+          "p99_us": 12551
+        },
+        "smoke_image": {
+          "max_us": 31,
+          "mean_us": 13.8,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 13,
+          "p95_us": 19,
+          "p99_us": 29
+        },
+        "smoke_resize": {
+          "max_us": 958,
+          "mean_us": 276.488888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 126,
+          "p95_us": 683,
+          "p99_us": 915
+        },
+        "smoke_runtime_overhead": {
+          "max_us": 2098,
+          "mean_us": 672.711111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 649,
+          "p95_us": 882,
+          "p99_us": 1690
+        },
+        "smoke_total": {
+          "max_us": 16084,
+          "mean_us": 7039.80555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 6937,
+          "p95_us": 9307,
+          "p99_us": 14525
+        },
+        "step_view": {
+          "max_us": 52689,
+          "mean_us": 24186.5333333333,
+          "n": 180,
+          "over_budget": 170,
+          "p50_us": 20932,
+          "p95_us": 38730,
+          "p99_us": 44862
+        },
+        "view_render": {
+          "max_us": 50774,
+          "mean_us": 22294.5,
+          "n": 180,
+          "over_budget": 128,
+          "p50_us": 19122,
+          "p95_us": 36028,
+          "p99_us": 41237
+        }
+      },
+      "variant": "A",
+      "visible_frames": 180
+    },
+    {
+      "block": 1,
+      "case": "idle",
+      "contacts": {
+
+      },
+      "counts": {
+        "active_layers": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "active_original": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "crop_area": {
+          "max": 30388,
+          "mean": 27839.9444444444,
+          "n": 180,
+          "p50": 27740,
+          "p95": 30024,
+          "p99": 30316
+        },
+        "history_samples": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "native_buffer_growths": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "raster_calls": {
+          "max": 2,
+          "mean": 2.0,
+          "n": 180,
+          "p50": 2,
+          "p95": 2,
+          "p99": 2
+        },
+        "windows": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "final_world_sha256": "9545d5a10332570fe609d84456f3e6e9412b1202b6d10332acd8abe83283f7f7",
+      "native_calls": 0,
+      "native_rejects": 0,
+      "passes": [
+        {
+          "step_view": {
+            "max_us": 44806,
+            "mean_us": 14865.0388888889,
+            "n": 180,
+            "over_budget": 23,
+            "p50_us": 14391,
+            "p95_us": 18521,
+            "p99_us": 27364
+          }
+        }
+      ],
+      "reference_frames": 180,
+      "reference_rgba_sha256": "caea462a91407df9ac88755752465f9a8d9ff2e3f4adaad2cfa74818ccf24b4f",
+      "reference_world_sha256": "f4821ffe725c4d2d7fd149d4c5e78a5c51eaf2e45927c966e420fb110c633567",
+      "spec": {
+        "ability": false,
+        "action": "",
+        "block": 1,
+        "gap": 52.0,
+        "id": "idle",
+        "scenario": "idle",
+        "variant": "B"
+      },
+      "timings_us": {
+        "body_inclusive": {
+          "max_us": 38483,
+          "mean_us": 11119.1888888889,
+          "n": 180,
+          "over_budget": 2,
+          "p50_us": 10663,
+          "p95_us": 13679,
+          "p99_us": 22421
+        },
+        "bridge": {
+          "max_us": 7344,
+          "mean_us": 3705.62777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 3590,
+          "p95_us": 4839,
+          "p99_us": 5758
+        },
+        "character_attachment": {
+          "max_us": 2535,
+          "mean_us": 604.961111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 565,
+          "p95_us": 848,
+          "p99_us": 1017
+        },
+        "character_crop": {
+          "max_us": 1744,
+          "mean_us": 659.894444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 611,
+          "p95_us": 874,
+          "p99_us": 1662
+        },
+        "character_native_raster": {
+          "max_us": 24431,
+          "mean_us": 2586.88888888889,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 2393,
+          "p95_us": 3340,
+          "p99_us": 6747
+        },
+        "character_raster_wall": {
+          "max_us": 29005,
+          "mean_us": 3391.10555555556,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 3162,
+          "p95_us": 4317,
+          "p99_us": 8213
+        },
+        "cpu_step_redraw": {
+          "max_us": 45799,
+          "mean_us": 15209.9666666667,
+          "n": 180,
+          "over_budget": 27,
+          "p50_us": 14667,
+          "p95_us": 18890,
+          "p99_us": 29565
+        },
+        "fist_aura": {
+          "max_us": 1159,
+          "mean_us": 689.866666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 673,
+          "p95_us": 842,
+          "p99_us": 1075
+        },
+        "fx_inclusive": {
+          "max_us": 2141,
+          "mean_us": 936.533333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 910,
+          "p95_us": 1145,
+          "p99_us": 1376
+        },
+        "make_parts": {
+          "max_us": 1135,
+          "mean_us": 387.116666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 365,
+          "p95_us": 553,
+          "p99_us": 813
+        },
+        "pre_render_update": {
+          "max_us": 590,
+          "mean_us": 93.1388888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 84,
+          "p95_us": 117,
+          "p99_us": 585
+        },
+        "presenter_composer": {
+          "max_us": 387,
+          "mean_us": 119.605555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 111,
+          "p95_us": 164,
+          "p99_us": 309
+        },
+        "presenter_composite": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "presenter_update": {
+          "max_us": 465,
+          "mean_us": 43.3333333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 39,
+          "p95_us": 54,
+          "p99_us": 99
+        },
+        "presenter_vfx": {
+          "max_us": 388,
+          "mean_us": 119.95,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 112,
+          "p95_us": 164,
+          "p99_us": 310
+        },
+        "shape_rows": {
+          "max_us": 2648,
+          "mean_us": 1716.36111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1646,
+          "p95_us": 2344,
+          "p99_us": 2639
+        },
+        "simulation": {
+          "max_us": 6749,
+          "mean_us": 2784.92777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2656,
+          "p95_us": 3926,
+          "p99_us": 6066
+        },
+        "smoke_blend": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_composer": {
+          "max_us": 26,
+          "mean_us": 12.8722222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 12,
+          "p95_us": 17,
+          "p99_us": 25
+        },
+        "smoke_composite": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_convert_bytes": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_crop": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_draw": {
+          "max_us": 175,
+          "mean_us": 56.0111111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 54,
+          "p95_us": 74,
+          "p99_us": 89
+        },
+        "smoke_image": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_resize": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_runtime_overhead": {
+          "max_us": 153,
+          "mean_us": 43.1388888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 41,
+          "p95_us": 57,
+          "p99_us": 75
+        },
+        "smoke_total": {
+          "max_us": 642,
+          "mean_us": 296.977777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 284,
+          "p95_us": 393,
+          "p99_us": 571
+        },
+        "step_view": {
+          "max_us": 44806,
+          "mean_us": 14865.0388888889,
+          "n": 180,
+          "over_budget": 23,
+          "p50_us": 14391,
+          "p95_us": 18521,
+          "p99_us": 27364
+        },
+        "view_render": {
+          "max_us": 40653,
+          "mean_us": 12080.1111111111,
+          "n": 180,
+          "over_budget": 3,
+          "p50_us": 11601,
+          "p95_us": 14852,
+          "p99_us": 23445
+        }
+      },
+      "variant": "B",
+      "visible_frames": 0
+    },
+    {
+      "block": 1,
+      "case": "ordinary",
+      "contacts": {
+        "cross/hit": 3
+      },
+      "counts": {
+        "active_layers": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "active_original": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "crop_area": {
+          "max": 35466,
+          "mean": 28904.5722222222,
+          "n": 180,
+          "p50": 28512,
+          "p95": 33113,
+          "p99": 35046
+        },
+        "history_samples": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "native_buffer_growths": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "raster_calls": {
+          "max": 2,
+          "mean": 2.0,
+          "n": 180,
+          "p50": 2,
+          "p95": 2,
+          "p99": 2
+        },
+        "windows": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "final_world_sha256": "9627e49394f384910030516b5d08babefc33575f9d2bfc7324f92baafea00038",
+      "native_calls": 0,
+      "native_rejects": 0,
+      "passes": [
+        {
+          "step_view": {
+            "max_us": 15797,
+            "mean_us": 11343.5666666667,
+            "n": 180,
+            "over_budget": 0,
+            "p50_us": 10861,
+            "p95_us": 14603,
+            "p99_us": 15747
+          }
+        }
+      ],
+      "reference_frames": 180,
+      "reference_rgba_sha256": "5b819a298b470b2aaf208ef0999e0ea1783a59589e161417cd18b56ad0e863fc",
+      "reference_world_sha256": "dda9983a81fc8b8897acc1419393a700760df05d1b73ab8acfc4bb96fa056897",
+      "spec": {
+        "ability": false,
+        "action": "cross",
+        "block": 1,
+        "gap": 28.0,
+        "id": "ordinary",
+        "scenario": "hit",
+        "variant": "B"
+      },
+      "timings_us": {
+        "body_inclusive": {
+          "max_us": 12073,
+          "mean_us": 8530.58888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 8041,
+          "p95_us": 11294,
+          "p99_us": 11963
+        },
+        "bridge": {
+          "max_us": 5535,
+          "mean_us": 2756.28333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2586,
+          "p95_us": 3878,
+          "p99_us": 4555
+        },
+        "character_attachment": {
+          "max_us": 724,
+          "mean_us": 462.211111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 427,
+          "p95_us": 615,
+          "p99_us": 711
+        },
+        "character_crop": {
+          "max_us": 867,
+          "mean_us": 522.433333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 480,
+          "p95_us": 710,
+          "p99_us": 825
+        },
+        "character_native_raster": {
+          "max_us": 2895,
+          "mean_us": 1984.66666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1789,
+          "p95_us": 2773,
+          "p99_us": 2883
+        },
+        "character_raster_wall": {
+          "max_us": 3754,
+          "mean_us": 2592.69444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2355,
+          "p95_us": 3584,
+          "p99_us": 3732
+        },
+        "cpu_step_redraw": {
+          "max_us": 16241,
+          "mean_us": 11634.4944444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 11175,
+          "p95_us": 14857,
+          "p99_us": 16117
+        },
+        "fist_aura": {
+          "max_us": 1303,
+          "mean_us": 619.783333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 602,
+          "p95_us": 780,
+          "p99_us": 898
+        },
+        "fx_inclusive": {
+          "max_us": 2215,
+          "mean_us": 954.866666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 855,
+          "p95_us": 1676,
+          "p99_us": 2134
+        },
+        "make_parts": {
+          "max_us": 626,
+          "mean_us": 277.822222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 270,
+          "p95_us": 433,
+          "p99_us": 502
+        },
+        "pre_render_update": {
+          "max_us": 202,
+          "mean_us": 88.1111111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 83,
+          "p95_us": 131,
+          "p99_us": 161
+        },
+        "presenter_composer": {
+          "max_us": 300,
+          "mean_us": 108.705555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 104,
+          "p95_us": 136,
+          "p99_us": 259
+        },
+        "presenter_composite": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "presenter_update": {
+          "max_us": 157,
+          "mean_us": 37.9111111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 35,
+          "p95_us": 47,
+          "p99_us": 71
+        },
+        "presenter_vfx": {
+          "max_us": 301,
+          "mean_us": 108.977777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 104,
+          "p95_us": 137,
+          "p99_us": 259
+        },
+        "shape_rows": {
+          "max_us": 2217,
+          "mean_us": 1254.53333333333,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1215,
+          "p95_us": 1864,
+          "p99_us": 2171
+        },
+        "simulation": {
+          "max_us": 3244,
+          "mean_us": 1836.12777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1842,
+          "p95_us": 2793,
+          "p99_us": 3177
+        },
+        "smoke_blend": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_composer": {
+          "max_us": 18,
+          "mean_us": 10.25,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 10,
+          "p95_us": 13,
+          "p99_us": 17
+        },
+        "smoke_composite": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_convert_bytes": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_crop": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_draw": {
+          "max_us": 156,
+          "mean_us": 44.5222222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 43,
+          "p95_us": 57,
+          "p99_us": 111
+        },
+        "smoke_image": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_resize": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_runtime_overhead": {
+          "max_us": 144,
+          "mean_us": 34.2722222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 33,
+          "p95_us": 45,
+          "p99_us": 93
+        },
+        "smoke_total": {
+          "max_us": 427,
+          "mean_us": 259.455555555556,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 255,
+          "p95_us": 316,
+          "p99_us": 398
+        },
+        "step_view": {
+          "max_us": 15797,
+          "mean_us": 11343.5666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 10861,
+          "p95_us": 14603,
+          "p99_us": 15747
+        },
+        "view_render": {
+          "max_us": 13173,
+          "mean_us": 9507.43888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 8960,
+          "p95_us": 12530,
+          "p99_us": 13001
+        }
+      },
+      "variant": "B",
+      "visible_frames": 0
+    },
+    {
+      "block": 1,
+      "case": "electric_trade",
+      "contacts": {
+        "electric_breakthrough/hit": 2
+      },
+      "counts": {
+        "active_layers": {
+          "max": 14,
+          "mean": 4.96666666666667,
+          "n": 180,
+          "p50": 0,
+          "p95": 14,
+          "p99": 14
+        },
+        "active_original": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "crop_area": {
+          "max": 36456,
+          "mean": 28188.2,
+          "n": 180,
+          "p50": 28272,
+          "p95": 34848,
+          "p99": 36408
+        },
+        "history_samples": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "native_buffer_growths": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "particles": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        },
+        "raster_calls": {
+          "max": 2,
+          "mean": 2.0,
+          "n": 180,
+          "p50": 2,
+          "p95": 2,
+          "p99": 2
+        },
+        "windows": {
+          "max": 0,
+          "mean": 0.0,
+          "n": 180,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0
+        }
+      },
+      "final_world_sha256": "1ee6c598a8b3b6355001a38e61b7b5638d896ccedce6a8e475ffef031dd7f311",
+      "native_calls": 0,
+      "native_rejects": 0,
+      "passes": [
+        {
+          "step_view": {
+            "max_us": 46254,
+            "mean_us": 16813.45,
+            "n": 180,
+            "over_budget": 58,
+            "p50_us": 13962,
+            "p95_us": 33841,
+            "p99_us": 40214
+          }
+        }
+      ],
+      "reference_frames": 180,
+      "reference_rgba_sha256": "c9846c0a379c135bd0b871d4ec82ae3a7f9c3b8e2d67db2bb97d8f917ccb9329",
+      "reference_world_sha256": "7c17166c5074e002ea75831b0974b43546843ba1d13ea7a24d8bb0ad6e6b58ab",
+      "spec": {
+        "ability": true,
+        "action": "electric_breakthrough",
+        "block": 1,
+        "gap": 52.0,
+        "id": "electric_trade",
+        "scenario": "trade",
+        "variant": "B"
+      },
+      "timings_us": {
+        "body_inclusive": {
+          "max_us": 16854,
+          "mean_us": 8845.99444444444,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 8530,
+          "p95_us": 12040,
+          "p99_us": 15163
+        },
+        "bridge": {
+          "max_us": 6788,
+          "mean_us": 2869.22222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2781,
+          "p95_us": 4300,
+          "p99_us": 5685
+        },
+        "character_attachment": {
+          "max_us": 1009,
+          "mean_us": 479.894444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 457,
+          "p95_us": 655,
+          "p99_us": 742
+        },
+        "character_crop": {
+          "max_us": 1007,
+          "mean_us": 526.377777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 499,
+          "p95_us": 711,
+          "p99_us": 812
+        },
+        "character_native_raster": {
+          "max_us": 4203,
+          "mean_us": 2005.4,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1851,
+          "p95_us": 2857,
+          "p99_us": 4050
+        },
+        "character_raster_wall": {
+          "max_us": 5625,
+          "mean_us": 2635.03888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 2498,
+          "p95_us": 3725,
+          "p99_us": 5183
+        },
+        "cpu_step_redraw": {
+          "max_us": 46878,
+          "mean_us": 17336.3055555556,
+          "n": 180,
+          "over_budget": 61,
+          "p50_us": 14441,
+          "p95_us": 34452,
+          "p99_us": 40793
+        },
+        "fist_aura": {
+          "max_us": 14255,
+          "mean_us": 3005.34444444444,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 650,
+          "p95_us": 11893,
+          "p99_us": 14058
+        },
+        "fx_inclusive": {
+          "max_us": 28718,
+          "mean_us": 6079.15,
+          "n": 180,
+          "over_budget": 23,
+          "p50_us": 998,
+          "p95_us": 20691,
+          "p99_us": 25305
+        },
+        "make_parts": {
+          "max_us": 987,
+          "mean_us": 294.561111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 289,
+          "p95_us": 433,
+          "p99_us": 778
+        },
+        "pre_render_update": {
+          "max_us": 2496,
+          "mean_us": 336.466666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 219,
+          "p95_us": 900,
+          "p99_us": 1510
+        },
+        "presenter_composer": {
+          "max_us": 11003,
+          "mean_us": 2033.43888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 129,
+          "p95_us": 6055,
+          "p99_us": 8578
+        },
+        "presenter_composite": {
+          "max_us": 3695,
+          "mean_us": 801.388888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 2444,
+          "p99_us": 2971
+        },
+        "presenter_update": {
+          "max_us": 2445,
+          "mean_us": 289.711111111111,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 178,
+          "p95_us": 861,
+          "p99_us": 1389
+        },
+        "presenter_vfx": {
+          "max_us": 13791,
+          "mean_us": 2835.26666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 129,
+          "p95_us": 8500,
+          "p99_us": 11499
+        },
+        "shape_rows": {
+          "max_us": 2544,
+          "mean_us": 1303.47777777778,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 1296,
+          "p95_us": 1982,
+          "p99_us": 2377
+        },
+        "simulation": {
+          "max_us": 20777,
+          "mean_us": 1859.44444444444,
+          "n": 180,
+          "over_budget": 1,
+          "p50_us": 1787,
+          "p95_us": 2974,
+          "p99_us": 3661
+        },
+        "smoke_blend": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_composer": {
+          "max_us": 28,
+          "mean_us": 11.3722222222222,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 11,
+          "p95_us": 15,
+          "p99_us": 20
+        },
+        "smoke_composite": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_convert_bytes": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_crop": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_draw": {
+          "max_us": 86,
+          "mean_us": 47.5388888888889,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 46,
+          "p95_us": 65,
+          "p99_us": 82
+        },
+        "smoke_image": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_resize": {
+          "max_us": 0,
+          "mean_us": 0.0,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 0,
+          "p95_us": 0,
+          "p99_us": 0
+        },
+        "smoke_runtime_overhead": {
+          "max_us": 67,
+          "mean_us": 36.1666666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 35,
+          "p95_us": 53,
+          "p99_us": 67
+        },
+        "smoke_total": {
+          "max_us": 414,
+          "mean_us": 260.666666666667,
+          "n": 180,
+          "over_budget": 0,
+          "p50_us": 254,
+          "p95_us": 339,
+          "p99_us": 379
+        },
+        "step_view": {
+          "max_us": 46254,
+          "mean_us": 16813.45,
+          "n": 180,
+          "over_budget": 58,
+          "p50_us": 13962,
+          "p95_us": 33841,
+          "p99_us": 40214
+        },
+        "view_render": {
+          "max_us": 43921,
+          "mean_us": 14954.0055555556,
+          "n": 180,
+          "over_budget": 50,
+          "p50_us": 11702,
+          "p95_us": 32034,
+          "p99_us": 38544
+        }
+      },
+      "variant": "B",
+      "visible_frames": 0
+    }
+  ],
+  "rounds": 1,
+  "schema": 1,
+  "vsync": -1,
+  "warmup_frames_per_case": 180
+}

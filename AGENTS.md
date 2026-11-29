@@ -1,6 +1,6 @@
 # PROJECT N LAB — рабочие правила
 
-**Текущая изолированная задача:** только в ветке `experiment/astra-performance-001` следовать [подготовленному заданию Astra Performance 001](docs/ASTRA_PERFORMANCE_001_RU.md). Изменения и коммиты публиковать только в этой экспериментальной ветке; каноническую ветку, `main` и тег Foundation не менять. Приёмка и интеграция — отдельный этап Sol.
+**Текущая изолированная задача:** в ветке `experiment/astra-performance-001` сохранена [диагностика A–D](docs/ASTRA_VFX_DIAGNOSIS_ABCD_RU.md). [Прежнее задание Astra Performance 001](docs/ASTRA_PERFORMANCE_001_RU.md) приостановлено до отдельного решения владельца; не начинать реализацию автоматически. Изменения и коммиты публиковать только в этой экспериментальной ветке; каноническую ветку, `main` и тег Foundation не менять. Приёмка и интеграция — отдельный этап Sol.
 
 Каноническая основа дальнейшей разработки PROJECT N LAB 1.0 — Unified Foundation: `integration/aura-028-unified`, worktree `unified-native-pixelfx`, исходный checkpoint `f1a2b80`. Native PixelFX и Aura/Ability 0.28 объединены. Предыдущая ветка `integration/unified-native-pixelfx` и её коммиты остаются неизменными. Foundation — технологическая база, не заявление о production release или 60 FPS. Публиковать только новую отдельную ветку для проверок и приёмки. `main`, `local/project-n-lab` и репозиторий Project-N не изменять. Результаты сверять с точным SHA кандидата.
 
