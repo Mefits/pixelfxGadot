@@ -384,7 +384,7 @@ func _aura_presets() -> void:
     var anchors:Dictionary={"origin":Vector2(120,80),"hand":Vector2(80,70),"target":Vector2(166,76)}
     var provider:Callable=func(_name:String,t:float)->Vector2:
         return Vector2(72.0+minf(72.0,t*125.0),72.0+sin(t*13.0)*8.0)
-    check(P.AURA_ROLES.size()==5 and B.ROLES.size()==14,"Aura event roles registered")
+    check(P.AURA_ROLES.size()==5 and P.ABILITY_ROLES.size()==14 and B.ROLES.size()==28,"Aura and seven Ability event roles registered")
     for role in P.AURA_ROLES:
         var preset:Dictionary=P.aura_demo(role)
         var role_bank:Dictionary={}
