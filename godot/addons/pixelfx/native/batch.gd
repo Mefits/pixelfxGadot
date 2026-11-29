@@ -28,6 +28,8 @@ func begin(p):
     return self
 
 func _emit(op: int,x: float,y: float,u: float,v: float,c: int,a: float) -> void:
+    if painter!=null and painter.track_bounds:
+        painter.include_command_bounds(op,x,y,u,v)
     commands.append(op)
     commands.append(x)
     commands.append(y)

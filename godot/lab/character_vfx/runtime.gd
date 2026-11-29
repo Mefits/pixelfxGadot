@@ -16,6 +16,9 @@ var socket_snapshot:Dictionary={}
 var enabled:Dictionary={}
 var active_windows:int=0
 var particles:int=0
+var draw_us:int=0
+var composer_us:int=0
+var history_sample_calls:int=0
 var missing:Array=[]
 var hz:int=60
 
@@ -70,6 +73,7 @@ func record(tick:int,sockets:Dictionary)->void:
         first+=1
 
 func sample(id:String,seconds:float)->Dictionary:
+    history_sample_calls+=1
     if latest<0:return {}
     var at:float=clampf(seconds*hz,float(first),float(latest))
     var lo:int=floori(at)
@@ -95,8 +99,12 @@ func windows(a:Dictionary,time:float)->Array:
     return out
 
 func draw(painter,pass_id:String,tick:int,origin:Vector2,floor_y:float)->void:
+    var draw_stamp:int=Time.get_ticks_usec()
     active_windows=0
     particles=0
+    draw_us=0
+    composer_us=0
+    history_sample_calls=0
     if latest<0:return
     # Time relative to simulation epoch, no reads of wall clock. Caller
     # supplies sequential samples (or re-records corrected rollback ticks).
@@ -120,9 +128,12 @@ func draw(painter,pass_id:String,tick:int,origin:Vector2,floor_y:float)->void:
             var provider:Callable=func(_name:String,t:float)->Vector2:
                 var q:Dictionary=sample(effect_id,start+t)
                 return S.project(q.get("position",birth.position),origin)
+            var composer_stamp:int=Time.get_ticks_usec()
             renderer.render(painter,preset,float(window.age),{},floor_y,provider,false)
+            composer_us+=Time.get_ticks_usec()-composer_stamp
             active_windows+=1
             particles+=renderer.particles
+    draw_us=Time.get_ticks_usec()-draw_stamp
 func attachments(tick:int)->Array:
     var out:Array=[]
     for a in data.get("attachments",[]):

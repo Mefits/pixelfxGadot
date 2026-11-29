@@ -20,6 +20,11 @@ var cs: float = 1.0
 var sn: float = 0.0
 var fade: float = 1.0
 var light_k: float = 1.0
+var track_bounds: bool = false
+var bounds_min_x: int
+var bounds_min_y: int
+var bounds_max_x: int = -1
+var bounds_max_y: int = -1
 
 func _init(w: int, h: int, x: int = 0, y: int = 0) -> void:
     width = w
@@ -28,10 +33,54 @@ func _init(w: int, h: int, x: int = 0, y: int = 0) -> void:
     oy = y
     color.resize(w*h)
     light.resize(w*h)
+    bounds_min_x=w
+    bounds_min_y=h
 
 func clear() -> void:
     color.fill(0)
     light.fill(0)
+    bounds_min_x=width
+    bounds_min_y=height
+    bounds_max_x=-1
+    bounds_max_y=-1
+
+func content_bounds()->Rect2i:
+    if bounds_max_x<bounds_min_x or bounds_max_y<bounds_min_y:return Rect2i()
+    return Rect2i(bounds_min_x,bounds_min_y,bounds_max_x-bounds_min_x+1,bounds_max_y-bounds_min_y+1)
+
+func include_bounds(rect:Rect2i)->void:
+    if not track_bounds or not rect.has_area():return
+    var left:int=maxi(0,rect.position.x-ox)
+    var top:int=maxi(0,rect.position.y-oy)
+    var right:int=mini(width,rect.end.x-ox)
+    var bottom:int=mini(height,rect.end.y-oy)
+    if right<=left or bottom<=top:return
+    bounds_min_x=mini(bounds_min_x,left)
+    bounds_min_y=mini(bounds_min_y,top)
+    bounds_max_x=maxi(bounds_max_x,right-1)
+    bounds_max_y=maxi(bounds_max_y,bottom-1)
+
+func include_command_bounds(op:int,x:float,y:float,u:float,v:float)->void:
+    if not track_bounds:return
+    match op:
+        0,1:
+            include_bounds(Rect2i(cell_x(x,y),cell_y(x,y),1,1))
+        2:
+            var x0:int=cell_x(x,y)
+            var y0:int=cell_y(x,y)
+            var x1:int=cell_x(u,v)
+            var y1:int=cell_y(u,v)
+            include_bounds(Rect2i(mini(x0,x1),mini(y0,y1),absi(x1-x0)+1,absi(y1-y0)+1))
+        3:
+            var cx:float=to_x(x,y)
+            var cy:float=to_y(x,y)
+            var left:int=int(floor(cx-u))
+            var top:int=int(floor(cy-u))
+            var right:int=int(ceil(cx+u))
+            var bottom:int=int(ceil(cy+u))
+            include_bounds(Rect2i(left,top,right-left+1,bottom-top+1))
+        4,5:
+            include_bounds(_bounds(x-u,y-u,x+u,y+u))
 
 func place(x: float, y: float, flip: bool = false, angle: float = 0.0) -> void:
     tx = x
@@ -69,6 +118,13 @@ func put(sx: int,sy: int,c: int,a: float=1.0) -> void:
     if i>=0:
         var bits: int = c & 0xffffffff
         color[i]=bits-0x100000000 if bits>=0x80000000 else bits
+        if track_bounds:
+            var x:int=sx-ox
+            var y:int=sy-oy
+            bounds_min_x=mini(bounds_min_x,x)
+            bounds_min_y=mini(bounds_min_y,y)
+            bounds_max_x=maxi(bounds_max_x,x)
+            bounds_max_y=maxi(bounds_max_y,y)
 
 func add(sx: int,sy: int,c: int,k: float=1.0) -> void:
     k *= fade*light_k
@@ -99,6 +155,13 @@ func blend_px(sx: int,sy: int,c: int,a: float) -> void:
     var b: int = int(((c>>16)&255)*k+((d>>16)&255)*(1.0-k))&255
     var bits: int=((int(oa*255)&255)<<24)|(b<<16)|(g<<8)|r
     color[i]=bits-0x100000000 if bits>=0x80000000 else bits
+    if track_bounds:
+        var x:int=sx-ox
+        var y:int=sy-oy
+        bounds_min_x=mini(bounds_min_x,x)
+        bounds_min_y=mini(bounds_min_y,y)
+        bounds_max_x=maxi(bounds_max_x,x)
+        bounds_max_y=maxi(bounds_max_y,y)
 
 func px(x: float,y: float,c: int) -> void:
     put(cell_x(x,y),cell_y(x,y),c)

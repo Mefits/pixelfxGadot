@@ -62,6 +62,17 @@ var fighter_cache_misses:Array=[0,0]
 var fighter_raster_calls:Array=[0,0]
 var fighter_smear_frames:Array=[0,0]
 var smoke_us:int=0
+var smoke_draw_us:int=0
+var smoke_composer_us:int=0
+var smoke_runtime_overhead_us:int=0
+var smoke_composite_us:int=0
+var smoke_history_sample_calls:int=0
+var composite_bytes_us:int=0
+var composite_image_us:int=0
+var composite_crop_us:int=0
+var composite_resize_us:int=0
+var composite_blend_us:int=0
+var composite_pixels:int=0
 var fist_us:int=0
 var crop_raster:bool=true
 var particles:int=0
@@ -72,6 +83,8 @@ var last_ability:Dictionary={}
 func _init()->void:
     if ClassDB.class_exists("PixelFXBodyRaster"):raster=ClassDB.instantiate("PixelFXBodyRaster")
     if ClassDB.class_exists("PixelFXAuraRaster"):aura=ClassDB.instantiate("PixelFXAuraRaster")
+    behind.track_bounds=true
+    front.track_bounds=true
     hand.seed=Painter.new(W,H)
     hand.detail=Painter.new(W,H)
 func configure_camera(camera_mid:float,density:int=3,canvas_height:int=360,floor_px:int=300)->void:
@@ -84,6 +97,8 @@ func configure_camera(camera_mid:float,density:int=3,canvas_height:int=360,floor
         H=next_height
         behind=Painter.new(W,H)
         front=Painter.new(W,H)
+        behind.track_bounds=true
+        front.track_bounds=true
         hand.seed=Painter.new(W,H)
         hand.detail=Painter.new(W,H)
         hand.impact=Painter.new(W,H)
@@ -159,9 +174,27 @@ func body_blit(out:Image,parts:Array,root_x:float,profile:Dictionary)->bool:
     out.blend_rect(im,Rect2i(Vector2i.ZERO,bounds.size),Vector2i(x,0)+bounds.position)
     return true
 func composite(out:Image,painter)->void:
-    var im:=Image.create_from_data(W,H,false,Image.FORMAT_RGBA8,painter.rgba_bytes())
-    im.resize(W*SCALE,H*SCALE,Image.INTERPOLATE_NEAREST)
-    out.blend_rect(im,Rect2i(0,0,W*SCALE,H*SCALE),Vector2i.ZERO)
+    var bounds:Rect2i=Rect2i(0,0,W,H)
+    if painter.track_bounds:
+        bounds=painter.content_bounds()
+        if not bounds.has_area():return
+    var stamp:int=Time.get_ticks_usec()
+    var bytes:PackedByteArray=painter.rgba_bytes()
+    composite_bytes_us+=Time.get_ticks_usec()-stamp
+    stamp=Time.get_ticks_usec()
+    var im:=Image.create_from_data(W,H,false,Image.FORMAT_RGBA8,bytes)
+    composite_image_us+=Time.get_ticks_usec()-stamp
+    stamp=Time.get_ticks_usec()
+    var cropped:Image=im.get_region(bounds)
+    composite_crop_us+=Time.get_ticks_usec()-stamp
+    stamp=Time.get_ticks_usec()
+    var scaled_size:Vector2i=bounds.size*SCALE
+    cropped.resize(scaled_size.x,scaled_size.y,Image.INTERPOLATE_NEAREST)
+    composite_resize_us+=Time.get_ticks_usec()-stamp
+    stamp=Time.get_ticks_usec()
+    out.blend_rect(cropped,Rect2i(Vector2i.ZERO,scaled_size),bounds.position*SCALE)
+    composite_blend_us+=Time.get_ticks_usec()-stamp
+    composite_pixels+=scaled_size.x*scaled_size.y
 
 ## Shared UnifiedView seam: the caller owns world stepping, camera, background,
 ## output image and combat FX. All geometry/sockets here are world-space.
@@ -214,6 +247,17 @@ func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,d
         fighter_raster_calls[slot]=0
         fighter_smear_frames[slot]=0
     smoke_us=0
+    smoke_draw_us=0
+    smoke_composer_us=0
+    smoke_runtime_overhead_us=0
+    smoke_composite_us=0
+    smoke_history_sample_calls=0
+    composite_bytes_us=0
+    composite_image_us=0
+    composite_crop_us=0
+    composite_resize_us=0
+    composite_blend_us=0
+    composite_pixels=0
     if decorated and not decorate:
         fx.reset()
         fx_secondary.reset()
@@ -244,10 +288,17 @@ func draw_pass(out:Image,pass_id:String)->void:
     var windows:int=0
     for runtime in [fx,fx_secondary]:
         runtime.draw(painter,pass_id,world_tick,ORIGIN,ORIGIN.y)
+        smoke_draw_us+=runtime.draw_us
+        smoke_composer_us+=runtime.composer_us
+        smoke_runtime_overhead_us+=maxi(0,runtime.draw_us-runtime.composer_us)
+        smoke_history_sample_calls+=runtime.history_sample_calls
         particles+=runtime.particles
         windows+=runtime.active_windows
     window_count+=windows
-    if windows>0:composite(out,painter)
+    if windows>0:
+        var composite_stamp:int=Time.get_ticks_usec()
+        composite(out,painter)
+        smoke_composite_us+=Time.get_ticks_usec()-composite_stamp
     smoke_us+=Time.get_ticks_usec()-stamp
 
 ## Return a clipped, transparent native image and its exact destination
@@ -349,15 +400,33 @@ func render(prepared:Dictionary,tick:int,other:Dictionary={},ability:Dictionary=
     front.clear()
     body_us=0
     smoke_us=0
+    smoke_draw_us=0
+    smoke_composer_us=0
+    smoke_runtime_overhead_us=0
+    smoke_composite_us=0
+    smoke_history_sample_calls=0
+    composite_bytes_us=0
+    composite_image_us=0
+    composite_crop_us=0
+    composite_resize_us=0
+    composite_blend_us=0
+    composite_pixels=0
     fist_us=0
     fx.record(tick,prepared.sockets)
     for a in sidecar.ambient:fx.set_enabled(a.id,smoke_on and a.enabled)
     for a in sidecar.attachments:fx.set_enabled(a.id,wings_on and a.enabled)
     var stamp:int=Time.get_ticks_usec()
     fx.draw(behind,"behind_body",tick,ORIGIN,ORIGIN.y)
+    smoke_draw_us+=fx.draw_us
+    smoke_composer_us+=fx.composer_us
+    smoke_runtime_overhead_us+=maxi(0,fx.draw_us-fx.composer_us)
+    smoke_history_sample_calls+=fx.history_sample_calls
     particles=fx.particles
     window_count=fx.active_windows
-    if smoke_on:composite(out,behind)
+    if smoke_on:
+        var composite_stamp:int=Time.get_ticks_usec()
+        composite(out,behind)
+        smoke_composite_us+=Time.get_ticks_usec()-composite_stamp
     smoke_us=Time.get_ticks_usec()-stamp
     stamp=Time.get_ticks_usec()
     var parts:Array=prepared.parts.duplicate()
@@ -369,9 +438,16 @@ func render(prepared:Dictionary,tick:int,other:Dictionary={},ability:Dictionary=
     body_us=Time.get_ticks_usec()-stamp
     stamp=Time.get_ticks_usec()
     fx.draw(front,"front_body",tick,ORIGIN,ORIGIN.y)
+    smoke_draw_us+=fx.draw_us
+    smoke_composer_us+=fx.composer_us
+    smoke_runtime_overhead_us+=maxi(0,fx.draw_us-fx.composer_us)
+    smoke_history_sample_calls+=fx.history_sample_calls
     particles+=fx.particles
     window_count+=fx.active_windows
-    if smoke_on:composite(out,front)
+    if smoke_on:
+        var composite_stamp:int=Time.get_ticks_usec()
+        composite(out,front)
+        smoke_composite_us+=Time.get_ticks_usec()-composite_stamp
     smoke_us+=Time.get_ticks_usec()-stamp
     stamp=Time.get_ticks_usec()
     last_ability=ability.duplicate(true)

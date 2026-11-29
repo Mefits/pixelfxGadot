@@ -2,6 +2,8 @@ extends SceneTree
 
 const Scene=preload("res://lab/unified_010/scene.tscn")
 const CharacterBridge=preload("res://lab/character_vfx/bridge.gd")
+const Painter=preload("res://addons/pixelfx/native/painter.gd")
+const Batch=preload("res://addons/pixelfx/native/batch.gd")
 
 class ContactFixture extends RefCounted:
     var tick:int=0
@@ -40,6 +42,33 @@ func first_nonzero_color(values:PackedInt32Array)->int:
     for value in values:
         if value!=0:return int(value)&0xffffffff
     return 0
+
+func bounds_cover_pixels(painter)->bool:
+    var bounds:Rect2i=painter.content_bounds()
+    if not bounds.has_area():return false
+    var pixels:int=0
+    for y in painter.height:
+        for x in painter.width:
+            if painter.color[y*painter.width+x]==0:continue
+            pixels+=1
+            if x<bounds.position.x or y<bounds.position.y or x>=bounds.end.x or y>=bounds.end.y:return false
+    return pixels>0 and bounds.position.x>=0 and bounds.position.y>=0 and bounds.end.x<=painter.width and bounds.end.y<=painter.height
+
+func check_character_painter_bounds()->void:
+    var direct=Painter.new(32,24)
+    direct.track_bounds=true
+    direct.disc(2,3,5,0xff33aaee,1.0)
+    check(bounds_cover_pixels(direct),"direct Painter tracks clipped color bounds")
+    if ClassDB.class_exists("PixelFXRaster"):
+        var batch=Batch.new()
+        check(batch.enable_acceleration(true),"Character Composer batch accelerator is available for bounds coverage")
+        var accelerated=Painter.new(32,24)
+        accelerated.track_bounds=true
+        var draw=batch.begin(accelerated)
+        draw.disc(-100,-100,2,0xff33aaee,1.0)
+        draw.disc(2,3,5,0xff33aaee,1.0)
+        batch.finish()
+        check(bounds_cover_pixels(accelerated),"accelerated Painter commands track clipped color bounds")
 
 func contact_event(id:String,tick:int,attacker:int,normal:Vector2=Vector2.RIGHT)->Dictionary:
     return {"id":id,"tick":tick,"attacker":attacker,"target":1-attacker,"attack":"avatar_fist","result":"hit","point":Vector2(100.+attacker,200.),"normal":normal}
@@ -109,6 +138,7 @@ func run()->void:
     if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
     check_stage_event_selection(scene.stage)
     check_impact_color_variants(scene)
+    check_character_painter_bounds()
 
     check(scene.character_vfx_ready,"Character Lab / PixelFX renderer setup")
     check(scene.view.extended and scene.view.density in [1,2],"compatible Unified camera profile")
@@ -326,6 +356,17 @@ func run()->void:
     var body_samples:Array=[]
     var character_view_body_samples:Array=[]
     var character_smoke_samples:Array=[]
+    var character_smoke_draw_samples:Array=[]
+    var character_composer_samples:Array=[]
+    var character_smoke_runtime_samples:Array=[]
+    var character_smoke_composite_samples:Array=[]
+    var character_history_sample_calls:Array=[]
+    var character_composite_bytes_samples:Array=[]
+    var character_composite_image_samples:Array=[]
+    var character_composite_crop_samples:Array=[]
+    var character_composite_resize_samples:Array=[]
+    var character_composite_blend_samples:Array=[]
+    var character_composite_pixels_samples:Array=[]
     var fx_samples:Array=[]
     var aura_samples:Array=[]
     var bridge_samples:Array=[]
@@ -382,6 +423,17 @@ func run()->void:
         aura_samples.append(scene.view.aura_us)
         character_view_body_samples.append(character.body_us)
         character_smoke_samples.append(character.smoke_us)
+        character_smoke_draw_samples.append(character.smoke_draw_us)
+        character_composer_samples.append(character.smoke_composer_us)
+        character_smoke_runtime_samples.append(character.smoke_runtime_overhead_us)
+        character_smoke_composite_samples.append(character.smoke_composite_us)
+        character_history_sample_calls.append(character.smoke_history_sample_calls)
+        character_composite_bytes_samples.append(character.composite_bytes_us)
+        character_composite_image_samples.append(character.composite_image_us)
+        character_composite_crop_samples.append(character.composite_crop_us)
+        character_composite_resize_samples.append(character.composite_resize_us)
+        character_composite_blend_samples.append(character.composite_blend_us)
+        character_composite_pixels_samples.append(character.composite_pixels)
         bridge_samples.append(character.bridge_us)
         shape_rows_samples.append(character.bridge.shape_rows_us)
         make_parts_samples.append(character.bridge.make_parts_us)
@@ -521,6 +573,17 @@ func run()->void:
         "character_view_body_us_p95":percentile(character_view_body_samples,.95),
         "character_view_body_original_active_us_p95":percentile(active_character_view_body_samples,.95),
         "character_smoke_us_p95":percentile(character_smoke_samples,.95),
+        "character_smoke_draw_us_p95":percentile(character_smoke_draw_samples,.95),
+        "character_composer_render_us_p95":percentile(character_composer_samples,.95),
+        "character_smoke_runtime_overhead_us_p95":percentile(character_smoke_runtime_samples,.95),
+        "character_smoke_composite_us_p95":percentile(character_smoke_composite_samples,.95),
+        "character_history_sample_calls_p95":percentile(character_history_sample_calls,.95),
+        "character_composite_bytes_us_p95":percentile(character_composite_bytes_samples,.95),
+        "character_composite_image_us_p95":percentile(character_composite_image_samples,.95),
+        "character_composite_crop_us_p95":percentile(character_composite_crop_samples,.95),
+        "character_composite_resize_us_p95":percentile(character_composite_resize_samples,.95),
+        "character_composite_blend_us_p95":percentile(character_composite_blend_samples,.95),
+        "character_composite_pixels_p95":percentile(character_composite_pixels_samples,.95),
         "character_smoke_original_active_us_p95":percentile(active_smoke_samples,.95),
         "character_fx_us_p95":percentile(fx_samples,.95),
         "character_fx_original_active_us_p95":percentile(active_fx_samples,.95),
