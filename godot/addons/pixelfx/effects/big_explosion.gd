@@ -338,24 +338,19 @@ func draw(p,_time: float=0.0) -> void:
 	elif t<0.11:
 		BIG.dome(p,colors,0,38-(t-0.04)*120,1-(t-0.04)/0.07)
 	_profile_end("initial_dome",stamp)
-	var trail_count: int=0
-	var trail_point_count: int=0
 	for b in rocks.list:
 		if b.has("pts") and not b.pts.is_empty():
 			var trail_stamp: int=_profile_start()
 			BIG.trail(p,b.pts,t,fr,sm,0.45,0.6+b.s*0.3,b.heat)
 			_profile_end("rock_trails",trail_stamp)
-			trail_count+=1
-			if profile_enabled:
-				trail_point_count+=b.pts.size()
+			_profile_count("rock_trail_invocations",1)
+			_profile_count("rock_trail_input_point_samples",b.pts.size())
 		# Preserve the Original interleave: each rock covers its own trail,
 		# then the next rock is allowed to cover both.
 		stamp=_profile_start()
 		BIG.rock(p,b,stone,fr)
 		_profile_end("rock_shading",stamp)
-	_profile_count("rock_draw_calls",rocks.list.size())
-	_profile_count("rock_trail_invocations",trail_count)
-	_profile_count("rock_trail_input_point_samples",trail_point_count)
+		_profile_count("rock_draw_calls",1)
 	d=batch.begin(p)
 	if profile_enabled:
 		_profile_count("front_pass_particle_population_samples",particles.list.size())
