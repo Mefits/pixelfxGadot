@@ -196,7 +196,7 @@ func trace(scenario:String,gap:float,vfx:bool,reaction:bool,capture:String,repla
                 grounded_down_samples[slot]+=1
                 grounded_down_floor_gap_max[slot]=maxi(grounded_down_floor_gap_max[slot],int(view.reaction_floor_gap[slot]))
             var visual_cast:Dictionary=view.presenter.casts[slot]
-            if w.casts[slot].is_empty() and not visual_cast.is_empty() and not bool(visual_cast.active) and view.presenter.trail_segments>0:
+            if world.casts[slot].is_empty() and not visual_cast.is_empty() and not bool(visual_cast.active) and view.presenter.trail_segments>0:
                 inactive_cast_trail_frames[slot]+=1
         if not capture.is_empty():
             timer_started=Time.get_ticks_usec()
