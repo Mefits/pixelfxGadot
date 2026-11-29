@@ -91,12 +91,12 @@ func refresh_status()->void:
     var stage=combat.stage
     var original_bundle:bool=ClassDB.class_exists("PixelFXOriginal") and FileAccess.file_exists("res://generated/original_bundle.txt")
     var character=combat.character_vfx_view
-    live.text="Tick %d · %s\nCharacterVFX: %s\nStage: %s · Original: %s (%d)\nNative Body %s · Aura %s\nOriginal %s · Physics %s\nCPU last frame (ms)\nBody %.2f · FX %.2f\nChar P1 %.2f · P2 %.2f\nAura %.2f · Env %.2f\nOriginal %.2f · Events %.2f"%[
+    live.text="Tick %d · %s\nCharacterVFX: %s\nStage: %s · Original: %s (%d)\nNative Body %s · Aura %s\nOriginal %s (%s) · Physics %s\nCPU last frame (ms)\nBody %.2f · FX %.2f\nChar P1 %.2f · P2 %.2f\nAura %.2f · Env %.2f\nOriginal %.2f · Events %.2f"%[
         combat.world.tick,"paused" if combat.paused else "60 Hz",
         _mark(combat.character_vfx_active),_mark(stage.environment_enabled),
         _mark(stage.original_enabled and stage.original_available),stage.original_active,
         _mark(ClassDB.class_exists("PixelFXBodyRaster")),_mark(ClassDB.class_exists("PixelFXAuraRaster")),
-        _mark(original_bundle),_mark(ClassDB.class_exists("MotionPhysics099D")),
+        _mark(original_bundle),"C++" if stage.original_acceleration_enabled else "JS",_mark(ClassDB.class_exists("MotionPhysics099D")),
         combat.view.body_us/1000.,combat.view.fx_us/1000.,character.fighter_body_us[0]/1000.,character.fighter_body_us[1]/1000.,combat.view.aura_us/1000.,
         stage.environment_us/1000.,stage.original_us/1000.,stage.contacts_us/1000.]
     live.tooltip_text="CharacterVFX ready: "+str(combat.character_vfx_ready)+"\n"+combat.character_vfx_reason+"\nOriginal: "+stage.original_error

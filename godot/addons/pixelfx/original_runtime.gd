@@ -104,7 +104,9 @@ func draw_many(handles: PackedInt32Array,p,layer: String="front",warmup: bool=fa
 
 ## Experimental, opt-in. The original JS Painter remains the default.
 func set_acceleration(enabled: bool) -> bool:
-    return backend!=null and backend.set_acceleration(enabled)
+    if backend==null or not backend.has_method("set_acceleration"):
+        return false
+    return backend.set_acceleration(enabled)
 
 func acceleration_stats() -> Dictionary:
     if backend==null:

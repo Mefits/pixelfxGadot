@@ -235,6 +235,8 @@ func run()->void:
     if attack_image!=null:check(attack_image.save_png(output.path_join("unified-character-vfx-hit.png"))==OK,"hit PNG capture")
     check(scene.stage.environment_enabled and scene.stage.arena_host!=null and scene.stage.arena_host.visible,"Cosmic Ruins environment is composited behind Combat")
     check(scene.stage.original_enabled and scene.stage.original_available,"PixelFX Original runtime is available and enabled")
+    if ClassDB.class_exists("PixelFXOriginal") and ClassDB.class_has_method("PixelFXOriginal","set_acceleration"):
+        check(scene.stage.original_acceleration_enabled,"StageFX enables exact-parity C++ Original primitive acceleration")
     check(stage_original_active_at_hit>0,"OriginalRuntime creates a hit effect from the resolved contact")
     var hit_layer_probe:int=scene.stage.original.create("impacts/hit-spark",{},"fx")
     var parry_layer_probe:int=scene.stage.original.create("impacts/parry",{},"fx")
@@ -482,6 +484,7 @@ func run()->void:
         "stage_environment":scene.stage.environment_enabled,
         "stage_original":scene.stage.original_enabled,
         "stage_original_available":scene.stage.original_available,
+        "stage_original_acceleration_enabled":scene.stage.original_acceleration_enabled,
         "stage_original_active_at_hit":stage_original_active_at_hit,
         "stage_original_draw_calls_at_hit":stage_original_draw_calls_at_hit,
         "stage_original_batch_calls_at_hit":stage_original_batch_calls_at_hit,

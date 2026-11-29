@@ -29,6 +29,7 @@ const BLOCK_PALETTE = ["#102344","#24558a","#438cb8","#68bce8","#addefb","#e1f5f
 var environment_enabled: bool = false
 var original_enabled: bool = false
 var original_available: bool = false
+var original_acceleration_enabled: bool = false
 var original_error: String = ""
 var original_active: int = 0
 var original_us: int = 0
@@ -107,6 +108,7 @@ func set_original_enabled(value: bool) -> bool:
     if sprite==null:
         return true
     if original.backend==null:
+        original_acceleration_enabled=false
         original_available=original.open()
         if not original_available:
             original_error=original.error
@@ -115,6 +117,11 @@ func set_original_enabled(value: bool) -> bool:
             _reset_original_frame_metrics()
             return false
         original_error=""
+    if not original_acceleration_enabled:
+        # Rendering-only opt-in: the native primitive path has exact parity
+        # coverage for the hit/parry effects used by this StageFX adapter.
+        # Older/portable extensions can decline and keep the JS Painter path.
+        original_acceleration_enabled=original.set_acceleration(true)
     return true
 
 func _clear_original() -> void:

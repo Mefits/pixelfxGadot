@@ -133,7 +133,7 @@ StageFX собирает back/front handles отдельно. Если Original 
 
 Проверка `original_accel.gd` прошла локально и remote на Windows/Linux: 84 host frames, 186 точных unaccelerated batch-vs-sequential layer comparisons и 6 accelerated batch comparisons для `impacts/hit-spark` + `impacts/parry` без расхождений. Она включает смешанные `[valid FX, actor]` и `[valid FX, invalid handle]` rejection, неизменность color/light planes и последующий контрольный draw для обнаружения скрытого изменения состояния эффекта. Native host path выполнил 25,837 calls без fallback на обеих платформах.
 
-StageFX timing/counters разделены: update, placement, draw и present измеряются независимо. `original_draw_calls`/`original_batch_calls` считают успешно выполненную работу в текущем presentation frame, даже если более поздний depth pass привёл к fail-closed очистке; `original_present_calls` считает только реально выполненные presents. Placement time не включается в draw time. StageFX пока не вызывает opt-in `OriginalRuntime.set_acceleration(true)`: production path использует исходный JS Painter, хотя C++ primitive accelerator отдельно прошёл exact parity, включая accelerated batch для hit-spark/parry. Batch CI теперь принят; следующий performance experiment — измерить включение accelerator в StageFX, сохраняя pixel parity и проверяя реальный выигрыш.
+StageFX timing/counters разделены: update, placement, draw и present измеряются независимо. `original_draw_calls`/`original_batch_calls` считают успешно выполненную работу в текущем presentation frame, даже если более поздний depth pass привёл к fail-closed очистке; `original_present_calls` считает только реально выполненные presents. Placement time не включается в draw time. После успешного открытия Original Runtime StageFX включает opt-in `OriginalRuntime.set_acceleration(true)`, если backend предоставляет метод и подтверждает включение. При отсутствии метода/поддержки остаётся исходный JS Painter; это не блокирует эффект. `original_acceleration_enabled` отражается в QA Preview как C++/JS, а Unified test проверяет включение при наличии метода. Accelerated batch parity для hit-spark/parry прошла exact pixel tests.
 
 ### Native PixelFX / Composer
 
@@ -203,7 +203,7 @@ QA предоставляет:
 | Original draw | 12.975 мс |
 | Original present | 1.507 мс |
 
-Это локальный профиль, не remote CI benchmark; сравнивать его с `eca662e` следует осторожно из-за различий машины/драйвера и состояния сцены. p95 подметрик вычисляется независимо, поэтому значения не складываются в p95 общего интервала. Результат существенно выше 16.67 мс: 60 FPS не квалифицированы. Batch уменьшает число host вызовов/переносов, но PixelFX raster и Character presentation остаются дорогими. StageFX пока не включает отдельно проверенный opt-in C++ primitive acceleration; его нужно измерить на реальных hit/parry sessions. Остальные hot paths: Character smoke/Composer history sampling, `Bridge.make_parts`, raster/composite и Original Painter. Не снижать визуальную плотность и не удалять эффекты как первую меру оптимизации.
+Это локальный профиль, не remote CI benchmark; сравнивать его с `eca662e` следует осторожно из-за различий машины/драйвера и состояния сцены. p95 подметрик вычисляется независимо, поэтому значения не складываются в p95 общего интервала. Результат существенно выше 16.67 мс: 60 FPS не квалифицированы. Batch уменьшает число host вызовов/переносов, но PixelFX raster и Character presentation остаются дорогими. Остальные hot paths: Character smoke/Composer history sampling, `Bridge.make_parts`, raster/composite и Original Painter. Не снижать визуальную плотность и не удалять эффекты как первую меру оптимизации.
 
 Remote Aura/Unified run `46245291608` на том же workflow environment дал следующий 120-frame профиль:
 
@@ -225,7 +225,9 @@ Remote Aura/Unified run `46245291608` на том же workflow environment да
 | Original draw | 7.261 мс |
 | Original present | 0.066 мс |
 
-На этом runner combined p95 снизился с 28.956 до 18.735 мс (−35.3%), active-Original interval — с 33.310 до 20.337 мс (−38.9%), Original active — с 12.833 до 7.538 мс (−41.3%). Idle/movement близки к бюджету, но всё ещё выше 16.67 мс; attack и active-Original остаются выше. Это значимое улучшение, но не 60 FPS qualification. Локальный Intel Arc профиль (29.796/33.593 мс) остаётся отдельным измерением другой графической среды. Следующий performance приоритет — Character body/bridge/smoke и оценка включения проверенного opt-in C++ primitive acceleration в StageFX.
+На этом runner combined p95 снизился с 28.956 до 18.735 мс (−35.3%), active-Original interval — с 33.310 до 20.337 мс (−38.9%), Original active — с 12.833 до 7.538 мс (−41.3%). Idle/movement близки к бюджету, но всё ещё выше 16.67 мс; attack и active-Original остаются выше. Это значимое улучшение, но не 60 FPS qualification. Локальный Intel Arc профиль (29.796/33.593 мс) остаётся отдельным измерением другой графической среды.
+
+После включения opt-in acceleration выполнен новый локальный графический прогон: `artifacts/test-20e730b-20261129T091530272468Z`. Он подтвердил `stage_original_acceleration_enabled=true`, `viewport_capture_available=true`, `hit_pixel_delta=8373`; Original active p95 составил 5.792 мс, draw — 2.180 мс, update — 0.170 мс, placement — 0.122 мс, present — 5.026 мс. Общий combined p95 этого локального прогона — 35.906 мс, Character body — 33.475 мс; локальные GPU/CPU окна заметно шумят и не являются 60 FPS доказательством. Вывод: Original CPU draw сократился, но следующий bottleneck — Character body/bridge/smoke; remote CI для ускоренного StageFX ещё ожидается.
 
 ## 10. CI и визуальные доказательства
 
@@ -241,7 +243,7 @@ Remote Aura/Unified run `46245291608` на том же workflow environment да
 
 Локальные проверки текущего кода прошли: native build; `original_accel.gd` — 84 host frames, 186 unaccelerated batch layer comparisons, 6 accelerated batch layer comparisons, 0 failures; `unified_character_vfx.gd` — graphical PASS с `viewport_capture_available=true`, hit image delta 8,373 pixels, front-only pass и two-fighter trade batch assertions; `creature_launcher.gd` — graphical PASS, 0 failures. Артефакты: `artifacts/test-f41230a-20261129T085709051321Z`, `artifacts/test-f41230a-20261129T084733778885Z` и `artifacts/test-f41230a-20261129T084920705726Z`. Осмотрены `unified-stagefx-viewport.png`, `unified-stagefx-trade-viewport.png`, `launcher.png`, `qa-preview.png` и `qa-window.png`.
 
-Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полностью зелёный: Aura/Unified run `46245291608`; C++ Windows/Linux + package run `46245291596`. Aura artifact `15303956279` содержит 120-frame metrics, Unified viewport/trade captures, launcher и QA Preview/window captures. Complete Toolkit package artifact `15303906415` содержит 1,677 entries, `original_bundle.txt`, `original_catalog.json`, Linux `.so`, Windows `.dll`, unified sources/tests и архитектурный документ в версии snapshot `8df2541`; package validation прошла. Текущий repository-документ после CI обновлён с окончательными run IDs и performance-результатами. В C++ logs обеих платформ остаётся нефатальное `27 resources still in use at exit` после `Godot --editor --import`; оно присутствовало и на предыдущем SHA `f41230a`, поэтому не связано с batch patch, но требует отдельного наблюдения.
+Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полностью зелёный: Aura/Unified run `46245291608`; C++ Windows/Linux + package run `46245291596`. Aura artifact `15303956279` содержит 120-frame metrics, Unified viewport/trade captures, launcher и QA Preview/window captures. Complete Toolkit package artifact `15303906415` содержит 1,677 entries, `original_bundle.txt`, `original_catalog.json`, Linux `.so`, Windows `.dll`, unified sources/tests и архитектурный документ в версии snapshot `8df2541`; package validation прошла. Текущий repository-документ после CI обновлён с окончательными run IDs и performance-результатами. В C++ logs обеих платформ остаётся нефатальное `27 resources still in use at exit` после `Godot --editor --import`; оно присутствовало и на предыдущем SHA `f41230a`, поэтому не связано с batch patch, но требует отдельного наблюдения. Follow-up с включением StageFX acceleration после `8df2541` локально проверен, но ещё не закоммичен и не прошёл remote CI.
 
 Для любого следующего отчёта указывать точный SHA, run ID и artifact; не переносить PASS с предыдущего коммита на текущий.
 
@@ -294,7 +296,7 @@ Remote CI для commit `8df254133d0e8c60ebe62eba6daff114a89a87dd` полнос�
 
 ## 14. Текущие блокирующие разрывы
 
-1. Измерить opt-in C++ primitive acceleration внутри StageFX на hit/parry, сохранив exact pixel parity и JS fallback для неподдерживаемых платформ.
+1. Закоммитить и получить remote CI/120-frame профиль для opt-in C++ primitive acceleration внутри StageFX; сохранить exact pixel parity и JS fallback для неподдерживаемых платформ.
 2. Разложить Character smoke на render/composite/history-sampling costs и сократить GDScript hot path без изменения пикселей.
 3. Сократить `Bridge.make_parts`/shape preparation и оценить cache reuse по реальным pose keys.
 4. Подключить Character Lab profiles, proportions и editable rig к единому Unified Character contract.

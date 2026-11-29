@@ -63,7 +63,7 @@ Original JS runtime and Native C++ acceleration are separate execution paths. Do
 
 ## Performance and readiness
 
-The 60 FPS presentation budget is 16.67 ms. Commit `8df2541` passes remote Aura/Unified, C++ Windows/Linux and complete-package validation. The remote 120-frame combined p95 is 18.735 ms (20.337 ms with active Original); a separate local Intel Arc profile measured 29.796/33.593 ms. Both remain above the 16.67 ms budget, so this is not a 60 FPS-qualified release. See the architecture document for the full breakdown and artifact provenance.
+The 60 FPS presentation budget is 16.67 ms. Commit `8df2541` passes remote Aura/Unified, C++ Windows/Linux and complete-package validation. The current local follow-up enables the exact-parity-tested C++ primitive accelerator in StageFX when supported; its local Original active p95 is 5.792 ms (draw 2.180 ms), while the full local frame profile remains noisy and above budget. Fresh remote CI for this acceleration follow-up is pending. The `8df2541` remote 120-frame combined p95 baseline is 18.735 ms (20.337 ms with active Original); this is not yet a 60 FPS-qualified release. See the architecture document for the full breakdown and artifact provenance.
 
 Do not remove visual quality, effects or Character detail as a first-line optimization. Measure simulation, Character bridge, raster, Composer/history sampling, Original runtime, Environment and rollback separately. Keep p95/p99/max and exact commit provenance.
 
