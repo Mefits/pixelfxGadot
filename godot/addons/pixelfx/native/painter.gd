@@ -404,7 +404,8 @@ func annular(cx: float,cy: float,r: float,w: float,c: int,amount: float,radial_m
                 d=absf(MATH.hypot(dx,dy)-r)/w
                 if d>=1.0:
                     continue
-            if angle_mask==1 and sin(atan2(dy,dx))>0.0:
+            # Keep the original sin(atan2(dy,dx)) predicate, including JS signed-zero branch cuts.
+            if angle_mask==1 and MATH.js_sin(MATH.js_atan2(dy,dx))>0.0:
                 continue
             var strength: float=amount
             if falloff_mode==1:

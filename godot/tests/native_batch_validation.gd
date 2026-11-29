@@ -425,7 +425,7 @@ func _shockwave_oracle(p,cx: float,cy: float,r: float,w: float,c: int,amount: fl
 		var d2: float=dx*dx+dy*dy
 		if d2>r*r or d2<inner*inner:
 			return
-		var alpha: float=0.0 if sin(atan2(dy,dx))>0.0 else amount
+		var alpha: float=0.0 if MATH.js_sin(MATH.js_atan2(dy,dx))>0.0 else amount
 		p.put(sx,sy,c,alpha)
 	)
 
@@ -465,7 +465,7 @@ func _annular_variant_oracle(p,cx: float,cy: float,r: float,w: float,c: int,amou
 				return
 		else:
 			return
-		if angle_mask==1 and sin(atan2(dy,dx))>0.0:
+		if angle_mask==1 and MATH.js_sin(MATH.js_atan2(dy,dx))>0.0:
 			return
 		var strength: float=amount
 		if falloff_mode==1:
@@ -550,7 +550,11 @@ func _annular_parity(cpp: bool) -> int:
 	# Preserve atan2's signed-zero branch cut. The same screen sample maps to
 	# dx<0 with dy=-0.0 or +0.0 depending on the exact Painter transform.
 	for negative_zero in [true,false]:
-		var signed_zero_component: float=-1.0/INF if negative_zero else 1.0/INF
+		var signed_zero_bytes:=PackedByteArray()
+		signed_zero_bytes.resize(8)
+		if negative_zero:
+			signed_zero_bytes[7]=0x80
+		var signed_zero_component: float=signed_zero_bytes.decode_double(0)
 		var signed_cfg:=PackedFloat64Array([32,32,0,0,16.5,16.5,-1.0,-1.0,signed_zero_component,1.0,1.0])
 		var signed_expected=PAINTER.new(32,32)
 		var signed_scalar=PAINTER.new(32,32)
@@ -559,12 +563,13 @@ func _annular_parity(cpp: bool) -> int:
 			p.restore_batch_config(signed_cfg)
 		_shockwave_oracle(signed_expected,0.0,0.0,8.5,2.5,0xffffffff,1.0)
 		signed_scalar.annular(0,0,8.5,2.5,0xffffffff,1.0,0,0,0,1,-8.5,-8.5,8.5,8.5)
-		var signed_dx: float=signed_scalar.from_x(8.5,16.5)
-		var signed_dy: float=signed_scalar.from_y(8.5,16.5)
-		var signed_angle: float=atan2(signed_dy,signed_dx)
-		var signed_sine: float=sin(signed_angle)
-		var component_angle: float=atan2(signed_zero_component,-8.0)
-		var component_sine: float=sin(component_angle)
+		var signed_dx: float=signed_scalar.from_x(9.5,16.5)
+		var signed_dy: float=signed_scalar.from_y(9.5,16.5)
+		var signed_angle: float=MATH.js_atan2(signed_dy,signed_dx)
+		var signed_sine: float=MATH.js_sin(signed_angle)
+		var component_angle: float=MATH.js_atan2(signed_zero_component,-8.0)
+		var component_sine: float=MATH.js_sin(component_angle)
+		var signed_dy_negative_zero: bool=MATH.is_negative_zero(signed_dy)
 		var signed_batch=BATCH.new()
 		if cpp:
 			if not signed_batch.enable_acceleration():
@@ -576,13 +581,67 @@ func _annular_parity(cpp: bool) -> int:
 		var signed_recorder=signed_batch.begin(signed_actual)
 		signed_recorder.annular(0,0,8.5,2.5,0xffffffff,1.0,0,0,0,1,-8.5,-8.5,8.5,8.5)
 		signed_batch.finish()
-		var left_pixel: int=signed_expected.color[16*32+8]&0xffffffff
-		var scalar_pixel: int=signed_scalar.color[16*32+8]&0xffffffff
-		var actual_pixel: int=signed_actual.color[16*32+8]&0xffffffff
+		var left_pixel: int=signed_expected.color[16*32+9]&0xffffffff
+		var scalar_pixel: int=signed_scalar.color[16*32+9]&0xffffffff
+		var actual_pixel: int=signed_actual.color[16*32+9]&0xffffffff
 		var expected_signed_rejections: int=0 if cpp else 1
-		if (negative_zero and (signed_angle>=0.0 or signed_sine>=0.0 or left_pixel!=0xffffffff)) or (not negative_zero and (signed_angle<=0.0 or signed_sine<=0.0 or left_pixel==0xffffffff)) or signed_scalar.color!=signed_expected.color or signed_scalar.light!=signed_expected.light or signed_actual.color!=signed_expected.color or signed_actual.light!=signed_expected.light or signed_batch.annular_commands!=1 or signed_batch.rejected_calls!=expected_signed_rejections or (cpp and signed_batch.accelerated_calls!=1):
-			push_error("Annular shockwave signed-zero atan2 branch-cut parity failed negative_zero="+str(negative_zero)+" component="+str(signed_zero_component)+" component_angle="+str(component_angle)+" component_sin="+str(component_sine)+" dx="+str(signed_dx)+" dy="+str(signed_dy)+" angle="+str(signed_angle)+" sin="+str(signed_sine)+" expected="+str(left_pixel)+" scalar="+str(scalar_pixel)+" actual="+str(actual_pixel)+" rejects="+str(signed_batch.rejected_calls)+" accelerated="+str(signed_batch.accelerated_calls))
+			var signed_branch_mismatch: bool=(
+				(negative_zero and (
+					not MATH.is_negative_zero(signed_zero_component)
+					or not signed_dy_negative_zero
+					or signed_angle>=0.0
+					or signed_sine>=0.0
+					or left_pixel!=0xffffffff
+				))
+				or (not negative_zero and (
+					MATH.is_negative_zero(signed_zero_component)
+					or signed_dy_negative_zero
+					or signed_angle<=0.0
+					or signed_sine<=0.0
+					or left_pixel==0xffffffff
+				))
+			)
+			var signed_parity_mismatch: bool=(
+				signed_scalar.color!=signed_expected.color
+				or signed_scalar.light!=signed_expected.light
+				or signed_actual.color!=signed_expected.color
+				or signed_actual.light!=signed_expected.light
+				or signed_batch.annular_commands!=1
+				or signed_batch.rejected_calls!=expected_signed_rejections
+				or (cpp and signed_batch.accelerated_calls!=1)
+			)
+			if signed_branch_mismatch or signed_parity_mismatch:
+				var signed_details: String=(
+					"negative_zero="+str(negative_zero)
+					+" component="+str(signed_zero_component)
+					+" component_negzero="+str(MATH.is_negative_zero(signed_zero_component))
+					+" component_angle="+str(component_angle)
+					+" component_sin="+str(component_sine)
+					+" dx="+str(signed_dx)
+					+" dy="+str(signed_dy)
+					+" dy_negzero="+str(signed_dy_negative_zero)
+					+" angle="+str(signed_angle)
+					+" sin="+str(signed_sine)
+					+" expected="+str(left_pixel)
+					+" scalar="+str(scalar_pixel)
+					+" actual="+str(actual_pixel)
+					+" rejects="+str(signed_batch.rejected_calls)
+					+" accelerated="+str(signed_batch.accelerated_calls)
+				)
+				push_error("Annular shockwave signed-zero atan2 branch-cut parity failed "+signed_details)
 			failures+=1
+	var axis_negative_bytes:=PackedByteArray()
+	axis_negative_bytes.resize(8)
+	axis_negative_bytes[7]=0x80
+	var axis_negative_zero: float=axis_negative_bytes.decode_double(0)
+	var axis_positive_zero: float=0.0
+	var negative_pi: float=MATH.js_atan2(axis_negative_zero,axis_negative_zero)
+	var positive_pi: float=MATH.js_atan2(axis_positive_zero,axis_negative_zero)
+	var negative_zero_angle: float=MATH.js_atan2(axis_negative_zero,axis_positive_zero)
+	var positive_zero_angle: float=MATH.js_atan2(axis_positive_zero,axis_positive_zero)
+	if negative_pi!=-PI or positive_pi!=PI or MATH.js_sin(negative_pi)>=0.0 or MATH.js_sin(positive_pi)<=0.0 or not MATH.is_negative_zero(negative_zero_angle) or MATH.is_negative_zero(positive_zero_angle):
+		push_error("Annular JS atan2 axis signed-zero semantics failed")
+		failures+=1
 
 	# The Light threshold is applied after fade*light_k, as in Painter.add.
 	# Raw amount 0.004 is therefore visible when both multipliers are 2.
