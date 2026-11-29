@@ -63,7 +63,7 @@ Original JS runtime and Native C++ acceleration are separate execution paths. Do
 
 ## Performance and readiness
 
-The 60 FPS presentation budget is 16.67 ms. The current local candidate passes exact Original batch parity (including accelerated batch parity for hit-spark/parry) and the graphical Unified/QA vertical-slice tests, but fresh remote CI is still pending and the measured 120-frame combined p95 remains 29.796 ms (33.593 ms with active Original). This is not a 60 FPS-qualified release. See the architecture document for the full breakdown and artifact provenance.
+The 60 FPS presentation budget is 16.67 ms. Commit `8df2541` passes remote Aura/Unified, C++ Windows/Linux and complete-package validation. The remote 120-frame combined p95 is 18.735 ms (20.337 ms with active Original); a separate local Intel Arc profile measured 29.796/33.593 ms. Both remain above the 16.67 ms budget, so this is not a 60 FPS-qualified release. See the architecture document for the full breakdown and artifact provenance.
 
 Do not remove visual quality, effects or Character detail as a first-line optimization. Measure simulation, Character bridge, raster, Composer/history sampling, Original runtime, Environment and rollback separately. Keep p95/p99/max and exact commit provenance.
 
