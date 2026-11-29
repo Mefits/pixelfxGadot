@@ -17,7 +17,9 @@ var paused:bool=false
 var sprite:Sprite2D
 var hud:Label
 var ready_ok:bool=false
+var previous_window_size:Vector2i
 func _ready()->void:
+    previous_window_size=get_window().size
     get_window().size=Vector2i(950,500)
     sprite=Sprite2D.new()
     sprite.centered=false
@@ -59,7 +61,13 @@ func _physics_process(_dt:float)->void:
     t+=1
     if mode==1 and t>=Trace.TICKS:reset()
 func _unhandled_key_input(e:InputEvent)->void:
-    if not ready_ok or not e is InputEventKey or not e.pressed or e.echo:return
+    if not e is InputEventKey or not e.pressed or e.echo:return
+    if e.physical_keycode==KEY_ESCAPE or e.keycode==KEY_ESCAPE:
+        get_viewport().set_input_as_handled()
+        get_window().size=previous_window_size
+        get_tree().change_scene_to_file("res://lab/main.tscn")
+        return
+    if not ready_ok:return
     match e.physical_keycode:
         KEY_T:mode=1-mode;reset()
         KEY_1,KEY_2,KEY_3:timing=e.physical_keycode-KEY_1;mode=1;reset()

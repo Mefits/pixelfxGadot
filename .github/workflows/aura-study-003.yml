@@ -1,14 +1,22 @@
-name: Aura Lab 003 authoritative fist and impact
+name: Project N LAB — Aura and Unified Vertical Slice
 on:
   push:
-    branches: [experiment/aura-lab-003]
+    branches: [experiment/aura-lab-003, local/project-n-lab]
     paths:
-      - 'godot/lab/aura_study_003/**'
+      - 'godot/lab/**'
+      - 'godot/addons/pixelfx/original_runtime.gd'
+      - 'godot/addons/pixelfx/native/**'
       - 'native_cpp/aura*'
+      - 'native_cpp/body_raster.hpp'
       - 'native_cpp/extension.cpp'
       - 'native_cpp/body_tests/aura002.cpp'
+      - 'native_cpp/body_tests/test.cpp'
       - 'godot/tests/aura_study_003.gd'
+      - 'godot/tests/unified_character_vfx.gd'
+      - 'godot/tests/creature_launcher.gd'
+      - 'tools/build_original_runtime.mjs'
       - 'tools/aura_study_003_media.py'
+      - 'package.json'
       - '.github/workflows/aura-study-003.yml'
   workflow_dispatch:
 permissions:
@@ -19,13 +27,21 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/cache@v4
         with:
           path: native_cpp/godot-cpp
           key: body-skin-godot-cpp-e4b7c25-linux
       - run: |
           pip install scons pillow
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          npm install --no-package-lock --no-audit --no-fund
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb libgl1-mesa-dri
+      - name: Bundle the locked Original PixelFX library
+        run: node tools/build_original_runtime.mjs
       - name: Existing native raster oracle
         run: |
           g++ -std=c++17 -O2 -ffp-contract=off -fno-fast-math native_cpp/body_tests/test.cpp -o /tmp/body-test
@@ -36,8 +52,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -ffp-contract=off -fno-fast-math native_cpp/body_tests/aura002.cpp -o /tmp/aura-test
           /tmp/aura-test
-      - name: Build existing PixelFX extension
-        run: python native_cpp/build.py
+      - name: Build existing PixelFX and Original QuickJS extension
+        run: python native_cpp/build.py --original
       - name: Install Godot 4.4.1
         run: |
           curl -fLsS --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o engine.zip
@@ -46,6 +62,15 @@ jobs:
           echo "GODOT=$PWD/engine/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
           mkdir -p godot/.godot
           echo res://addons/pixelfx/pixelfx.gdextension > godot/.godot/extension_list.cfg
+      - name: Import Godot resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p aura-results
+          "$GODOT" --headless --path godot --editor --import 2>&1 | tee aura-results/import.log
+          # MotionPhysics is optional for this vertical slice; the PixelFX
+          # extension and the test below are authoritative for required APIs.
+          if grep -Ei 'Failed to load.*pixelfx|pixelfx.*(missing|not found)' aura-results/import.log; then exit 1; fi
       - name: Real Godot aura comparison and state isolation
         shell: bash
         run: |
@@ -55,6 +80,31 @@ jobs:
           if grep -E 'SCRIPT ERROR|ERROR:' aura-results/engine.log; then exit 1; fi
           grep AURA_STUDY_003 aura-results/engine.log
           test -s aura-results/metrics.json
+      - name: Unified Combat, Character Aura and StageFX integration
+        shell: bash
+        env:
+          PROJECT_N_LAB_REQUIRE_CAPTURE: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p aura-results/unified
+          timeout 300s xvfb-run -a "$GODOT" --path godot --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/unified_character_vfx.gd -- "$PWD/aura-results/unified" 2>&1 | tee aura-results/unified/engine.log
+          if grep -E 'SCRIPT ERROR|ERROR:' aura-results/unified/engine.log; then exit 1; fi
+          grep UNIFIED_CHARACTER_VFX aura-results/unified/engine.log
+          test -s aura-results/unified/unified_character_vfx_metrics.json
+          test -s aura-results/unified/unified-stagefx-viewport.png
+          test -s aura-results/unified/unified-stagefx-trade-viewport.png
+          grep -q '"viewport_capture_available":true' aura-results/unified/unified_character_vfx_metrics.json
+          grep -q '"trade_viewport_capture_available":true' aura-results/unified/unified_character_vfx_metrics.json
+      - name: Six-module launcher and QA Preview acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p aura-results/launcher
+          timeout 360s xvfb-run -a "$GODOT" --path godot --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/creature_launcher.gd -- "$PWD/aura-results/launcher" 2>&1 | tee aura-results/launcher/engine.log
+          if grep -E 'SCRIPT ERROR|ERROR:' aura-results/launcher/engine.log; then exit 1; fi
+          grep -q 'Launcher graphical failures: 0' aura-results/launcher/engine.log
+          test -s aura-results/launcher/launcher.png
+          test -s aura-results/launcher/qa-preview.png
       - name: Native capture media encoding
         run: python tools/aura_study_003_media.py aura-results
       - uses: actions/upload-artifact@v4

@@ -1,5 +1,6 @@
 extends RefCounted
 const FK=preload("res://lab/spatial_lab/spatial_fk.gd")
+const Entry=preload("res://lab/spatial_lab/spatial_motion_entry.gd")
 const Body=preload("res://lab/character_lab/body.gd")
 const P=preload("res://lab/character_lab/profile.gd")
 const S=preload("sockets.gd")
@@ -7,44 +8,75 @@ var body=Body.new()
 var lifted:Array=[FK.new(),FK.new()]
 var combat_keys:Array=[PackedByteArray(),PackedByteArray()]
 var combat_frames:Array=[{},{}]
+var shape_rows_us:int=0
+var make_parts_us:int=0
+var appearance_us:int=0
+var preview_rig_us:int=0
 func reset()->void:
     combat_keys=[PackedByteArray(),PackedByteArray()]
     combat_frames=[{},{}]
+    shape_rows_us=0
+    make_parts_us=0
+    appearance_us=0
+    preview_rig_us=0
 ## Reuses Character Lab's shape/appearance and existing preview adapter.
 ## One sized snapshot is shared by the body mesh and all cosmetic sockets.
 func prepare(r,pose:Dictionary,profile:Dictionary)->Dictionary:
     if not P.problem(profile).is_empty() or not r.spatial_enabled:return {}
+    var stamp:int=Time.get_ticks_usec()
     var q=r if P.unit_shape(profile.shape) else body.preview_rig(r,profile,pose)
+    preview_rig_us+=Time.get_ticks_usec()-stamp
     if q==null:return {}
+    stamp=Time.get_ticks_usec()
     var rows:Array=body.spatial.shape_rows(pose)
     if not P.unit_shape(profile.shape):body.apply_shape(rows,profile.shape)
+    shape_rows_us+=Time.get_ticks_usec()-stamp
+    stamp=Time.get_ticks_usec()
     var parts:Array=body.spatial.make_from_rows(q,pose,rows,float(profile.shape.hand),float(profile.shape.foot))
+    make_parts_us+=Time.get_ticks_usec()-stamp
+    stamp=Time.get_ticks_usec()
     body.appearance.append_layers(parts,q,rows,P.look(profile))
+    appearance_us+=Time.get_ticks_usec()-stamp
     return {"parts":parts,"sockets":S.capture(q,profile.shape),"rig":q}
 
-## Aura's authoritative rig is planar. Lift depth/basis for rendering only,
-## preserving every world X/Y from its actual solved points. No FK changes,
-## no contact retarget. Unit anatomy is required for combat preview.
+## Read-only world-space presentation. Planar and down poses use the world's
+## solved XY (already includes root/facing/actor.y). Spatial actions supply
+## exact XYZ/bases/foot frames; rotate the local sample into world facing.
+## No FK changes or contact retarget. Combat still requires unit anatomy.
 func combat(w,slot:int,profile:Dictionary)->Dictionary:
-    if not P.unit_shape(profile.shape):return {}
+    if slot<0 or slot>=2 or not P.problem(profile).is_empty() or not P.unit_shape(profile.shape):return {}
     var p=w.players[slot]
     var art:Dictionary=p.final_pose
+    var spatial:bool=w.has_method("spatial_active") and w.spatial_active(slot)
+    var down:bool=w.has_method("uses_down_geometry") and w.uses_down_geometry(slot)
+    var sample:Dictionary={}
+    if spatial:
+        sample=w.spatial_sample(slot)
+        if sample.is_empty():return {}
+        art=sample.pose
+    elif down:
+        art=w.presentation_pose(slot)
+    var solved=lifted[slot]
+    var world_points:Dictionary={}
+    for id in solved.ids_in_order():world_points[id]=w.point(slot,id)
     var marker:Vector2=w.tip(slot,"hand_far")
     # Exact presentation cache, bounded to two actors. Never keyed by tick
     # alone: corrected rollback poses must invalidate it.
-    var key:PackedByteArray=var_to_bytes([art,p.rig.points,w.root_x(slot),w.actors[slot].y,w.facing(slot),marker,profile])
+    var key:PackedByteArray=var_to_bytes([art,world_points,spatial,down,sample,w.facing(slot),marker,profile])
     if key==combat_keys[slot] and not combat_frames[slot].is_empty():return combat_frames[slot]
-    var solved=lifted[slot]
     var yaw:int=0 if w.facing(slot)>0. else FK.TURN/2
-    solved.lift_legacy(art,0)
+    if spatial:Entry.write_exact(solved,sample)
+    else:solved.lift_legacy(art,0)
     var turn:Basis=FK.yaw_basis(yaw)
-    solved.yaw_units=yaw
+    solved.yaw_units+=yaw
     for id in solved.ids_in_order():
-        var at:Vector2=w.point(slot,id)
+        var at:Vector2=world_points[id]
         var q:Vector3=turn*solved.point3(id)
         solved.joint_xyz[id]=Vector3(at.x,at.y,q.z)
         solved.points[id]=at
         solved.joint_basis[id]=turn*solved.joint_basis[id]
+    for side in solved.foot_basis_override:
+        solved.foot_basis_override[side]=turn*solved.foot_basis_override[side]
     var result:Dictionary=prepare(solved,art,profile)
     if result.is_empty():return result
     # The hand_far contact marker is the actual authoritative wrist. Keep
@@ -58,9 +90,68 @@ func combat(w,slot:int,profile:Dictionary)->Dictionary:
     return result
 
 static func ability_frame(w,slot:int,sockets:Dictionary)->Dictionary:
-    var cast:Dictionary=w.casts[slot]
+    # The cast object is the authoritative hand extension and lock state.
+    # Never infer a second cast from ordinary Combat strike markers.
+    if not has_property(w,"casts"):
+        return {"slot":slot,"tick":w.tick,"cast_id":-1,"socket":"hand_far","socket_pose":sockets.get("hand_far",{}).duplicate(true),"geometry":{},"events":recent_impact_events(w,slot),"freeze":int(w.freeze),"facing":float(w.facing(slot))}
+    var casts:Array=w.get("casts")
+    if slot>=casts.size():
+        return {"slot":slot,"tick":w.tick,"cast_id":-1,"socket":"hand_far","socket_pose":sockets.get("hand_far",{}).duplicate(true),"geometry":{},"events":recent_impact_events(w,slot),"freeze":int(w.freeze),"facing":float(w.facing(slot))}
+    var cast:Dictionary=casts[slot]
     var geometry:Dictionary=cast.get("geometry",{}).duplicate(true)
-    var cues:Array=[]
-    for e in w.events:
-        if e.attacker==slot and e.attack=="avatar_fist":cues.append(e.duplicate(true))
-    return {"slot":slot,"tick":w.tick,"cast_id":cast.get("id",-1),"socket":"hand_far","socket_pose":sockets.get("hand_far",{}).duplicate(true),"geometry":geometry,"events":cues,"freeze":w.freeze}
+    var cues:Array=recent_impact_events(w,slot)
+    return {"slot":slot,"tick":w.tick,"cast_id":cast.get("id",-1),"socket":"hand_far","socket_pose":sockets.get("hand_far",{}).duplicate(true),"geometry":geometry,"events":cues,"freeze":w.freeze,"facing":float(cast.get("facing",w.facing(slot)))}
+
+## Combat stores resolved contacts and the fist cast log in append order. Read
+## only the last seven fixed ticks; presentation never mutates or replays them.
+## World increments tick after resolving contacts, hence the -1 age offset.
+static func recent_impact_events(w,slot:int)->Array:
+    var result:Array=[]
+    var seen_identity:Dictionary={}
+    var candidates:Array=[]
+    var source_priority:int=0
+    for name in ["contacts","fist_events","events"]:
+        if not has_property(w,name):
+            source_priority+=1
+            continue
+        var value:Variant=w.get(name)
+        if not value is Array:
+            source_priority+=1
+            continue
+        var source:Array=value
+        for i in range(source.size()-1,-1,-1):
+            var item:Variant=source[i]
+            if not item is Dictionary:continue
+            var event:Dictionary=item
+            var age:int=int(w.tick)-int(event.get("tick",w.tick))-1
+            if age>=7:break
+            if age<0:continue
+            candidates.append({"event":event,"priority":source_priority,"index":i})
+        source_priority+=1
+    candidates.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+        var ea:Dictionary=a.event
+        var eb:Dictionary=b.event
+        var ta:int=int(ea.get("tick",0))
+        var tb:int=int(eb.get("tick",0))
+        if ta!=tb:return ta<tb
+        if int(a.priority)!=int(b.priority):return int(a.priority)<int(b.priority)
+        return int(a.index)<int(b.index)
+    )
+    for candidate in candidates:
+        var event:Dictionary=candidate.event
+        if int(event.get("attacker",-1))!=slot or str(event.get("attack",""))!="avatar_fist":continue
+        var point:Vector2=Vector2(event.get("point",Vector2.ZERO))
+        var identity:String=str([event.get("id",""),event.get("tick",0),event.get("attacker",-1),event.get("target",-1),event.get("attack","")])
+        if str(event.get("id","")).is_empty():identity+=str([event.get("result",""),point.x,point.y])
+        if seen_identity.has(identity):continue
+        # Mark the resolved event before filtering its result. If a corrected
+        # miss/evade exists in contacts, a stale fist-log hit must not survive.
+        seen_identity[identity]=true
+        if str(event.get("result","")) not in ["hit","block","parry"] or not point.is_finite():continue
+        result.append(event.duplicate(true))
+    return result
+
+static func has_property(object:Object,property_name:String)->bool:
+    for property in object.get_property_list():
+        if str(property.get("name",""))==property_name:return true
+    return false

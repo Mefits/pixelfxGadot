@@ -58,8 +58,16 @@ func render(w)->Image:
         last_root_x=hip.x
         var q:Dictionary=w.casts[owner].get("geometry",{})
         hand_fx.build_geometry(q,offset)
+        var impact_events:Array=[]
+        for event in w.fist_events:
+            if int(event.get("attacker",-1))==owner and str(event.get("result","")) in ["hit","block","parry"]:impact_events.append(event)
+        hand_fx.build_impact(impact_events,offset,w.tick-1)
         var cfg:=PackedFloat64Array([Aura.WIDTH,Aura.HEIGHT,SCALE,source.get_width(),source.get_height(),source_pos.x,source_pos.y,float(FLOOR)/SCALE,hip.x,w.facing(owner),w.tick,vx,2.3,.085 if mode==1 else .17])
-        var result:Array=native_aura.render(out.get_data(),source.get_data(),hand_fx.seed.color,hand_fx.detail.color,cfg)
+        var result:Array
+        if native_aura.has_method("render_with_impact"):
+            result=native_aura.render_with_impact(out.get_data(),source.get_data(),hand_fx.seed.color,hand_fx.detail.color,hand_fx.impact.color,cfg)
+        else:
+            return null
         if result.size()!=3:return null
         out=Image.create_from_data(out.get_width(),out.get_height(),false,Image.FORMAT_RGBA8,result[0])
         # Diagnostic counts intentionally outside timed path.

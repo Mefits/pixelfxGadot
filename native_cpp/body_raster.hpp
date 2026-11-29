@@ -55,6 +55,8 @@ inline int steps(const Primitive &p) {
 }
 class Raster {
     std::vector<int> touched;
+    std::vector<int> color_touched;
+    std::vector<uint8_t> color_mark;
     std::vector<std::array<float,3>> normals;
     bool normal_active = false;
     struct Ball {
@@ -490,6 +492,13 @@ class Raster {
             }
         }
     }
+    inline void write_color(int index,uint32_t value) {
+        if(!color_mark[index]){
+            color_mark[index]=1;
+            color_touched.push_back(index);
+        }
+        color[index]=value;
+    }
     void finish(const Config &c) {
         for (int i : touched) {
             auto &p = pixels[i];
@@ -534,13 +543,13 @@ class Raster {
                 for (int col = std::max(0, x - span); col <= std::min(c.width - 1, x + span); col++) {
                     int j = row * c.width + col;
                     if (!pixels[j].part)
-                        color[j] = c.ink;
+                        write_color(j,c.ink);
                 }
             }
         }
         for (int i : touched) {
             auto &p = pixels[i];
-            color[i] = p.mark == 2 ? c.ink : p.mark == 1 ? c.seam : c.materials[p.material][p.tone];
+            write_color(i,p.mark == 2 ? c.ink : p.mark == 1 ? c.seam : c.materials[p.material][p.tone]);
         }
     }
 
@@ -549,20 +558,43 @@ class Raster {
     std::vector<uint32_t> color; // 0xAABBGGRR
     uint64_t samples = 0, field_tests = 0, normal_tests=0, normal_pixels=0, union_tests=0, union_pixels=0;
     int buffer_growths = 0;
+    bool full_clear = false; // Test oracle for the original full-buffer initialization path.
     size_t body_pixels() const { return touched.size(); }
     const char *render(const Config &c, const std::vector<Primitive> &ps) {
         if (const char *error = validate(c, ps))
             return error;
         size_t area = size_t(c.width) * c.height;
-        buffer_growths =
-            int(pixels.capacity() < area) + int(color.capacity() < area) + int(touched.capacity() < area);
         field_tests = normal_tests = normal_pixels = union_tests = union_pixels = 0;
         normal_active=c.normal_blend>0 && !c.normal_links.empty();
-        if(normal_active){buffer_growths+=normals.capacity()<area;normals.assign(area,{0,0,0});}
-        pixels.assign(area, Pixel{});
-        color.assign(area, 0);
+        buffer_growths = int(pixels.capacity() < area) + int(color.capacity() < area) +
+                         int(touched.capacity() < area) + int(color_mark.capacity() < area) +
+                         int(color_touched.capacity() < area);
+        if(normal_active)buffer_growths+=int(normals.capacity()<area);
+        if(full_clear){
+            pixels.assign(area,Pixel{});
+            color.assign(area,0);
+            color_mark.assign(area,0);
+            if(normal_active)normals.assign(area,{0,0,0});
+        }else{
+            // Every rasterized body pixel is in touched; every body/outline
+            // output pixel is in color_touched. Clear only those prior writes.
+            for(int i:touched){
+                if(i>=0&&size_t(i)<pixels.size())pixels[i]=Pixel{};
+                if(i>=0&&size_t(i)<normals.size())normals[i]={0,0,0};
+            }
+            for(int i:color_touched){
+                if(i>=0&&size_t(i)<color.size())color[i]=0;
+                if(i>=0&&size_t(i)<color_mark.size())color_mark[i]=0;
+            }
+            pixels.resize(area);
+            color.resize(area,0);
+            color_mark.resize(area,0);
+            if(normal_active)normals.resize(area,{0,0,0});
+        }
         touched.clear();
+        color_touched.clear();
         touched.reserve(area);
+        color_touched.reserve(area);
         samples = 0;
         for (const auto &p : ps) {
             if (p.shape == Shape::Ellipsoid)

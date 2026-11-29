@@ -8,6 +8,7 @@ const Player=preload("res://lab/authoring/choreography/player.gd")
 const Neutral=preload("res://lab/body_weighted_057.gd")
 const PreviewPoses=preload("res://lab/character_lab/preview_poses.gd")
 const Training=preload("res://lab/training_control.gd")
+const UI=preload("res://lab/ui_ru.gd")
 const CFG={"width":600,"height":500,"origin":[300,430],"density":4.5,"ink":0xff000000,"outline":2,"light":[-.48,-.64,.6],"seams":false}
 const PROFILE_FOLDER="user://character_profiles/"
 const LABELS={"torso":"Длина торса","neck":"Длина шеи","leg":"Общий масштаб ног (legacy)","upper":"Общий масштаб плечевого сегмента (legacy)","fore":"Общий масштаб предплечья (legacy)","shoulder":"Ширина плеч","hip":"Разнос бёдер","chest":"Ширина груди","waist":"Ширина талии","limb":"Объём конечностей (общий)","depth":"Глубина тела (общая)","head":"Размер головы (общий)","hand":"Размер кистей","foot":"Размер стоп","thigh_length":"Длина бедра по оси","shin_length":"Длина голени по оси","upper_arm_length":"Длина плеча по оси","forearm_length":"Длина предплечья по оси","pelvis_width":"Ширина таза","shoulder_volume":"Объём плечевого пояса","chest_volume":"Объём грудной клетки","pec_volume":"Глубина грудных мышц","upper_arm_volume":"Объём плеча/бицепса","forearm_volume":"Объём предплечья","thigh_volume":"Объём бедра","shin_volume":"Объём голени","neck_width":"Толщина шеи","head_width":"Ширина головы","head_height":"Высота головы","head_depth":"Глубина головы"}
@@ -57,6 +58,11 @@ var guide_points:Array=[]
 var show_joints:bool=false
 var density:float=4.5
 var reference_behind:bool=false
+var leave_dialog:ConfirmationDialog
+var profile_baseline:Dictionary={}
+var previous_window_size:Vector2i
+var previous_min_size:Vector2i
+var previous_scale_size:Vector2i
 
 func label(parent:Node,t:String)->Label:
     var l:=Label.new()
@@ -89,6 +95,9 @@ func slider(parent:Node,t:String,lo:float,hi:float,step_value:float,v:float,fn:C
     return s
 
 func _ready()->void:
+    previous_window_size=get_window().size
+    previous_min_size=get_window().min_size
+    previous_scale_size=get_window().content_scale_size
     get_window().content_scale_size=Vector2i(1100,700)
     if not DisplayServer.get_name()=="headless":
         get_window().min_size=Vector2i(960,610)
@@ -117,6 +126,7 @@ func _ready()->void:
     button(options_container,"Убрать референс",func():reference_image=null;reference_path="";overlay.texture=null;d.erase("reference");dirty=true)
     button(options_container,"Сохранить профиль",save_profile)
     button(options_container,"Открыть профиль",func():profile_dialog.popup_centered_ratio(.8))
+    button(options_container,"Меню (Esc)",request_menu)
     var row:=HBoxContainer.new()
     row.size_flags_vertical=Control.SIZE_EXPAND_FILL
     outer.add_child(row)
@@ -282,6 +292,13 @@ func _ready()->void:
                 select_mode(3)
     )
     add_child(profile_dialog)
+    leave_dialog=ConfirmationDialog.new()
+    leave_dialog.title="Несохранённый профиль"
+    leave_dialog.dialog_text="В профиле есть изменения. Отмена — продолжить редактирование или сохранить профиль с новым ID."
+    leave_dialog.ok_button_text="Выйти без сохранения"
+    leave_dialog.cancel_button_text="Отмена"
+    leave_dialog.confirmed.connect(return_to_menu)
+    add_child(leave_dialog)
     DirAccess.make_dir_recursive_absolute(PROFILE_FOLDER)
     profile_dialog.current_dir=PROFILE_FOLDER
     raster=ClassDB.instantiate("PixelFXBodyRaster") if ClassDB.class_exists("PixelFXBodyRaster") else null
@@ -331,6 +348,8 @@ func sync_controls()->void:
         open_reference(path)
     dirty=true
 
+    profile_baseline=profile_candidate()
+
 func load_preset(id:String)->void:
     var p:=Profile.load_profile("res://lab/character_lab/profiles/"+id+".json")
     if p.is_empty():status.text="Профиль не загружен: "+id;return
@@ -338,7 +357,7 @@ func load_preset(id:String)->void:
     sync_controls()
     if p.has("reference"):select_mode(3)
 
-func save_profile()->void:
+func profile_candidate()->Dictionary:
     var candidate:=d.duplicate(true)
     candidate.id=profile_id.text.strip_edges()
     candidate.name=profile_name.text.strip_edges()
@@ -348,6 +367,10 @@ func save_profile()->void:
     elif d.has("reference"):
         candidate.reference=d.reference.duplicate(true)
     else:candidate.erase("reference")
+    return candidate
+
+func save_profile()->void:
+    var candidate:=profile_candidate()
     var problem:=Profile.problem(candidate)
     if not problem.is_empty():status.text=problem;return
     var path:String=PROFILE_FOLDER+str(candidate.id)+".json"
@@ -357,7 +380,25 @@ func save_profile()->void:
     var loaded:=Profile.load_profile(path)
     if loaded.is_empty():status.text="Ошибка контрольной загрузки";return
     d=loaded
+    profile_baseline=profile_candidate()
     status.text="Сохранено: "+ProjectSettings.globalize_path(path)
+
+func request_menu()->void:
+    if profile_candidate()!=profile_baseline:
+        leave_dialog.popup_centered(Vector2i(480,160))
+    else:return_to_menu()
+
+func return_to_menu()->void:
+    get_window().content_scale_size=previous_scale_size
+    if DisplayServer.get_name()!="headless":
+        get_window().min_size=previous_min_size
+        get_window().size=previous_window_size
+    get_tree().change_scene_to_file("res://lab/main.tscn")
+
+func _unhandled_key_input(event:InputEvent)->void:
+    if UI.editor_shortcut(self,event) and UI.physical_key(event)==KEY_ESCAPE:
+        get_viewport().set_input_as_handled()
+        request_menu()
 
 func open_reference(path:String)->void:
     if path.begins_with("res://") or path.begins_with("../../../"):

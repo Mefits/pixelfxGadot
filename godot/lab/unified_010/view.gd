@@ -8,6 +8,8 @@ const Painter=preload("res://addons/pixelfx/native/painter.gd")
 const Profiles=preload("res://lab/ability_study_001/profiles.gd")
 const Drive=preload("res://lab/motion_stylization/acceleration_signal.gd")
 const Shape=preload("res://lab/motion_stylization/directional_shape.gd")
+const CharacterView=preload("res://lab/character_vfx/view.gd")
+const CharacterBridge=preload("res://lab/character_vfx/bridge.gd")
 const SCALE:int=3
 const WIDTH:int=792
 const HEIGHT:int=360
@@ -31,8 +33,15 @@ var native_aura
 var hands:Array=[Hand.new(),Hand.new()]
 var ink=Painter.new(Aura.WIDTH,Aura.HEIGHT)
 var enabled:bool=true
+var character_view=CharacterView.new()
+var character_ready:bool=false
+var character_enabled:bool=false
+var character_decorate:bool=true
+var character_active:bool=false
+var transparent_stage:bool=false
 var body_us:int=0
 var fx_us:int=0
+var aura_us:int=0
 var camera_mid:float=0.
 var camera_initialized:bool=false
 var camera_zoomed:bool=false
@@ -46,6 +55,8 @@ func _init():
 
 func reset()->void:
     _spatial_images=[{},{}]
+    if character_ready:character_view.reset()
+    character_active=false
     camera_mid=0.
     camera_initialized=false
     camera_zoomed=false
@@ -78,6 +89,34 @@ func update_motion_fx(w)->void:
 func offset()->Vector2:
     return Vector2(float(WIDTH)/2./density-camera_mid,float(floor_px)/density)
 
+func render_fighter_aura(out:Image,w,slot:int,body_image:Image,body_pos:Vector2i,winged:bool,include_impact:bool=true)->Image:
+    if not enabled:return out
+    var ability:Dictionary=character_view.ability_frames[slot] if character_active and slot<character_view.ability_frames.size() else CharacterBridge.ability_frame(w,slot,{})
+    var geometry:Dictionary=ability.get("geometry",{})
+    var impact_events:Array=ability.get("events",[])
+    var hand=hands[slot]
+    hand.build_geometry(geometry,offset())
+    # Combat records the event at the pre-increment tick; the first presented
+    # frame is therefore world.tick - 1. Keep the six-tick Aura cue deterministic.
+    if include_impact:hand.build_impact(impact_events,offset(),w.tick-1)
+    if hand.growth<.025 and (not include_impact or impact_events.is_empty()):return out
+    var has_body_aura:bool=hand.growth>=.025 and not winged
+    var mask:PackedByteArray=body_image.get_data() if has_body_aura else PackedByteArray([0,0,0,0])
+    var mask_width:int=body_image.get_width() if has_body_aura else 1
+    var mask_height:int=body_image.get_height() if has_body_aura else 1
+    var hip:Vector2=w.point(slot,"hips")+offset()
+    var cfg:=PackedFloat64Array([art_width,art_height,density,mask_width,mask_height,body_pos.x,body_pos.y,float(floor_px)/density,hip.x,float(ability.get("facing",w.facing(slot))),w.tick,0.,2.3,.085 if has_body_aura else 0.])
+    if native_aura.has_method("render_frame"):
+        var pixels:PackedByteArray=native_aura.render_frame(out.get_data(),mask,hand.seed.color,hand.detail.color,hand.impact.color,cfg)
+        if pixels.size()!=WIDTH*canvas_height*4:return null
+        return Image.create_from_data(WIDTH,canvas_height,false,Image.FORMAT_RGBA8,pixels)
+    if native_aura.has_method("render_with_impact"):
+        var rendered:Array=native_aura.render_with_impact(out.get_data(),mask,hand.seed.color,hand.detail.color,hand.impact.color,cfg)
+        if rendered.size()!=3:return null
+        return Image.create_from_data(WIDTH,canvas_height,false,Image.FORMAT_RGBA8,rendered[0])
+    # Never silently discard the authoritative hit/block/parry layer.
+    return null
+
 func camera(w)->void:
     canvas_height=420 if extended else HEIGHT
     var separation:float=absf(w.root_x(1)-w.root_x(0))
@@ -100,6 +139,7 @@ func camera(w)->void:
         for hand in hands:
             hand.seed=Painter.new(aw,ah)
             hand.detail=Painter.new(aw,ah)
+            hand.impact=Painter.new(aw,ah)
     var target_mid:float=(w.root_x(0)+w.root_x(1))*.5
     if not camera_initialized:
         camera_mid=target_mid
@@ -144,75 +184,90 @@ func composite_ink(out:Image,drew:bool)->void:
     rgb.resize(WIDTH,canvas_height,Image.INTERPOLATE_NEAREST)
     out.blend_rect(rgb,Rect2i(0,0,WIDTH,canvas_height),Vector2i.ZERO)
 
-func render(w)->Image:
+func render(w,update_camera:bool=true)->Image:
     if raster==null or native_aura==null:return null
+    for hand in hands:hand.impact_events_drawn=0
     update_motion_fx(w)
     var start:int=Time.get_ticks_usec()
-    camera(w)
+    if update_camera:camera(w)
     var out:=Image.create(WIDTH,canvas_height,false,Image.FORMAT_RGBA8)
-    out.fill(Color("#24313d"))
-    out.fill_rect(Rect2i(0,floor_px,WIDTH,2),Color("#83949c"))
-    out.fill_rect(Rect2i(0,floor_px+2,WIDTH,canvas_height-floor_px-2),Color("#19252f"))
-    var sources:Array=[]
-    var positions:Array=[]
+    if not transparent_stage:
+        out.fill(Color("#24313d"))
+        out.fill_rect(Rect2i(0,floor_px,WIDTH,2),Color("#83949c"))
+        out.fill_rect(Rect2i(0,floor_px+2,WIDTH,canvas_height-floor_px-2),Color("#19252f"))
+    character_active=false
+    if character_enabled:
+        if not character_ready:character_ready=character_view.setup()
+        if not character_ready:return null
+        character_active=character_view.begin_world(w,camera_mid,density,canvas_height,floor_px,enabled and character_decorate)
+        if not character_active:return null
+        character_view.draw_pass(out,"behind_body")
+    var aura_total_us:int=0
     for i in 2:
-        var p=w.players[i]
-        var parts:Array
-        var spatial:bool=w.has_method("spatial_active") and w.spatial_active(i)
-        if spatial:
-            parts=w.spatial_parts(i)
-        elif w.uses_down_geometry(i):
-            var pose:Dictionary=w.presentation_pose(i)
-            var rr=render_rigs[i]
-            rr.evaluate(pose)
-            parts=body.make(rr.points,pose.angles,rr.rotations.head)
+        # The same Combat state, camera and Aura compositor own both paths.
+        # Preserve the established smear geometry on its specific authored frames.
+        if character_active and not (enabled and stylized and drives[i].phase and drives[i].onset_tick>=0 and drives[i].score>.005 and w.presentation_phase(i)=="NORMAL" and not w.spatial_active(i)):
+            var rendered:Dictionary=character_view.fighter_raster(i,raster)
+            if rendered.is_empty():return null
+            var character_image:Image=rendered.image
+            var character_pos:Vector2i=rendered.position
+            out.blend_rect(character_image,Rect2i(Vector2i.ZERO,character_image.get_size()),character_pos)
+            if enabled:
+                var aura_start:int=Time.get_ticks_usec()
+                var aura_image:Image=render_fighter_aura(out,w,i,character_image,character_pos,bool(rendered.get("winged",false)))
+                if aura_image==null:return null
+                out=aura_image
+                aura_total_us+=Time.get_ticks_usec()-aura_start
         else:
-            parts=body.make(p.rig.points,p.final_pose.angles,p.rig.rotations.head)
-        if enabled and stylized and w.presentation_phase(i)=="NORMAL" and not spatial:
-            parts=shapes[i].build(parts,drives[i],true,1.85)
-            if shapes[i].changed:smear_count+=1
-        if not spatial:
-            Depth.apply(parts,p.style)
-            for k in [0,2,3,8,9]:parts[k].material_id=1 if i==0 else 3
-            for k in [5,6,7,11,12,13,15,17]:parts[k].material_id=2
-        var config:Dictionary=Studio.CFG.duplicate(true)
-        var x_origin:int=90 if spatial else 80
-        var y_origin:int=120 if spatial else 73
-        config.width=x_origin*2*density
-        config.height=(y_origin+17)*density
-        config.origin=[x_origin*density,y_origin*density]
-        config.density=density
-        config.outline=density
-        var im:Image
-        if spatial:
-            im=spatial_image(config,parts,i)
-        else:
-            _spatial_images[i]={}
-            im=native_image(config,parts,i)
-        if im==null:return null
-        var ox:int=x_origin*density
-        if i==1:
-            ox=x_origin*density-1
-        var pos:=Vector2i(roundi((w.root_x(i)+offset().x)*density)-ox,floor_px-y_origin*density+roundi(float(w.actors[i].y)*density))
-        out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)
-        sources.append(im)
-        positions.append(pos)
-    body_us=Time.get_ticks_usec()-start
+            var p=w.players[i]
+            var parts:Array
+            var spatial:bool=w.has_method("spatial_active") and w.spatial_active(i)
+            if spatial:
+                parts=w.spatial_parts(i)
+            elif w.uses_down_geometry(i):
+                var pose:Dictionary=w.presentation_pose(i)
+                var rr=render_rigs[i]
+                rr.evaluate(pose)
+                parts=body.make(rr.points,pose.angles,rr.rotations.head)
+            else:
+                parts=body.make(p.rig.points,p.final_pose.angles,p.rig.rotations.head)
+            if enabled and stylized and w.presentation_phase(i)=="NORMAL" and not spatial:
+                parts=shapes[i].build(parts,drives[i],true,1.85)
+                if shapes[i].changed:smear_count+=1
+            if not spatial:
+                Depth.apply(parts,p.style)
+                for k in [0,2,3,8,9]:parts[k].material_id=1 if i==0 else 3
+                for k in [5,6,7,11,12,13,15,17]:parts[k].material_id=2
+            var config:Dictionary=Studio.CFG.duplicate(true)
+            var x_origin:int=90 if spatial else 80
+            var y_origin:int=120 if spatial else 73
+            config.width=x_origin*2*density
+            config.height=(y_origin+17)*density
+            config.origin=[x_origin*density,y_origin*density]
+            config.density=density
+            config.outline=density
+            var im:Image
+            if spatial:
+                im=spatial_image(config,parts,i)
+            else:
+                _spatial_images[i]={}
+                im=native_image(config,parts,i)
+            if im==null:return null
+            var ox:int=x_origin*density
+            if i==1:ox=x_origin*density-1
+            var pos:=Vector2i(roundi((w.root_x(i)+offset().x)*density)-ox,floor_px-y_origin*density+roundi(float(w.actors[i].y)*density))
+            out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)
+            if enabled:
+                var aura_start:int=Time.get_ticks_usec()
+                var aura_image:Image=render_fighter_aura(out,w,i,im,pos,false)
+                if aura_image==null:return null
+                out=aura_image
+                aura_total_us+=Time.get_ticks_usec()-aura_start
+    if character_active:character_view.draw_pass(out,"front_body")
+    body_us=Time.get_ticks_usec()-start-aura_total_us
     start=Time.get_ticks_usec()
+    aura_us=aura_total_us
     if enabled:
-        for i in 2:
-            var q:Dictionary=w.casts[i].get("geometry",{})
-            if q.is_empty():continue
-            var hand=hands[i]
-            hand.build_geometry(q,offset())
-            if hand.growth<.025:continue
-            var im:Image=sources[i]
-            var pos:Vector2i=positions[i]
-            var hip:Vector2=w.point(i,"hips")+offset()
-            var cfg:=PackedFloat64Array([art_width,art_height,density,im.get_width(),im.get_height(),pos.x,pos.y,float(floor_px)/density,hip.x,w.facing(i),w.tick,0.,2.3,.085])
-            var result:Array=native_aura.render(out.get_data(),im.get_data(),hand.seed.color,hand.detail.color,cfg)
-            if result.size()!=3:return null
-            out=Image.create_from_data(WIDTH,canvas_height,false,Image.FORMAT_RGBA8,result[0])
         # Existing ability geometry, purely presentation. No second contact.
         ink.clear()
         var drew_ink:bool=false
@@ -240,8 +295,11 @@ func render(w)->Image:
         # A short event-based impact accent. Not a persistent hitbox.
         for k in range(maxi(0,w.contacts.size()-8),w.contacts.size()):
             var ev:Dictionary=w.contacts[k]
-            var age:int=w.tick-int(ev.tick)
-            if ev.result not in ["hit","block","parry"] or age>6:continue
+            # Avatar-fist impacts are now rendered by Aura 003 above. Keep the
+            # legacy accent only for other authored attacks to avoid doubling.
+            if str(ev.get("attack",""))=="avatar_fist":continue
+            var age:int=w.tick-int(ev.tick)-1
+            if ev.result not in ["hit","block","parry"] or age<0 or age>6:continue
             drew_ink=true
             var a:Vector2=Vector2(ev.point)+offset()
             var col:int=0xffe0f1ff if ev.result=="block" else 0xff78c7ff
@@ -249,5 +307,5 @@ func render(w)->Image:
                 var b:Vector2=a+Vector2.from_angle(float(j)*TAU/7.)*(3.+age*1.6)
                 ink.line(a.x,a.y,b.x,b.y,col,maxf(.1,1.-age/7.))
         composite_ink(out,drew_ink)
-    fx_us=Time.get_ticks_usec()-start
+    fx_us=Time.get_ticks_usec()-start+aura_total_us
     return out

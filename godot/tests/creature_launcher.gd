@@ -11,9 +11,23 @@ func _run() -> void:
     root.add_child(menu)
     await process_frame
     await process_frame
-    check(menu.routes.size()==7 and menu.buttons.size()==7,"All workspaces available")
-    for key in ["H","E","O","K"]:check(not menu.routes.has(key),"Removed obsolete route "+key)
-    for route in menu.routes.values():check(ResourceLoader.exists(route),"Scene exists "+route)
+    var expected:Dictionary={
+        "N":"character_lab/scene","U":"pose_workshop","M":"authoring/editor",
+        "B":"unified_010/scene","C":"unified_010/scene",
+        "V":"vfx_workshop","Y":"vfx_workshop","J":"original_catalog",
+        "R":"aura_study_003/scene","X":"character_vfx/scene",
+        "E":"environment/lighting_demo","Q":"qa_preview/scene","A":"atlas_lab",
+        "T":"walk_studio","P":"motionphysics_studio","H":"hybrid_studio",
+        "I":"physics_lab","L":"live_lightning"
+    }
+    check(menu.routes.size()==expected.size() and menu.buttons.size()==6,"Six primary modules and all additional routes available")
+    var primary:Array[String]=[]
+    for button in menu.buttons:primary.append(button.text.get_slice(" ",0))
+    check(primary==["N","M","B","V","E","Q"],"Six primary modules in order; Atlas is an additional tool")
+    for key in expected:
+        var route:String="res://lab/"+expected[key]+".tscn"
+        check(menu.routes.get(key)==route,"Correct route "+key)
+        check(ResourceLoader.exists(route,"PackedScene"),"Scene exists "+route)
     for button in menu.buttons:check(button.get_global_rect().end.x<=960 and button.get_global_rect().end.y<=485,"Menu button fits")
     check(menu.get_child_count()==1 and menu.preview==null,"No simulation or pool at startup")
     check(menu.entries.size()>=37,"Unified catalogue populated")
@@ -66,7 +80,8 @@ func _run() -> void:
         menu._reload()
     set_meta(CAT.HANDOFF,builtin)
     check(not CAT.consume(self,"vfx").is_empty() and not has_meta(CAT.HANDOFF),"One-shot handoff")
-    var dir: String=ProjectSettings.globalize_path("res://../reports")
+    var user_args:PackedStringArray=OS.get_cmdline_user_args()
+    var dir:String=user_args[0] if not user_args.is_empty() else ProjectSettings.globalize_path("res://../reports")
     DirAccess.make_dir_recursive_absolute(dir)
     await RenderingServer.frame_post_draw
     check(root.get_texture().get_image().save_png(dir.path_join("launcher.png"))==OK,"Launcher capture")
@@ -87,6 +102,66 @@ func _run() -> void:
     await process_frame
     await process_frame
     check(current_scene.scene_file_path=="res://lab/main.tscn","Return to menu")
+    # Exercise the actual physical-key route and the real embedded renderer.
+    var qa_key:=InputEventKey.new()
+    qa_key.physical_keycode=KEY_Q
+    qa_key.pressed=true
+    current_scene._unhandled_input(qa_key)
+    await process_frame
+    await process_frame
+    check(current_scene.scene_file_path=="res://lab/qa_preview/scene.tscn","Q opens QA & Preview")
+    if current_scene.scene_file_path=="res://lab/qa_preview/scene.tscn":
+        var qa=current_scene
+        check(qa.viewport.size==Vector2i(960,540) and qa.combat.get_parent()==qa.viewport,"QA owns the fixed-size embedded viewport")
+        check(qa.combat.scene_file_path=="res://lab/unified_010/scene.tscn","QA uses the actual Unified Combat scene")
+        check(qa.combat.paused and qa.combat.character_vfx_ready and qa.combat.sprite.texture!=null,"QA opens paused with native Combat preview")
+        qa.toggle_pause()
+        check(not qa.combat.paused,"QA resume")
+        qa.toggle_pause()
+        check(qa.combat.paused,"QA pause")
+        var initial_tick:int=qa.combat.world.tick
+        qa.step_preview()
+        check(qa.combat.world.tick==initial_tick+1,"QA steps the existing authoritative world")
+        qa.reset_preview()
+        check(qa.combat.world.tick==initial_tick and qa.combat.paused,"QA reset restores the initial tick")
+        var snapshot:PackedByteArray=qa.combat.world.save()
+        var events:Array=qa.combat.world.events.duplicate(true)
+        var replay:Dictionary=qa.run_replay_probe()
+        check(replay.get("ok",false) and replay.get("restore_ok",false) and replay.get("ticks",0)==24 and replay.get("contact_count",0)==2,"QA replay compares a real two-fighter contact trace")
+        check(qa.combat.world.save()==snapshot and qa.combat.world.events==events,"QA replay restores the original preview state and events")
+        var render:Dictionary=qa.run_render_probe()
+        check(render.get("ok",false) and render.get("unchanged",false) and qa.combat.world.save()==snapshot,"QA real render leaves authoritative snapshot unchanged")
+        var png:String=await qa.capture_png()
+        check(png.begins_with("user://lab_captures/") and FileAccess.file_exists(png),"QA writes actual user capture")
+        if not png.is_empty() and FileAccess.file_exists(png):
+            var captured:=Image.load_from_file(png)
+            check(captured!=null and not captured.is_empty() and captured.get_size()==Vector2i(960,540),"QA viewport PNG dimensions")
+            if captured!=null and not captured.is_empty():
+                var first:Color=captured.get_pixel(0,0)
+                var varied:bool=false
+                for y in range(0,captured.get_height(),16):
+                    for x in range(0,captured.get_width(),16):
+                        if captured.get_pixel(x,y)!=first:varied=true;break
+                    if varied:break
+                check(varied,"QA capture contains rendered content")
+                check(captured.save_png(dir.path_join("qa-preview.png"))==OK,"QA viewport artifact")
+        check(qa.combat.world.save()==snapshot,"QA capture does not advance the paused world")
+        qa.back()
+    else:
+        change_scene_to_file("res://lab/main.tscn")
+    await process_frame
+    await process_frame
+    check(current_scene.scene_file_path=="res://lab/main.tscn","QA Back returns to main menu")
+    var atlas_key:=InputEventKey.new()
+    atlas_key.physical_keycode=KEY_A
+    atlas_key.pressed=true
+    current_scene._unhandled_input(atlas_key)
+    await process_frame
+    await process_frame
+    check(current_scene.scene_file_path=="res://lab/atlas_lab.tscn","A still opens Atlas Lab")
+    change_scene_to_file("res://lab/main.tscn")
+    await process_frame
+    await process_frame
     for kind in CAT.KINDS:
         var entry:Dictionary={}
         for candidate in CAT.builtins():

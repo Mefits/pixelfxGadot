@@ -6,17 +6,18 @@ const FxProfile=preload("profile.gd")
 const Wings=preload("wings.gd")
 const Painter=preload("res://addons/pixelfx/native/painter.gd")
 const Hand=preload("res://lab/aura_study_003/hand.gd")
-const W=264
-const H=120
-const SCALE=3
-const ORIGIN=Vector2(132,100)
-const CW=330
-const CH=360
+var W:int=264
+var H:int=120
+var SCALE:int=3
+var ORIGIN:Vector2=Vector2(132,100)
+var CW:int=330
+var CH:int=360
 var raster
 var aura
 var hand=Hand.new()
 var bridge=Bridge.new()
 var fx=Runtime.new()
+var fx_secondary=Runtime.new()
 var behind=Painter.new(W,H)
 var front=Painter.new(W,H)
 var player_profile:Dictionary={}
@@ -25,9 +26,39 @@ var sidecar:Dictionary={}
 var ability_on:bool=true
 var smoke_on:bool=true
 var wings_on:bool=true
+var secondary_smoke_on:bool=true
+var secondary_wings_on:bool=true
+var secondary_ability_on:bool=true
+var ready:bool=false
+var ability_frames:Array=[{},{}]
+var fighter_frames:Array=[{},{}]
+var fighter_images:Array=[{},{}]
+var world_tick:int=-1
+var decorated:bool=false
 var render_us:int=0
 var bridge_us:int=0
 var body_us:int=0
+var native_raster_us:int=0
+var raster_wall_us:int=0
+var crop_us:int=0
+var attachment_us:int=0
+var cache_hits:int=0
+var cache_misses:int=0
+var native_body_pixels:int=0
+var native_sample_tests:int=0
+var native_buffer_growths:int=0
+var crop_area_pixels:int=0
+var fighter_body_us:Array=[0,0]
+var fighter_native_raster_us:Array=[0,0]
+var fighter_raster_wall_us:Array=[0,0]
+var fighter_crop_us:Array=[0,0]
+var fighter_attachment_us:Array=[0,0]
+var fighter_native_body_pixels:Array=[0,0]
+var fighter_native_sample_tests:Array=[0,0]
+var fighter_native_buffer_growths:Array=[0,0]
+var fighter_crop_area_pixels:Array=[0,0]
+var fighter_cache_hits:Array=[0,0]
+var fighter_cache_misses:Array=[0,0]
 var smoke_us:int=0
 var fist_us:int=0
 var crop_raster:bool=true
@@ -39,17 +70,44 @@ var last_ability:Dictionary={}
 func _init()->void:
     if ClassDB.class_exists("PixelFXBodyRaster"):raster=ClassDB.instantiate("PixelFXBodyRaster")
     if ClassDB.class_exists("PixelFXAuraRaster"):aura=ClassDB.instantiate("PixelFXAuraRaster")
+    hand.seed=Painter.new(W,H)
+    hand.detail=Painter.new(W,H)
+func configure_camera(camera_mid:float,density:int=3,canvas_height:int=360,floor_px:int=300)->void:
+    var next_scale:int=clampi(density,1,3)
+    var next_width:int=792/next_scale
+    var next_height:int=canvas_height/next_scale
+    if next_scale!=SCALE or next_width!=W or next_height!=H:
+        SCALE=next_scale
+        W=next_width
+        H=next_height
+        behind=Painter.new(W,H)
+        front=Painter.new(W,H)
+        hand.seed=Painter.new(W,H)
+        hand.detail=Painter.new(W,H)
+        hand.impact=Painter.new(W,H)
+    CW=110*SCALE
+    CH=canvas_height
+    ORIGIN=Vector2(396./SCALE-camera_mid,float(floor_px)/SCALE)
 func setup()->bool:
+    ready=false
     player_profile=Profile.load_profile("res://lab/character_lab/profiles/control.json")
     target_profile=player_profile.duplicate(true)
     if player_profile.is_empty():return false
     target_profile.palette[1]=[0xffd1ac91,0xff987b62,0xff67503f,0xff423327]
     sidecar=FxProfile.load_profile("res://lab/character_vfx/profiles/control_fx.json")
-    return raster!=null and aura!=null and fx.configure(sidecar,player_profile.id)
+    ready=raster!=null and aura!=null and fx.configure(sidecar,player_profile.id) and fx_secondary.configure(sidecar,target_profile.id)
+    if ready:reset()
+    return ready
 func reset()->void:
     fx.reset()
+    fx_secondary.reset()
     bridge.reset()
     last_ability={}
+    ability_frames=[{},{}]
+    fighter_frames=[{},{}]
+    fighter_images=[{},{}]
+    world_tick=-1
+    decorated=false
 func image_of(q:Dictionary)->Image:
     return Image.create_from_data(q.width,q.height,false,Image.FORMAT_RGBA8,q.rgba)
 func cfg_for(root_x:float,profile:Dictionary,debug:bool=false)->Dictionary:
@@ -74,14 +132,14 @@ func crop_bounds(parts:Array,cfg:Dictionary)->Rect2i:
             var rad:float=maxf(float(p.radii[0]),maxf(float(p.radii[1]),float(p.radii[2])))
             lo=lo.min(at-Vector2.ONE*rad)
             hi=hi.max(at+Vector2.ONE*rad)
-        else:return Rect2i(0,0,CW,CH)
-    if not lo.is_finite() or not hi.is_finite():return Rect2i(0,0,CW,CH)
+        else:return Rect2i(0,0,int(cfg.width),int(cfg.height))
+    if not lo.is_finite() or not hi.is_finite():return Rect2i(0,0,int(cfg.width),int(cfg.height))
     var origin:=Vector2(float(cfg.origin[0]),float(cfg.origin[1]))
     var a:Vector2=lo*float(cfg.density)+origin-Vector2.ONE*4.
     var b:Vector2=hi*float(cfg.density)+origin+Vector2.ONE*4.
     var start:=Vector2i(floori(a.x),floori(a.y))
     var end:=Vector2i(ceili(b.x),ceili(b.y))
-    return Rect2i(start,end-start).intersection(Rect2i(0,0,CW,CH))
+    return Rect2i(start,end-start).intersection(Rect2i(0,0,int(cfg.width),int(cfg.height)))
 func body_blit(out:Image,parts:Array,root_x:float,profile:Dictionary)->bool:
     last_parts=maxi(last_parts,parts.size())
     var cfg:Dictionary=cfg_for(root_x,profile)
@@ -102,12 +160,175 @@ func composite(out:Image,painter)->void:
     var im:=Image.create_from_data(W,H,false,Image.FORMAT_RGBA8,painter.rgba_bytes())
     im.resize(W*SCALE,H*SCALE,Image.INTERPOLATE_NEAREST)
     out.blend_rect(im,Rect2i(0,0,W*SCALE,H*SCALE),Vector2i.ZERO)
+
+## Shared UnifiedView seam: the caller owns world stepping, camera, background,
+## output image and combat FX. All geometry/sockets here are world-space.
+## Call after camera(), before the body loop, then draw_pass behind, raster
+## each fighter into the existing canvas, and draw_pass front. No second world
+## or composite background is created. When decorate=false only geometry runs.
+func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,decorate:bool=true)->bool:
+    last_error=""
+    world_tick=-1
+    if not ready:
+        last_error="character presentation not configured"
+        return false
+    configure_camera(camera_mid,density,canvas_height,floor_px)
+    bridge.shape_rows_us=0
+    bridge.make_parts_us=0
+    bridge.appearance_us=0
+    bridge.preview_rig_us=0
+    var stamp:int=Time.get_ticks_usec()
+    fighter_frames=[bridge.combat(w,0,player_profile),bridge.combat(w,1,target_profile)]
+    bridge_us=Time.get_ticks_usec()-stamp
+    if fighter_frames[0].is_empty() or fighter_frames[1].is_empty():
+        last_error="combat bridge"
+        return false
+    world_tick=w.tick
+    ability_frames=[Bridge.ability_frame(w,0,fighter_frames[0].sockets),Bridge.ability_frame(w,1,fighter_frames[1].sockets)]
+    last_ability=ability_frames[0]
+    particles=0
+    window_count=0
+    last_parts=0
+    body_us=0
+    native_raster_us=0
+    raster_wall_us=0
+    crop_us=0
+    attachment_us=0
+    cache_hits=0
+    cache_misses=0
+    native_body_pixels=0
+    native_sample_tests=0
+    native_buffer_growths=0
+    crop_area_pixels=0
+    fighter_body_us=[0,0]
+    fighter_native_raster_us=[0,0]
+    fighter_raster_wall_us=[0,0]
+    fighter_crop_us=[0,0]
+    fighter_attachment_us=[0,0]
+    fighter_native_body_pixels=[0,0]
+    fighter_native_sample_tests=[0,0]
+    fighter_native_buffer_growths=[0,0]
+    fighter_crop_area_pixels=[0,0]
+    fighter_cache_hits=[0,0]
+    fighter_cache_misses=[0,0]
+    smoke_us=0
+    if decorated and not decorate:
+        fx.reset()
+        fx_secondary.reset()
+    decorated=decorate
+    if decorated:
+        for i in 2:
+            var runtime=fx if i==0 else fx_secondary
+            runtime.record(world_tick,fighter_frames[i].sockets)
+            for a in sidecar.ambient:runtime.set_enabled(a.id,(smoke_on if i==0 else secondary_smoke_on) and a.enabled)
+            for a in sidecar.attachments:runtime.set_enabled(a.id,(wings_on if i==0 else secondary_wings_on) and a.enabled)
+    return true
+
+## Composite only the selected transparent pass into the caller's canvas.
+## The shared host draws body/attachments between these two passes.
+func draw_pass(out:Image,pass_id:String)->void:
+    if not decorated or world_tick<0 or not pass_id in ["behind_body","front_body"]:return
+    var stamp:int=Time.get_ticks_usec()
+    var painter=behind if pass_id=="behind_body" else front
+    painter.clear()
+    var windows:int=0
+    for runtime in [fx,fx_secondary]:
+        runtime.draw(painter,pass_id,world_tick,ORIGIN,ORIGIN.y)
+        particles+=runtime.particles
+        windows+=runtime.active_windows
+    window_count+=windows
+    if windows>0:composite(out,painter)
+    smoke_us+=Time.get_ticks_usec()-stamp
+
+## Return a clipped, transparent native image and its exact destination
+## rectangle origin. The image is already world-facing (do NOT flip it or
+## add the actor root/y a second time). The same image can be used by native
+## Aura as a mask; when winged, the host should disable the body cloak.
+func fighter_raster(slot:int,host_raster=null)->Dictionary:
+    if slot<0 or slot>=2 or world_tick<0 or fighter_frames[slot].is_empty():return {}
+    var stamp:int=Time.get_ticks_usec()
+    var frame:Dictionary=fighter_frames[slot]
+    var profile:Dictionary=player_profile if slot==0 else target_profile
+    var parts:Array=frame.parts
+    var winged:bool=false
+    var attachment_stamp:int=Time.get_ticks_usec()
+    if decorated:
+        var runtime=fx if slot==0 else fx_secondary
+        var attachments:Array=runtime.attachments(world_tick)
+        if not attachments.is_empty():
+            parts=parts.duplicate()
+            parts.append_array(attachments)
+            winged=true
+    var attachment_elapsed:int=Time.get_ticks_usec()-attachment_stamp
+    attachment_us+=attachment_elapsed
+    fighter_attachment_us[slot]+=attachment_elapsed
+    last_parts=maxi(last_parts,parts.size())
+    if parts.size()>512:
+        last_error="character primitive budget"
+        return {}
+    var materials:Array=Profile.materials(profile)
+    materials.append_array(Wings.PALETTES)
+    var cfg:Dictionary={"width":W*SCALE,"height":H*SCALE,"origin":[roundi(ORIGIN.x*SCALE),roundi(ORIGIN.y*SCALE)],"density":float(SCALE),"ink":0xff101820,"outline":1,"light":[-.48,-.64,.6],"seams":false,"debug":false,"materials":materials}
+    var renderer=host_raster if host_raster!=null else raster
+    var image_key:Array=[cfg.width,cfg.height,cfg.origin,SCALE,world_tick if winged else -1,winged]
+    var last:Dictionary=fighter_images[slot]
+    if not last.is_empty() and is_same(last.frame,frame) and is_same(last.renderer,renderer) and last.key==image_key:
+        cache_hits+=1
+        fighter_cache_hits[slot]+=1
+        var cache_elapsed:int=Time.get_ticks_usec()-stamp
+        body_us+=cache_elapsed
+        fighter_body_us[slot]+=cache_elapsed
+        return last.result
+    cache_misses+=1
+    fighter_cache_misses[slot]+=1
+    var crop_stamp:int=Time.get_ticks_usec()
+    var bounds:Rect2i=crop_bounds(parts,cfg)
+    var crop_elapsed:int=Time.get_ticks_usec()-crop_stamp
+    crop_us+=crop_elapsed
+    fighter_crop_us[slot]+=crop_elapsed
+    if not bounds.has_area():
+        var empty_elapsed:int=Time.get_ticks_usec()-stamp
+        body_us+=empty_elapsed
+        fighter_body_us[slot]+=empty_elapsed
+        return {"image":Image.create(1,1,false,Image.FORMAT_RGBA8),"position":Vector2i.ZERO,"sockets":frame.sockets,"winged":winged}
+    crop_area_pixels+=bounds.size.x*bounds.size.y
+    fighter_crop_area_pixels[slot]+=bounds.size.x*bounds.size.y
+    cfg.width=bounds.size.x
+    cfg.height=bounds.size.y
+    cfg.origin=[float(cfg.origin[0])-bounds.position.x,float(cfg.origin[1])-bounds.position.y]
+    var raster_stamp:int=Time.get_ticks_usec()
+    var q:Dictionary=renderer.render(cfg,parts)
+    var raster_elapsed:int=Time.get_ticks_usec()-raster_stamp
+    raster_wall_us+=raster_elapsed
+    fighter_raster_wall_us[slot]+=raster_elapsed
+    native_raster_us+=int(q.get("cpu_us",0))
+    fighter_native_raster_us[slot]+=int(q.get("cpu_us",0))
+    native_body_pixels+=int(q.get("body_pixels",0))
+    fighter_native_body_pixels[slot]+=int(q.get("body_pixels",0))
+    native_sample_tests+=int(q.get("sample_tests",0))
+    fighter_native_sample_tests[slot]+=int(q.get("sample_tests",0))
+    native_buffer_growths+=int(q.get("buffer_growths",0))
+    fighter_native_buffer_growths[slot]+=int(q.get("buffer_growths",0))
+    if not q.get("ok",false):
+        last_error=str(q)
+        var failed_elapsed:int=Time.get_ticks_usec()-stamp
+        body_us+=failed_elapsed
+        fighter_body_us[slot]+=failed_elapsed
+        return {}
+    var result:Dictionary={"image":image_of(q),"position":bounds.position,"sockets":frame.sockets,"winged":winged}
+    fighter_images[slot]={"frame":frame,"renderer":renderer,"key":image_key,"result":result}
+    var elapsed:int=Time.get_ticks_usec()-stamp
+    body_us+=elapsed
+    fighter_body_us[slot]+=elapsed
+    return result
+
 func render(prepared:Dictionary,tick:int,other:Dictionary={},ability:Dictionary={})->Image:
     var start:int=Time.get_ticks_usec()
     if prepared.is_empty():last_error="empty character bridge";return null
     var out:=Image.create(W*SCALE,H*SCALE,false,Image.FORMAT_RGBA8)
-    out.fill(Color("#27343e"))
+    out.fill(Color("#24313d"))
     out.fill_rect(Rect2i(0,int(ORIGIN.y*SCALE),W*SCALE,2),Color("#83949c"))
+    out.fill_rect(Rect2i(0,int(ORIGIN.y*SCALE)+2,W*SCALE,H*SCALE-int(ORIGIN.y*SCALE)-2),Color("#19252f"))
     behind.clear()
     front.clear()
     body_us=0
@@ -139,13 +360,24 @@ func render(prepared:Dictionary,tick:int,other:Dictionary={},ability:Dictionary=
     stamp=Time.get_ticks_usec()
     last_ability=ability.duplicate(true)
     var geom:Dictionary=ability.get("geometry",{})
-    if ability_on and not geom.is_empty() and float(geom.g)>=.025:
+    var impact_events:Array=ability.get("events",[])
+    if ability_on:
         hand.build_geometry(geom,ORIGIN)
+        hand.build_impact(impact_events,ORIGIN,tick-1)
+    else:
+        hand.build_geometry({},ORIGIN)
+    if ability_on and (not geom.is_empty() or not impact_events.is_empty()):
         # Original native Aura 003 fist geometry + compositor. Empty body mask
         # intentionally disables the old cloak: it must not silhouette wings.
         var mask:=PackedByteArray([0,0,0,0])
-        var config:=PackedFloat64Array([W,H,SCALE,1,1,0,0,ORIGIN.y,root_x+ORIGIN.x,geom.facing,tick,0.,2.3,0.])
-        var rendered:Array=aura.render(out.get_data(),mask,hand.seed.color,hand.detail.color,config)
+        var face:float=float(geom.get("facing",ability.get("facing",1.)))
+        var config:=PackedFloat64Array([W,H,SCALE,1,1,0,0,ORIGIN.y,root_x+ORIGIN.x,face,tick,0.,2.3,0.])
+        var rendered:Array
+        if aura.has_method("render_with_impact"):
+            rendered=aura.render_with_impact(out.get_data(),mask,hand.seed.color,hand.detail.color,hand.impact.color,config)
+        else:
+            last_error="native aura impact API unavailable"
+            return null
         if rendered.size()!=3:last_error="native aura";return null
         out=Image.create_from_data(W*SCALE,H*SCALE,false,Image.FORMAT_RGBA8,rendered[0])
     render_us=Time.get_ticks_usec()-start

@@ -35,7 +35,10 @@ func _process(dt: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
     if event is InputEventKey and event.pressed and not event.echo:
-        if event.keycode==KEY_L:
+        if event.physical_keycode==KEY_ESCAPE or event.keycode==KEY_ESCAPE:
+            get_viewport().set_input_as_handled()
+            get_tree().change_scene_to_file("res://lab/main.tscn")
+        elif event.keycode==KEY_L:
             lighting_enabled = not lighting_enabled
             arena.combat_lighting.set_enabled(lighting_enabled)
         elif event.keycode==KEY_SPACE:

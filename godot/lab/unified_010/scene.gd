@@ -1,6 +1,7 @@
 extends Node2D
 const World=preload("res://lab/unified_motion/spatial_world.gd")
 const View=preload("res://lab/unified_010/view.gd")
+const StageFX=preload("res://lab/unified_010/stage_fx.gd")
 var world
 var authored:Dictionary={}
 var authored_source:String="standard"
@@ -9,6 +10,14 @@ const Asset=preload("res://lab/authoring/asset.gd")
 const Diagnostic=preload("res://lab/combat_study_009/view.gd")
 var diagnostic_view=Diagnostic.new()
 var view=View.new()
+var character_vfx_view=view.character_view
+var character_vfx_ready:bool=false
+var character_vfx_enabled:bool=true
+var character_vfx_active:bool=false
+var character_vfx_reason:String=""
+var stage=StageFX.new()
+var stage_enabled:bool=true
+var original_enabled:bool=true
 var sprite:Sprite2D
 var hud:Label
 var hint:Label
@@ -57,6 +66,12 @@ func _ready()->void:
     sprite.position=Vector2((960.-792.*sprite.scale.x)*.5,98.)
     sprite.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
     add_child(sprite)
+    stage.setup(self,sprite)
+    stage.set_environment_enabled(stage_enabled)
+    if original_enabled:stage.set_original_enabled(true)
+    view.character_enabled=true
+    character_vfx_ready=character_vfx_view.setup()
+    view.character_ready=character_vfx_ready
     hud=Label.new()
     hud.position=Vector2(16,7)
     hud.add_theme_font_size_override("font_size",14)
@@ -64,7 +79,7 @@ func _ready()->void:
     hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
-    hint.text="F1 диагностика · F3 настройка прыжка · F4 настройка атак · F8 пауза · R сброс · Esc выход"
+    hint.text="F12 Character FX · F5 фон · F6 PixelFX Original · F1 диагностика · F3/F4 настройка · F8 пауза · R сброс · Esc"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
@@ -159,6 +174,9 @@ func reset()->void:
     measured_peak=0.
     forced_direction=2
     view.reset()
+    stage.reset()
+    character_vfx_active=false
+    character_vfx_reason=""
     pending=[0,0]
     accum=0.
     last_result=""
@@ -221,20 +239,29 @@ func redraw()->void:
     # drawing controls over the arena and hiding the fighter near its edge.
     sprite.position.x=140. if hint.visible else 230.
     queue_redraw()
+    view.character_decorate=character_vfx_enabled
+    view.transparent_stage=stage.environment_enabled
     var im:Image=view.render(world)
+    character_vfx_active=view.character_active
+    character_vfx_reason=character_vfx_view.last_error
     if im==null:
         hud.text="Native render error"
         return
     if sprite.texture==null:sprite.texture=ImageTexture.create_from_image(im)
     else:sprite.texture.update(im)
+    if not view.enabled and stage.original_enabled:stage.set_original_enabled(false)
+    elif view.enabled and original_enabled and not stage.original_enabled and stage.original_available:stage.set_original_enabled(true)
+    stage.present(world,view.offset(),view.density,im.get_size(),view.floor_px)
     var data:Dictionary=diagnostic_view.hud(world)
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
     hud.text="COMBAT FEEL 0.10f  ·  P1 %d HP %s  ·  P2 %d HP %s  ·  ABILITIES %s  ·  FX %s"%[a.hp,a.phase,b.hp,b.phase,"ON" if arsenal else "OFF","ON" if view.enabled else "OFF"]
+    if character_vfx_active:hud.text+=" · CHARACTER"+(" FX" if character_vfx_enabled else "")
     if diagnostics:
         hud.text+="\nDIAG · tick %d · gap %.1f · freeze %d · last %s · bot %s/%d · demo %s"%[world.tick,data.gap,data.freeze,last_result,str(bot_enabled),bot_style,str(demo)]
         hud.text+="\nP1 %s/%s %d · P2 %s/%s %d · M %s · smear %s · spatial %s"%[a.action,a.phase,a.left,b.action,b.phase,b.left,authored_source,str(view.stylized),"EXP" if spatial else "OFF"]
-        hud.text+="\nF9 M jab · F10 DOWN (opt-in) · F11 Spatial (opt-in) · F3/F4 tuning editors"
+        hud.text+="\nF9 M jab · F10 DOWN · F11 Spatial · F12 Character FX · F5 Stage · F6 Original"
+        hud.text+="\nCPU body %.2f ms · FX %.2f ms · stage %.2f ms · original %.2f ms · %s"%[view.body_us/1000.,view.fx_us/1000.,stage.environment_us/1000.,stage.original_us/1000.,"Original ready" if stage.original_available else stage.original_error]
         if knockdown:hud.text+="\nDOWN: "+world.presentation_phase(0)+" / "+world.presentation_phase(1)
         if not authored_status.is_empty():hud.text+=" · "+authored_status
         if not world.training_fallbacks.is_empty():hud.text+=" · combo fallback slots "+str(world.training_fallbacks.keys())
@@ -328,10 +355,13 @@ func _unhandled_input(e:InputEvent)->void:
         KEY_X:view.enabled=not view.enabled;redraw()
         KEY_F3:polish.visible=not polish.visible;attack_polish.hide();redraw()
         KEY_F4:attack_polish.visible=not attack_polish.visible;polish.hide();redraw()
+        KEY_F5:stage_enabled=not stage_enabled;stage.set_environment_enabled(stage_enabled);redraw()
+        KEY_F6:original_enabled=not original_enabled;stage.set_original_enabled(original_enabled and view.enabled);redraw()
         KEY_F8:paused=not paused;redraw()
         KEY_F9:toggle_authoring()
         KEY_F10:knockdown=not knockdown;reset()
         KEY_F11:spatial=not spatial;reset()
+        KEY_F12:character_vfx_enabled=not character_vfx_enabled;character_vfx_view.reset();redraw()
         KEY_Z:view.stylized=not view.stylized;redraw()
         KEY_PERIOD:
             if paused:advance();redraw()

@@ -41,6 +41,10 @@ func _process(dt:float)->void:
     label.text="Aura Lab 0.03 | 0 sharp / 1 balanced / 2 heavy | R restart | %d | tick %d"%[variant,t]
 func _unhandled_input(event:InputEvent)->void:
     if not event is InputEventKey or not event.pressed or event.echo:return
+    if event.physical_keycode==KEY_ESCAPE or event.keycode==KEY_ESCAPE:
+        get_viewport().set_input_as_handled()
+        get_tree().change_scene_to_file("res://lab/main.tscn")
+        return
     if event.physical_keycode in [KEY_0,KEY_1,KEY_2]:
         variant=event.physical_keycode-KEY_0
         reset()

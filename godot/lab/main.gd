@@ -17,12 +17,12 @@ const CAT=preload("res://addons/creature/catalog.gd")
 const PREVIEW=preload("res://lab/catalog_preview.gd")
 const SECTIONS=[
     {"label":"МОДУЛИ PROJECT N LAB","color":"#9dd5b7","items":[
-        ["C","Character","Модель, анатомия, reference fitting и редактирование поз.","character_lab/scene"],
-        ["M","Motion & Choreography","Ключевая и процедурная анимация, IK и пространственные действия.","authoring/editor"],
-        ["B","Combat","Unified Combat: управление, атаки, реакции, snapshot/replay.","unified_010/scene"],
-        ["V","VFX & Aura","PixelFX, Composer, Aura и эффекты персонажей.","vfx_workshop"],
+        ["N","Character","Модель, анатомия, reference fitting и библиотека персонажей.","character_lab/scene"],
+        ["M","Motion & Choreography","Авторская анимация, процедурные переходы, IK и пространственные движения.","authoring/editor"],
+        ["B","Combat","Единая боевая симуляция, управление, атаки, реакции и rollback.","unified_010/scene"],
+        ["V","VFX & Aura","PixelFX, Aura, Composer и эффекты персонажей.","vfx_workshop"],
         ["E","Environment","Фоны, освещение и взаимодействие окружения с боем.","environment/lighting_demo"],
-        ["Q","QA & Preview","Визуальные проверки, атласы, захваты и диагностика.","atlas_lab"]
+        ["Q","QA & Preview","Проверка replay, изоляции отображения и захват Unified Combat.","qa_preview/scene"]
     ]}
 ]
 var routes: Dictionary={}
@@ -61,7 +61,6 @@ func _ready() -> void:
     help.size=Vector2(184,32)
     root.add_child(help)
     help.pressed.connect(_show_help)
-    _label(root,"ИНСТРУМЕНТЫ",Vector2(28,96),14,Color("#92c6af"))
     var y:float=122
     for section in SECTIONS:
         for spec in section.items:
@@ -69,7 +68,7 @@ func _ready() -> void:
             routes[spec[0]]=path
             var button:=Button.new()
             button.position=Vector2(28,y)
-            button.size=Vector2(226,43)
+            button.size=Vector2(226,30)
             button.text=spec[0]+"  "+spec[1]
             button.alignment=HORIZONTAL_ALIGNMENT_LEFT
             button.tooltip_text=spec[2]
@@ -78,12 +77,42 @@ func _ready() -> void:
             root.add_child(button)
             buttons.append(button)
             button.pressed.connect(func():_open(path))
-            y+=48
+            y+=34
+    # Keep historical shortcuts, including the original C Combat binding.
+    routes["C"]=routes["B"]
+    routes["Y"]=routes["V"]
+    var extra:=MenuButton.new()
+    extra.text="Дополнительные инструменты"
+    extra.position=Vector2(28,96)
+    extra.size=Vector2(226,24)
+    extra.add_theme_font_size_override("font_size",11)
+    root.add_child(extra)
+    var tools:Array=[
+        ["U","Pose Workshop","pose_workshop"],
+        ["J","PixelFX Original","original_catalog"],
+        ["R","Aura 0.03","aura_study_003/scene"],
+        ["X","Character VFX","character_vfx/scene"],
+        ["T","Training / Walk Studio","walk_studio"],
+        ["P","Box2D","motionphysics_studio"],
+        ["H","Hybrid / Cloth","hybrid_studio"],
+        ["I","Physics Lab","physics_lab"],
+        ["L","Live Lightning","live_lightning"],
+        ["A","Atlas Lab","atlas_lab"]
+    ]
+    for i in range(tools.size()):
+        var spec:Array=tools[i]
+        routes[spec[0]]="res://lab/"+str(spec[2])+".tscn"
+        if i==4:extra.get_popup().add_separator()
+        extra.get_popup().add_item(spec[0]+"  "+spec[1],i)
+    extra.get_popup().id_pressed.connect(func(i:int):_open(routes[tools[i][0]]))
     var native_body:bool=ClassDB.class_exists("PixelFXBodyRaster")
     var native_aura:bool=ClassDB.class_exists("PixelFXAuraRaster")
     var native_physics:bool=ClassDB.class_exists("MotionPhysics099D")
     var original:bool=ClassDB.class_exists("PixelFXOriginal") and FileAccess.file_exists("res://generated/original_bundle.txt")
-    health=_label(root,"Runtime: Body "+("OK" if native_body else "—")+" · Aura "+("OK" if native_aura else "—")+" · Physics "+("OK" if native_physics else "—")+" · PixelFX Original "+("OK" if original else "—"),Vector2(28,466),11,Color("#9dd5b7") if native_body and native_aura and original else Color("#e4bb85"))
+    health=_label(root,"Native: Body "+("OK" if native_body else "—")+" · Aura "+("OK" if native_aura else "—")+" · Physics "+("OK" if native_physics else "—")+" · Original "+("OK" if original else "—"),Vector2(28,466),9,Color("#9dd5b7") if native_body and native_aura and native_physics and original else Color("#e4bb85"))
+    health.size=Vector2(230,18)
+    health.clip_text=true
+    health.tooltip_text="PixelFXBodyRaster: "+str(native_body)+"\nPixelFXAuraRaster: "+str(native_aura)+"\nMotionPhysics099D: "+str(native_physics)+"\nPixelFXOriginal bundle: "+str(original)
     _label(root,"БИБЛИОТЕКА ШАБЛОНОВ",Vector2(274,96),14,Color("#79b9d4"))
     category=OptionButton.new()
     view_state.load_state()
@@ -342,16 +371,18 @@ func _unhandled_input(e: InputEvent) -> void:
     if UI.physical_key(e)==KEY_F2:_begin_rename();return
     if UI.physical_key(e)==KEY_DELETE:_begin_trash();return
     var key:String=OS.get_keycode_string(UI.physical_key(e))
-    if routes.has(key):_open(routes[key])
+    if routes.has(key):
+        _open(routes[key])
+        get_viewport().set_input_as_handled()
 
 func _show_help()->void:
     var dialog:=AcceptDialog.new()
     dialog.title="Горячие клавиши"
-    dialog.dialog_text="РЕДАКТОРЫ АНИМАЦИИ И VFX\nSpace — пуск/пауза · Delete — удалить выбранное\nCtrl+S — сохранить · Ctrl+Z — отменить\nCtrl+Y / Ctrl+Shift+Z — повторить\nHome — начало · ←/→ — кадр назад/вперёд\nK — записать ключ · Ctrl+D — дублировать слой VFX\n\nФИЗИКА И БОЙ\nSpace — пауза · W — прыжок · R — сброс\nE — способность · Esc — меню\n\nПростой/расширенный режим запоминается отдельно."
+    dialog.dialog_text="PROJECT N LAB — ШЕСТЬ ПОДСИСТЕМ\nN — Character · M — Motion & Choreography · B / C — Combat\nV / Y — VFX & Aura · E — Environment · Q — QA & Preview\nДополнительные инструменты: A — Atlas Lab · U — Pose Workshop · J — PixelFX Original\nR — Aura 0.03 · X — Character VFX · T/P/H/I/L — эксперименты\n\nQA & PREVIEW\nUnified Combat 960×540 · пауза / шаг / сброс · Replay / restore\nRender isolation · PNG в user://lab_captures · Esc / Назад — меню\n\nБИБЛИОТЕКА\nCtrl+F — поиск · ☆ — избранное · Recent — недавние\nF2 — переименовать свою копию · Delete — переместить копию в корзину\n\nРЕДАКТОРЫ АНИМАЦИИ И VFX\nSpace — пуск/пауза · Ctrl+S — сохранить · Ctrl+Z — отменить\nCtrl+Y / Ctrl+Shift+Z — повторить · Home — начало\n←/→ — кадр назад/вперёд · K — записать ключ\nCtrl+D — дублировать слой VFX\n\nCOMBAT\nF1 — диагностика · F3/F4 — редакторы настройки · F5 — окружение\nF6 — PixelFX Original · F8 — пауза · F10 — knockdown · F11 — Spatial\nF12 — Character VFX: единая модель, реальные сокеты и боевые casts.\nStageFX показывает оригинальные эффекты попаданий, блоков и парирований.\nEsc — главное меню (в инструментах с поддержкой возврата)."
     add_child(dialog)
     dialog.confirmed.connect(dialog.queue_free)
     dialog.canceled.connect(dialog.queue_free)
-    dialog.popup_centered(Vector2i(530,300))
+    dialog.popup_centered(Vector2i(560,360))
 
 func _management(root:Control)->void:
     favorite_button=Button.new()

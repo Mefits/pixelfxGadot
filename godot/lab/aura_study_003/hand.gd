@@ -1,10 +1,17 @@
 extends "res://lab/aura_study_002/hand.gd"
 ## The rendered fist is the very same center/radius used by the World.
+const IMPACT_HIT:int=0xff4db8ff
+const IMPACT_BLOCK:int=0xffffc864
+const IMPACT_PARRY:int=0xffce70ff
+var impact_events_drawn:int=0
+var impact=Painter.new(Aura.WIDTH,Aura.HEIGHT)
 func build_geometry(q:Dictionary,offset:Vector2)->void:
     seed.clear()
     detail.clear()
+    impact.clear()
     growth=0.
     extension=0.
+    impact_events_drawn=0
     if q.is_empty():return
     growth=float(q.g)
     if growth<.025:return
@@ -39,3 +46,27 @@ func build_geometry(q:Dictionary,offset:Vector2)->void:
         stroke(detail,center-axis*1.5*g+side*y,center+axis*3.4*g+side*y,.7)
     tip=center+axis*radius
     extension=tip.distance_to(wrist)
+
+## Presentation-only impact burst driven by the combat world's resolved event.
+## The event point is the resolver's contact point, not an estimated hand aim.
+func build_impact(events:Array,offset:Vector2,tick:int)->void:
+    impact.clear()
+    impact_events_drawn=0
+    for event in events:
+        var age:int=tick-int(event.get("tick",tick))
+        if age<0 or age>6:continue
+        var center:Vector2=Vector2(event.get("point",Vector2.ZERO))+offset
+        if not center.is_finite():continue
+        var strength:float=1.-float(age)/7.
+        var radius:float=3.+float(age)*2.
+        var color:int=IMPACT_HIT
+        match str(event.get("result","hit")):
+            "block":color=IMPACT_BLOCK
+            "parry":color=IMPACT_PARRY
+        for ray in 8:
+            var angle:float=TAU*float(ray)/8.+float(age)*.16
+            var direction:=Vector2(cos(angle),sin(angle))
+            impact.beam(center.x+direction.x*1.5,center.y+direction.y*1.5,center.x+direction.x*radius,center.y+direction.y*radius,maxf(.75,1.6*strength),color)
+        impact.circle(center.x,center.y,maxf(.8,2.1*strength),color)
+        impact.beam(center.x-radius*.4,center.y,center.x+radius*.4,center.y,.65,color)
+        impact_events_drawn+=1

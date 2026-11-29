@@ -16,6 +16,28 @@ static Primitive sphere(Vec center, double radius, int part = 1, int material = 
     p.material = material;
     return p;
 }
+
+static void assert_same_raster(const Raster &a,const Raster &b) {
+    assert(a.color==b.color);
+    assert(a.pixels.size()==b.pixels.size());
+    assert(a.body_pixels()==b.body_pixels());
+    assert(a.samples==b.samples&&a.field_tests==b.field_tests&&a.normal_tests==b.normal_tests&&
+           a.normal_pixels==b.normal_pixels&&a.union_tests==b.union_tests&&a.union_pixels==b.union_pixels);
+    for(size_t i=0;i<a.pixels.size();++i){
+        const auto &x=a.pixels[i],&y=b.pixels[i];
+        assert(x.part==y.part&&x.material==y.material&&x.frame==y.frame&&x.join==y.join&&
+               x.tone==y.tone&&x.dim==y.dim&&x.mark==y.mark);
+        assert(std::abs(x.depth-y.depth)<1e-6f&&std::abs(x.light-y.light)<1e-6f);
+    }
+}
+
+static void assert_reuse_parity(Raster &reuse,Raster &full,const Config &cfg,const std::vector<Primitive> &parts) {
+    const char *a=reuse.render(cfg,parts);
+    const char *b=full.render(cfg,parts);
+    assert((a==nullptr)==(b==nullptr));
+    assert_same_raster(reuse,full);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     Config c;
@@ -218,4 +240,30 @@ int main(int argc, char **argv) {
     sweep.b[0] = 1024;
     assert(r.render(c, {sweep}));
     std::cout << "Bounds, crossing, density, tie, outline, degeneracy, clearing and rejection OK\n";
+
+    // The optimized touched-pixel reset must remain bit-exact with the former
+    // full-buffer initialization across shrink/grow, empty, outline and normal paths.
+    Raster reuse,full;
+    full.full_clear=true;
+    Config parity=c;
+    parity.width=parity.height=33;parity.ox=parity.oy=16;parity.density=1;parity.outline=1;
+    auto parity_sweep=sphere({-5.2,2,1},2.25,3,1);
+    parity_sweep.shape=Shape::Sweep;parity_sweep.b={4.1,-2.6,-1};parity_sweep.rb=1.15;parity_sweep.bulge=.7;
+    assert_reuse_parity(reuse,full,parity,{sphere({},4),sphere({2,0,1},2,2,1),parity_sweep});
+    assert_reuse_parity(reuse,full,parity,{});
+    parity.outline=2;parity.ox=0;
+    assert_reuse_parity(reuse,full,parity,{sphere({},5)});
+    parity.width=parity.height=96;parity.ox=parity.oy=48;parity.density=4;parity.outline=0;
+    parity.organic=true;parity.smooth=1.2;parity.joins={{0,1}};
+    auto joint_a=sphere({-8,0,0},2),joint_b=sphere({0,0,0},2,2);
+    joint_a.shape=joint_b.shape=Shape::Sweep;joint_a.b={0,0,0};joint_b.b={8,2,0};
+    joint_a.rb=joint_b.rb=2;joint_a.group=joint_b.group=9;
+    assert_reuse_parity(reuse,full,parity,{joint_a,joint_b});
+    parity.normal_blend=.5;parity.normal_links={{0,1}};
+    assert_reuse_parity(reuse,full,parity,{joint_a,joint_b});
+    parity.width=parity.height=512;parity.ox=parity.oy=256;parity.density=1;
+    parity.organic=false;parity.smooth=0;parity.joins.clear();parity.normal_blend=0;parity.normal_links.clear();
+    assert_reuse_parity(reuse,full,parity,{sphere({},64)});
+    assert_reuse_parity(reuse,full,parity,{});
+    std::cout << "Touched-pixel/color reset is bit-exact with full-buffer oracle across resize and empty frames\n";
 }

@@ -11,12 +11,13 @@ func run()->void:
     var menu=load("res://lab/main.tscn").instantiate()
     root.add_child(menu)
     await process_frame
-    if menu.routes.get("H")!="res://lab/hybrid_studio.tscn" or menu.VERSION!="1.0 Motion Workspace" or menu.routes.size()!=10 or menu.routes.get("T")!="res://lab/walk_studio.tscn" or menu.routes.get("P")!="res://lab/motionphysics_studio.tscn" or menu.routes.get("M")!="res://lab/authoring/editor.tscn":
-        fail("launcher routing")
-        return
-    if menu.SECTIONS[0].items.map(func(x):return x[0])!=["M","T","P","Y"] or menu.SECTIONS[1].items.map(func(x):return x[0])!=["H","J","U","I","A","L"]:
-        fail("launcher categories")
-        return
+    # Preserve every historical functional route; layout and version belong to the current launcher.
+    var legacy:Dictionary={"M":"authoring/editor","T":"walk_studio","P":"motionphysics_studio","Y":"vfx_workshop",
+        "H":"hybrid_studio","J":"original_catalog","U":"pose_workshop","I":"physics_lab","A":"atlas_lab","L":"live_lightning"}
+    for key in legacy:
+        if menu.routes.get(key)!="res://lab/"+legacy[key]+".tscn":
+            fail("launcher routing "+key)
+            return
     for route in menu.routes.values():
         if not ResourceLoader.exists(route):
             fail("missing existing route "+route)
