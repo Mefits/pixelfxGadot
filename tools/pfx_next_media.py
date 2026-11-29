@@ -36,6 +36,13 @@ def encode(source, output):
                 if total != len(selected) * delay:
                     raise ValueError(f"duration mismatch: {path}")
     sheet.save(output / "phases.png")
+    ensemble = sorted((source / "ensemble").glob("[0-9][0-9][0-9].png"))
+    if ensemble:
+        if len(ensemble) != 144:
+            raise ValueError("incomplete ensemble capture")
+        frames = [Image.open(path).convert("RGB") for path in ensemble[::3]]
+        frames[0].save(output / "ensemble.gif", save_all=True, append_images=frames[1:],
+                       duration=50, loop=0, disposal=2, optimize=False)
     (output / "metrics.json").write_text(
         json.dumps(json.loads((source / "metrics.json").read_text()), indent=2)
     )

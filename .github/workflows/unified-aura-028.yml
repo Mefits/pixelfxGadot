@@ -112,13 +112,14 @@ jobs:
             test -s "aura-028-results/workshop/vfx-ability-hit-$role.png"
           done
       - name: PFX Next Workshop capture and World isolation
-        if: github.ref_name == 'experiment/astra-performance-001'
+        if: ${{ !cancelled() && steps.import_godot.outcome == 'success' && github.ref_name == 'experiment/astra-performance-001' }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p aura-028-results/pfx-next
           "$GODOT" --headless --path godot --script res://tests/pfx_next_unified.gd
           xvfb-run -a "$GODOT" --path godot --rendering-method gl_compatibility --script res://tests/pfx_next_capture.gd -- "$PWD/aura-028-results/pfx-next"
+          xvfb-run -a "$GODOT" --path godot --rendering-method gl_compatibility --script res://tests/pfx_next_capture.gd -- "$PWD/aura-028-results/pfx-next" ensemble
       - name: Encode and decode-verify 60 FPS clips
         if: ${{ always() && hashFiles('aura-028-results/manifest.json') != '' && hashFiles('aura-028-results/metrics.json') != '' }}
         run: python tools/unified_aura_028_media.py --input aura-028-results

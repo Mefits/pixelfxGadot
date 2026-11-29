@@ -13,7 +13,7 @@ func stats(samples:Array)->Dictionary:
 
 func run()->void:
     var args:=OS.get_cmdline_user_args()
-    if args.size()!=1:
+    if args.size()<1 or args.size()>2:
         push_error("Supply an output directory after --")
         quit(1)
         return
@@ -22,6 +22,9 @@ func run()->void:
     root.add_child(workshop)
     await process_frame
     workshop.set_process(false)
+    if args.size()==2 and args[1]=="ensemble":
+        await ensemble(workshop,base)
+        return
     var results:Dictionary={}
     for index in IDS.size():
         workshop._select_demo(17+Presets.ABILITY_ROLES.size()+index)
@@ -59,4 +62,24 @@ func run()->void:
     var report:=FileAccess.open(base.path_join("metrics.json"),FileAccess.WRITE)
     report.store_string(JSON.stringify(results,"  "))
     print("PFX_NEXT_CAPTURE ",JSON.stringify(results))
+    quit()
+
+func ensemble(workshop,base:String)->void:
+    var preset:=Presets.surface_demo(7)
+    var aura:=Presets.surface_demo(0)
+    for layer in aura.layers:layer.size*=.83;layer.end_size=layer.size
+    preset.layers=aura.layers+preset.layers
+    var folder:=base.path_join("ensemble")
+    if DirAccess.make_dir_recursive_absolute(folder)!=OK:quit(1);return
+    workshop.preset=preset
+    workshop.playing=false
+    workshop.stage.moving=false
+    for f in FRAMES:
+        workshop.time=f/60.
+        workshop.dirty=true
+        workshop._process(0.)
+        await RenderingServer.frame_post_draw
+        var im:Image=workshop.picture.texture.get_image()
+        if im==null or im.save_png(folder.path_join("%03d.png"%f))!=OK:quit(1);return
+    print("PFX_NEXT_ENSEMBLE 144 frames")
     quit()

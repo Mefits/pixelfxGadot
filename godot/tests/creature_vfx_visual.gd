@@ -81,7 +81,10 @@ func _run() -> void:
         await RenderingServer.frame_post_draw
         check(root.get_texture().get_image().save_png(dir.path_join("vfx-"+P.FIELD_TYPES[i]+".png"))==OK,"Capture field")
     check(scene.binding_role.item_count==B.ROLES.size(),"Aura roles visible in Workshop binding selector")
-    check(scene.demos.item_count==12+P.AURA_ROLES.size()+P.ABILITY_ROLES.size(),"All Aura and ability demos exposed")
+    var first_surface:int=12+P.AURA_ROLES.size()+P.ABILITY_ROLES.size()
+    check(scene.demos.item_count==first_surface+P.SURFACE_NAMES.size(),"All Aura, ability and surface demos exposed")
+    for i in P.SURFACE_NAMES.size():
+        check(scene.demos.get_item_text(first_surface+i)==P.SURFACE_NAMES[i],"Workshop surface selector "+str(i))
     var aura_names=["charge","cast","hit","block","miss"]
     for i in range(P.AURA_ROLES.size()):
         scene._select_demo(12+i)
