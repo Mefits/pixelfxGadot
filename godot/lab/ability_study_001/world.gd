@@ -50,20 +50,10 @@ func interrupted(slot:int)->void:
 
 func step(left:Dictionary,right:Dictionary)->void:
     ability_contact_us=0
-    var commands:Array=[left,right]
-    var dash_slots:Array=[false,false]
-    var dash_count:int=0
-    for i in 2:
-        var requested:String=String(commands[i].get("action",""))
-        if Profiles.has_action(requested) and float(Profiles.DATA[requested].movement.speed)>0. and can_start(i,requested):
-            dash_slots[i]=true
-        for e in entities:
-            if e.owner!=i or e.detached or e.spent:continue
-            var movement:Dictionary=Profiles.DATA[e.attack].movement
-            if float(movement.speed)>0. and e.age<=int(movement.last):dash_slots[i]=true
-        if dash_slots[i]:dash_count+=1
     var free_gap:float=maxf(0.,root_x(1)-root_x(0)-PUSH_GAP)
-    ground_dash_budget=free_gap/float(maxi(1,dash_count)) if dash_count>0 else 0.
+    # Like the existing approach budget, each ground dash receives half the
+    # free lane. Two simultaneous attacks therefore share one symmetric cap.
+    ground_dash_budget=free_gap*.5
     previous_elbows=[{"hand_near":point(0,"elbow_near"),"hand_far":point(0,"elbow_far")},{"hand_near":point(1,"elbow_near"),"hand_far":point(1,"elbow_far")}]
     previous_travel=[players[0].gait.travel,players[1].gait.travel]
     super.step(left,right)
@@ -78,10 +68,11 @@ func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
         var m:Dictionary=Profiles.DATA[action].movement
         if m.speed>0. and e.age>=m.first and e.age<=m.last:
             command.speed=m.speed
-            # Combat004's approach_budget is reserved for aerial chase and is
-            # zero at close range. Ground ability dashes use the remaining
-            # pushbox-safe lane, shared evenly by simultaneous dashers.
-            command.travel_limit=minf(ground_dash_budget,maxf(0.,float(m.distance)-float(e.dash_travel)))
+            # Impact Rush is a grounded lane dash, not an aerial chase. Other
+            # movement abilities (notably Electric Breakthrough 0.26) retain
+            # Combat004's established approach budget and spacing.
+            var budget:float=ground_dash_budget if action=="impact_dash" else approach_budget
+            command.travel_limit=minf(budget,maxf(0.,float(m.distance)-float(e.dash_travel)))
     return command
 
 static func near_segment(a:Vector2,b:Vector2)->float:
@@ -89,10 +80,9 @@ static func near_segment(a:Vector2,b:Vector2)->float:
     return Geometry2D.get_closest_point_to_segment(Vector2.ZERO,a,b).length()
 
 static func blade_end(hand:Vector2,_elbow:Vector2,sign_x:float,length:float)->Vector2:
-    # Crescent Rift projects forward from the wrist. Keeping its blade axis
-    # forward/down matches the visible slash and prevents an unrelated raised
-    # forearm pose from rotating the authoritative weapon into the sky.
-    return hand+Vector2(sign_x,0.35).normalized()*length
+    var axis:Vector2=(hand-_elbow).normalized()
+    if axis.length_squared()<.01:axis=Vector2(sign_x,0.)
+    return hand+axis*length
 
 func contact_event(e:Dictionary,point_at:Vector2,distance:float,hit:bool,blocking:bool)->Dictionary:
     var i:int=e.owner
@@ -158,8 +148,9 @@ func collect_contacts(pending:Array,old_centers:Array,old_tips:Array,blocking:Ar
                 e.p=Vector2(float(e.origin.x)+facing(i)*e.travel,0.)
                 e.flight+=1
                 at=e.p
-            distance=absf(float(e.p.x)-root_x(j)) if not airborne(j) else 1000000000.0
-            expired=e.travel>=g.range or e.flight>=p.lifecycle.life
+            if e.detached:
+                distance=absf(float(e.p.x)-root_x(j)) if not airborne(j) else 1000000000.0
+                expired=e.travel>=g.range or e.flight>=p.lifecycle.life
         elif g.kind=="beam":
             e.p=hand
             if e.age>=g.first and e.age<=g.last:

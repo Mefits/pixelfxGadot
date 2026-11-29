@@ -16,6 +16,7 @@ const SCALE:int=3
 const FLOOR_Y:float=100.0
 const REACTION_RATE:float=1.8
 const RECOVERY_DURATION:int=30
+const DOWN_HOLD_TICKS:int=8
 const ABILITY_ANCHORS=["origin","hand","target","shoulder_near","elbow_near","shoulder_far","elbow_far"]
 
 var renderer=R.new()
@@ -303,7 +304,7 @@ func _start_reaction(world,event:Dictionary,event_id:String)->void:
     var animator=Impact.new(Body.make_rig(),base_pose,severity)
     var animator_id:int=int(event.get("tick",0))*64+target*8+int(event.get("attacker",0))*4+int(event.get("entity",0))
     if not animator.strike(animator_id,"BODY",-1.0,1.0,severity):return
-    reactions[target]={"id":event_id,"event_tick":int(event.get("tick",0)),"frozen_at":int(world.frozen_ticks),"anim_id":animator_id,"severity":severity,"base_pose":base_pose,"pose":base_pose.duplicate(true),"phase":"LAUNCH","last_age":0,"anim_steps":0,"recovery_started":false,"recovery_start_age":-1,"recovery_pose":{},"animator":animator,"visual_rig":Body.make_rig()}
+    reactions[target]={"id":event_id,"event_tick":int(event.get("tick",0)),"frozen_at":int(world.frozen_ticks),"anim_id":animator_id,"severity":severity,"base_pose":base_pose,"pose":base_pose.duplicate(true),"phase":"LAUNCH","last_age":0,"anim_steps":0,"down_started_age":-1,"recovery_started":false,"recovery_start_age":-1,"recovery_pose":{},"animator":animator,"visual_rig":Body.make_rig()}
 
 func _ingest_events(world,reaction_enabled:bool)->void:
     var fist_events:Array=world.fist_events
@@ -341,6 +342,7 @@ func _event_age(world,state:Dictionary)->int:
 func _rebuild_reaction(state:Dictionary,age:int)->Dictionary:
     var base_pose:Dictionary=state.base_pose.duplicate(true)
     var severity:int=int(state.get("severity",Impact.Severity.HEAVY))
+    var down_started_age:int=int(state.get("down_started_age",-1))
     var animator=Impact.new(Body.make_rig(),base_pose,severity)
     animator.strike(int(state.anim_id),"BODY",-1.0,1.0,severity)
     var pose:Dictionary=base_pose.duplicate(true)
@@ -355,6 +357,8 @@ func _rebuild_reaction(state:Dictionary,age:int)->Dictionary:
     state.phase=phase
     state.last_age=age
     state.anim_steps=steps
+    if phase!="DOWN" or down_started_age>age:down_started_age=-1
+    state.down_started_age=down_started_age
     state.visual_rig=Body.make_rig()
     if age<int(state.get("recovery_start_age",-1)):
         state.recovery_started=false
@@ -397,7 +401,10 @@ func _advance_reactions(world,reaction_enabled:bool)->void:
         var actor:Dictionary=world.actors[slot]
         var grounded:bool=not world.airborne(slot) and absf(float(actor.y))<.001 and absf(float(actor.vy))<.001
         var stable:bool=grounded and int(actor.stun)==0 and absf(float(actor.push_v))<=.22
-        if stable and String(state.phase) in ["DOWN","GUARD"]:
+        if String(state.phase)=="DOWN" and grounded and int(state.get("down_started_age",-1))<0:
+            state.down_started_age=age
+        var down_ready:bool=String(state.phase)=="DOWN" and int(state.get("down_started_age",-1))>=0 and age-int(state.down_started_age)>=DOWN_HOLD_TICKS
+        if stable and (String(state.phase)=="GUARD" or down_ready):
             state.recovery_started=true
             state.recovery_start_age=age
             state.recovery_pose=state.pose.duplicate(true)
@@ -638,7 +645,7 @@ func save()->PackedByteArray:
         if state.is_empty():
             reaction_data.append({})
         else:
-            reaction_data.append({"id":state.id,"event_tick":state.event_tick,"frozen_at":state.frozen_at,"anim_id":state.anim_id,"severity":state.get("severity",Impact.Severity.HEAVY),"base_pose":state.base_pose.duplicate(true),"pose":state.pose.duplicate(true),"phase":state.phase,"last_age":state.last_age,"anim_steps":state.anim_steps,"recovery_started":state.get("recovery_started",false),"recovery_start_age":state.get("recovery_start_age",-1),"recovery_pose":state.get("recovery_pose",{}).duplicate(true),"snapshot":state.animator.snapshot()})
+            reaction_data.append({"id":state.id,"event_tick":state.event_tick,"frozen_at":state.frozen_at,"anim_id":state.anim_id,"severity":state.get("severity",Impact.Severity.HEAVY),"base_pose":state.base_pose.duplicate(true),"pose":state.pose.duplicate(true),"phase":state.phase,"last_age":state.last_age,"anim_steps":state.anim_steps,"down_started_age":state.get("down_started_age",-1),"recovery_started":state.get("recovery_started",false),"recovery_start_age":state.get("recovery_start_age",-1),"recovery_pose":state.get("recovery_pose",{}).duplicate(true),"snapshot":state.animator.snapshot()})
     return var_to_bytes({"version":3,"last_tick":last_tick,"last_event_count":last_event_count,"last_contact_count":last_contact_count,"casts":casts.duplicate(true),"active_events":active_events.duplicate(true),"ability_tracks":ability_tracks.duplicate(true),"reactions":reaction_data})
 
 func restore(bytes:PackedByteArray)->void:

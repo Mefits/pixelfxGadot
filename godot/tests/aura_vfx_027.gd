@@ -119,6 +119,7 @@ func trace(scenario:String,gap:float,vfx:bool,reaction:bool,capture:String,repla
     var world_hashes:Array=[]
     var sim_times:Array=[]
     var render_times:Array=[]
+    var diagnostic_render_times:Array=[]
     var body_times:Array=[]
     var aura_times:Array=[]
     var aura_native_times:Array=[]
@@ -149,6 +150,7 @@ func trace(scenario:String,gap:float,vfx:bool,reaction:bool,capture:String,repla
     var max_particles:int=0
     var max_trail_segments:int=0
     var max_aura_probe_us:int=0
+    var max_diagnostic_render_us:int=0
     var max_aura_light_peak:int=0
     var max_ability_entities:int=0
     var max_ability_tracks_rendered:int=0
@@ -180,6 +182,8 @@ func trace(scenario:String,gap:float,vfx:bool,reaction:bool,capture:String,repla
             view_before.append(view.save_presentation())
             presentation_save_times.append(Time.get_ticks_usec()-timer_started)
             inputs.append(pair.duplicate(true))
+        var prior_fist_events:int=world.fist_events.size()
+        var prior_ability_contacts:int=world.contacts.size()
         timer_started=Time.get_ticks_usec()
         world.step(pair[0],pair[1])
         var sim_us:int=Time.get_ticks_usec()-timer_started
@@ -190,10 +194,18 @@ func trace(scenario:String,gap:float,vfx:bool,reaction:bool,capture:String,repla
         snapshot_bytes=maxi(snapshot_bytes,after_step.size())
         if replay:world_after.append(after_step)
         timer_started=Time.get_ticks_usec()
-        view.diagnostics_enabled=not action.is_empty() or (scenario in ["trade","ability-trade"] and t>=T.CAST_TICK and t<=T.CAST_TICK+12)
+        # Expensive per-pixel Aura probes are correctness instrumentation, not
+        # gameplay rendering. Sample one cast frame and each resolved event;
+        # keep them out of the P95 frame-budget population.
+        view.diagnostics_enabled=t==T.CAST_TICK+4 or world.fist_events.size()>prior_fist_events or world.contacts.size()>prior_ability_contacts
         var image:Image=view.render(world)
         var render_us:int=Time.get_ticks_usec()-timer_started
-        render_times.append(render_us)
+        if view.diagnostics_enabled:
+            diagnostic_render_times.append(render_us)
+            max_diagnostic_render_us=maxi(max_diagnostic_render_us,render_us)
+        else:
+            render_times.append(render_us)
+            frame_cpu_times.append(sim_us+render_us)
         body_times.append(view.body_us)
         aura_times.append(view.aura_us)
         aura_native_times.append(view.native_aura_us)
@@ -207,7 +219,6 @@ func trace(scenario:String,gap:float,vfx:bool,reaction:bool,capture:String,repla
         ability_vfx_times.append(view.ability_vfx_us)
         composite_times.append(view.composite_us)
         if view.composite_us>0:composite_active_times.append(view.composite_us)
-        frame_cpu_times.append(sim_us+render_us)
         check(image!=null,"Godot image render "+scenario)
         check(after_step==world.save(),"presentation leaves authoritative world unchanged "+scenario)
         world_hashes.append(digest(after_step))
@@ -378,6 +389,8 @@ func trace(scenario:String,gap:float,vfx:bool,reaction:bool,capture:String,repla
         "aura_total_p95_us":p95(aura_times),
         "ability_contact_geometry_p95_us":p95(ability_contact_times),
         "aura_diagnostic_max_us":max_aura_probe_us,
+        "diagnostic_render_p95_us":p95(diagnostic_render_times),
+        "diagnostic_render_max_us":max_diagnostic_render_us,
         "presentation_update_p95_us":p95(update_times),
         "ability_presentation_update_p95_us":p95(ability_update_times),
         "pixel_fx_render_p95_us":p95(vfx_times),
@@ -440,10 +453,12 @@ func run()->void:
     var previous:Dictionary=B.load_bank()
     var custom:Dictionary=P.aura_demo("aura_hit")
     custom.seed=2799
-    check(B.save_bank({"aura_hit":custom}),"Save custom Aura event binding")
     var custom_ability:Dictionary=P.ability_demo("bolt")
     custom_ability.seed=2899
-    check(B.save_bank({"ability_bolt":custom_ability}),"Save custom ability Composer binding")
+    var custom_bank:Dictionary=previous.duplicate(true)
+    custom_bank["aura_hit"]=custom
+    custom_bank["ability_bolt"]=custom_ability
+    check(B.save_bank(custom_bank),"Save custom Aura and Ability Composer bindings")
     var custom_probe=Presenter.new()
     check(int(custom_probe.bank.aura_hit.seed)==2799,"Aura presenter loads Workshop-bound event preset")
     check(int(custom_probe.bank.ability_bolt.seed)==2899,"Ability presenter loads Workshop-bound ability preset")
