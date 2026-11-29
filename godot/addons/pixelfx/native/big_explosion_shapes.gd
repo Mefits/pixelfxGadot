@@ -268,7 +268,10 @@ class Plume:
 	var t: float=0
 	var roll: float=0
 	var lobes: Array[Dictionary]=[]
-	func _init(rng,options: Dictionary={}):
+	var draw_lobe: Callable
+	func _init(rng,options: Dictionary,lobe_draw: Callable):
+		draw_lobe=lobe_draw
+		assert(draw_lobe.is_valid())
 		o={"x":0.0,"y":-20.0,"rise":100.0,"tau":1.2,"drift":4.0,"tube":[8,20],"ring":[1,18],"grow":0.9,"n":40,"size":[5,10],"swell":0.5,"spin":2.4,"spinTau":1.6,"heat":1.15,"cool":0.45,"under":0.5,"tilt":0.2,"squash":0.7,"fade":[4,6],"glow":1.0,"spread":10.0,"style":0,"inner":false,"hollow":false}
 		o.merge(options,true)
 		for i in range(o.n):
@@ -313,7 +316,7 @@ class Plume:
 			var glow: float=clampf((base+0.45)/0.85,0,1)*o.glow*(0.4+0.35*maxf(0,-e.up)+0.4*e.c)*e.q.gv
 			if o.inner:
 				glow=ember*clampf((0.3+1.15*ember-e.d)/0.45,0,1)*(0.45+0.55*maxf(0,-e.up))*e.q.gv*o.glow
-			lobe(p,e.x,e.y,e.r,fr,sm,fire,glow,e.fade*(0.82+0.18*fire),e.z,(1 if age>0.72 else 0)+(1 if o.hollow and e.up< -0.35 else 0),o.style)
+			draw_lobe.call(p,e.x,e.y,e.r,fr,sm,fire,glow,e.fade*(0.82+0.18*fire),e.z,(1 if age>0.72 else 0)+(1 if o.hollow and e.up< -0.35 else 0),o.style)
 			if fire>0.25:
 				p.glow(e.x,e.y,e.r*1.25+2,fr[2],0.07*fire)
 		if hot()>0:
@@ -327,8 +330,11 @@ class Column:
 	var t: float=0
 	var acc: float=0
 	var lobes: Array[Dictionary]=[]
-	func _init(r,options: Dictionary={}):
+	var draw_lobe: Callable
+	func _init(r,options: Dictionary,lobe_draw: Callable):
 		rng=r
+		draw_lobe=lobe_draw
+		assert(draw_lobe.is_valid())
 		o={"w":7.0,"foot":16.0,"speed":70.0,"size":[5,8],"n":18,"sway":2.5,"style":0}
 		o.merge(options,true)
 	func update(dt: float,top: float,feed: float) -> void:
@@ -361,4 +367,4 @@ class Column:
 			var x: float=b.x*w*0.45+sin(t*1.7+b.ph+u*3)*o.sway*u
 			var r: float=b.s*(0.75+0.5*foot+0.35*u)*minf(1,b.a*1.5)
 			var end: float=1-M.smooth(0.85,1,u)
-			lobe(p,x,b.y-r*0.3*foot,r,fr,sm,clampf(fire*(1.1-u*0.9),0,1),glow*M.smooth(0.55,1,u),minf(1,b.a)*end*0.9,0,0 if u>0.5 else 1,o.style)
+			draw_lobe.call(p,x,b.y-r*0.3*foot,r,fr,sm,clampf(fire*(1.1-u*0.9),0,1),glow*M.smooth(0.55,1,u),minf(1,b.a)*end*0.9,0,0 if u>0.5 else 1,o.style)

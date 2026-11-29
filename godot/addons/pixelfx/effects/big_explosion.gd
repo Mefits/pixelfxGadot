@@ -56,6 +56,9 @@ var next_blast: int=0
 func _ground(_x: float) -> float:
 	return 0.0
 
+func _draw_lobe(p,x: float,y: float,r: float,fire_ramp: Array,smoke_ramp: Array,fire: float,glow: float,a: float,z: float=0,dark: int=0,style: int=0) -> void:
+	BIG.lobe(p,x,y,r,fire_ramp,smoke_ramp,fire,glow,a,z,dark,style)
+
 func _init(o: Dictionary={}) -> void:
 	batch=o.get("_batch",BATCH.new())
 	var palette: Array=o.get("palette",META.options.palette)
@@ -72,8 +75,8 @@ func _init(o: Dictionary={}) -> void:
 	particles.on_land=Callable(self,"_on_land")
 	rocks=BITS.new(Callable(self,"_ground"))
 	lights=LIGHTS.new()
-	plume=BIG.Plume.new(rng,{"x":0,"y":-34,"rise":118,"tau":1.25,"drift":4,"tube":[9,21],"ring":[2,19],"grow":1.0,"n":42,"size":[6,11],"swell":0.9,"spin":2.6,"spinTau":1.7,"heat":1.2,"cool":0.42,"under":0.5,"tilt":0.22,"squash":0.72,"fade":[4.4,6.4],"spread":22})
-	column=BIG.Column.new(rng,{"w":5,"foot":18,"speed":85,"size":[7,11],"n":28,"sway":2.5})
+	plume=BIG.Plume.new(rng,{"x":0,"y":-34,"rise":118,"tau":1.25,"drift":4,"tube":[9,21],"ring":[2,19],"grow":1.0,"n":42,"size":[6,11],"swell":0.9,"spin":2.6,"spinTau":1.7,"heat":1.2,"cool":0.42,"under":0.5,"tilt":0.22,"squash":0.72,"fade":[4.4,6.4],"spread":22},Callable(self,"_draw_lobe"))
+	column=BIG.Column.new(rng,{"w":5,"foot":18,"speed":85,"size":[7,11],"n":28,"sway":2.5},Callable(self,"_draw_lobe"))
 
 func _on_land(x: float,y: float) -> void:
 	blazes.add(x,y-0.25,rng.between(3.0,4.4),rng.between(0.7,1.25))
