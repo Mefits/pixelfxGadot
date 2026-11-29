@@ -4,6 +4,7 @@ const PAINTER=preload("res://addons/pixelfx/native/painter.gd")
 const FROST=preload("res://addons/pixelfx/effects/frost_nova.gd")
 const EXPLOSION=preload("res://addons/pixelfx/effects/small_explosion.gd")
 const CRIT=preload("res://addons/pixelfx/effects/crit_hit.gd")
+const BIG=preload("res://addons/pixelfx/effects/big_explosion.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -13,7 +14,8 @@ func _make(c) -> Array:
 		c.create(FROST,{"x":135,"y":195,"seed":4}),
 		c.create(FROST,{"x":235,"y":195,"seed":37,"flip":true,"angle":0.11}),
 		c.create(EXPLOSION,{"x":185,"y":195,"seed":7,"size":0.75}),
-		c.create(CRIT,{"x":185,"y":155,"seed":19})
+		c.create(CRIT,{"x":185,"y":155,"seed":19}),
+		c.create(BIG,{"x":185,"y":195,"seed":11})
 	]
 
 func _actor(p) -> void:
@@ -98,7 +100,7 @@ func _run() -> void:
 	ref.draw(q,oracle,Callable(self,"_actor"))
 	if p.color!=q.color or p.light!=q.light:
 		failures+=1
-	var row: Dictionary={"cpp":cpp,"ticks":97,"effects":4,"draw_p95_ms":_p95(draw_ms),"simulation_p95_ms":_p95(sim_ms),"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(convert_ms),"calls":c.batch.accelerated_calls,"groups":c.batch.accelerated_groups,"rejected":c.batch.rejected_calls,"failures":failures}
+	var row: Dictionary={"cpp":cpp,"ticks":97,"effects":5,"draw_p95_ms":_p95(draw_ms),"simulation_p95_ms":_p95(sim_ms),"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(convert_ms),"calls":c.batch.accelerated_calls,"groups":c.batch.accelerated_groups,"rejected":c.batch.rejected_calls,"failures":failures}
 	print(JSON.stringify(row))
 	var out: String=ProjectSettings.globalize_path("res://../reports/native-effects")
 	DirAccess.make_dir_recursive_absolute(out)

@@ -8,7 +8,8 @@ const SCRIPTS={
 	"arcane_beam":preload("res://addons/pixelfx/effects/arcane_beam.gd"),
 	"crit_hit":preload("res://addons/pixelfx/effects/crit_hit.gd"),
 	"frost_nova":preload("res://addons/pixelfx/effects/frost_nova.gd"),
-	"small_explosion":preload("res://addons/pixelfx/effects/small_explosion.gd")}
+	"small_explosion":preload("res://addons/pixelfx/effects/small_explosion.gd"),
+	"big_explosion":preload("res://addons/pixelfx/effects/big_explosion.gd")}
 const FIX="res://tests/fixtures/native_effects/"
 var failures: int=0
 
@@ -78,7 +79,7 @@ func _run() -> void:
 		var left
 		var right
 		var frame_dir: String=out.path_join(c.key)
-		var visual: bool=capture and (c.variant=="default" or (c.variant=="transformed" and c.name in ["frost_nova","small_explosion"]))
+		var visual: bool=capture and (c.variant=="default" or (c.variant=="transformed" and c.name in ["frost_nova","small_explosion","big_explosion"]))
 		if visual:
 			DirAccess.make_dir_recursive_absolute(frame_dir)
 			vp=SubViewport.new()
@@ -184,6 +185,14 @@ func _run() -> void:
 		var max_front_slots: int=0
 		var total_back_slots: int=0
 		var total_front_slots: int=0
+		var particle_peak: int=0
+		var particle_capacity: int=0
+		var particle_capacity_drops: int=0
+		var particle_system=fx.impl.get("particles")
+		if particle_system!=null:
+			particle_peak=int(particle_system.peak_count)
+			particle_capacity=int(particle_system.capacity)
+			particle_capacity_drops=int(particle_system.capacity_drops)
 		if fx.impl.get("last_back_slots")!=null:
 			back_slots=int(fx.impl.get("last_back_slots"))
 		if fx.impl.get("last_front_slots")!=null:
@@ -208,7 +217,9 @@ func _run() -> void:
 			"back_command_slots":back_slots,"front_command_slots":front_slots,
 			"max_back_command_slots":max_back_slots,"max_front_command_slots":max_front_slots,
 			"avg_back_command_slots":float(total_back_slots)/maxi(1,frames),
-			"avg_front_command_slots":float(total_front_slots)/maxi(1,frames)}
+			"avg_front_command_slots":float(total_front_slots)/maxi(1,frames),
+			"particle_peak_count":particle_peak,"particle_capacity":particle_capacity,
+			"particle_capacity_drops":particle_capacity_drops}
 		results.append(row)
 		print(JSON.stringify(row))
 		# Measured Original/V8 vs Godot RGB-only drift on both Linux and
@@ -234,6 +245,9 @@ func _run() -> void:
 		# V8-to-Godot reference allows a bounded one-channel rounding window.
 		var backend_allowed: int=0
 		if hard_diff>0 or diff>allowed or max_frame_diff>frame_allowed or (compare_backends and (backend_hard_diff>0 or backend_diff>backend_allowed)) or (cpp and (calls<=0 or rejected>0)):
+			failures+=1
+		if c.name=="big_explosion" and (particle_capacity!=4096 or particle_peak<=0 or particle_capacity_drops!=0):
+			push_error("Big Explosion particle capacity invariant failed: peak="+str(particle_peak)+" capacity="+str(particle_capacity)+" drops="+str(particle_capacity_drops))
 			failures+=1
 	var f:=FileAccess.open(out.path_join("metrics_"+("cpp" if cpp else "gd")+("_capture" if capture else "")+".json"),FileAccess.WRITE)
 	f.store_string(JSON.stringify({"upstream":manifest.upstream,"cases":results}, "\t"))
