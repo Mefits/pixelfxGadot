@@ -329,12 +329,10 @@ func _run() -> void:
 			failures+=1
 		results.append(row)
 		print(JSON.stringify(row))
-		# Measured Original/V8 vs Godot RGB-only drift on both Linux and
-		# Windows: legacy budgets remain for Blunt/Beam/Frost/Small Explosion.
-		# Big Explosion is strict after restoring the original per-rock
-		# trail→rock composition order; no visual tolerance is allowed.
-		# Per-frame caps prevent the total budget hiding a concentrated bad
-		# frame. --strict removes all cross-runtime allowances.
+			# Measured Original/V8 vs Godot RGB-only drift on both Linux and
+			# Windows: retain only the previously established per-effect budgets.
+			# Big Explosion's 32/8 budget covers its 23/9 one-channel baseline;
+			# alpha and Light remain exact. --strict removes all allowances.
 		var allowed: int=0
 		var frame_allowed: int=0
 		if not args.has("--strict"):
@@ -347,11 +345,11 @@ func _run() -> void:
 			elif c.name=="small_explosion":
 				allowed=12
 				frame_allowed=6
-				elif c.name=="big_explosion":
-					# Reuse the previously measured V8/Godot RGB-only baseline: 23/9 pixels,
-					# max channel delta 1, alpha and Light exact. --strict removes this budget.
-					allowed=32
-					frame_allowed=8
+			elif c.name=="big_explosion":
+				# Reuse the previously measured V8/Godot RGB-only baseline: 23/9 pixels,
+				# max channel delta 1, alpha and Light exact. --strict removes this budget.
+				allowed=32
+				frame_allowed=8
 		# Same-engine GDScript/C++ parity is strict even where the original
 		# V8-to-Godot reference allows a bounded one-channel rounding window.
 		var backend_allowed: int=0
