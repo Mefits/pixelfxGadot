@@ -135,6 +135,7 @@ public:
             error="Invalid Original batch request";return Array();
         }
         JSValue hs=JS_NewArray(ctx);
+        if(JS_IsException(hs)){exception();return Array();}
         for(int i=0;i<handles.size();++i){
             if(handles[i]<=0){JS_FreeValue(ctx,hs);error="Invalid Original batch handle";return Array();}
             if(JS_SetPropertyUint32(ctx,hs,uint32_t(i),integer(handles[i]))<0){JS_FreeValue(ctx,hs);exception();return Array();}

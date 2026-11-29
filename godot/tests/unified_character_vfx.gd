@@ -318,6 +318,7 @@ func run()->void:
     var environment_samples:Array=[]
     var contact_samples:Array=[]
     var original_update_samples:Array=[]
+    var original_placement_samples:Array=[]
     var original_draw_samples:Array=[]
     var original_present_samples:Array=[]
     var body_samples:Array=[]
@@ -397,6 +398,7 @@ func run()->void:
         if scene.stage.original_active>0:
             original_samples.append(scene.stage.original_us)
             original_update_samples.append(scene.stage.original_update_us)
+            original_placement_samples.append(scene.stage.original_placement_us)
             original_draw_samples.append(scene.stage.original_draw_us)
             original_present_samples.append(scene.stage.original_present_us)
             active_body_samples.append(scene.view.body_us)
@@ -507,6 +509,7 @@ func run()->void:
         "stage_original_active_us_p95":percentile(original_samples,.95),
         "stage_contacts_us_p95":percentile(contact_samples,.95),
         "stage_original_active_update_us_p95":percentile(original_update_samples,.95),
+        "stage_original_active_placement_us_p95":percentile(original_placement_samples,.95),
         "stage_original_active_draw_us_p95":percentile(original_draw_samples,.95),
         "stage_original_active_present_us_p95":percentile(original_present_samples,.95),
         "stage_environment_us_p95":percentile(environment_samples,.95),

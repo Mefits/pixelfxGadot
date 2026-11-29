@@ -87,9 +87,13 @@ func draw(h: int,p,layer: String="",body: bool=false,target: bool=true,warmup: b
     p.light=out[1]
     return true
 
+func has_draw_many() -> bool:
+    return backend!=null and backend.has_method("render_many")
+
 func draw_many(handles: PackedInt32Array,p,layer: String="front",warmup: bool=false) -> bool:
-    if backend==null or handles.is_empty() or not backend.has_method("render_many"):
+    if not has_draw_many() or handles.is_empty():
         return false
+    error=""
     var out: Array=backend.render_many(handles,p.width,p.height,p.ox,p.oy,layer,p.color,p.light,warmup)
     if out.size()!=2:
         error=backend.last_error()

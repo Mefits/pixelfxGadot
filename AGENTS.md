@@ -4,7 +4,7 @@
 
 `pixelfxGadot` является единственной производственной платформой PROJECT N LAB. `Project-N` остаётся отдельной игрой и потребителем проверенных систем LAB. Не создавать третий репозиторий, отдельные движки или новые лаборатории.
 
-Основная Godot-точка входа платформы — `godot/project.godot`. `portable_example/project.godot` — упаковочный пример, не второй runtime LAB. Рабочая ветка консолидации — `local/project-n-lab`, созданная от проверенного Combat checkpoint `6fd4b3a497fb8a6276b21f5ffbe75a33ab4db5c4`. Не отправлять её в `main` и не выполнять push без отдельного решения владельца.
+Основная Godot-точка входа платформы — `godot/project.godot`. `portable_example/project.godot` — упаковочный пример, не второй runtime LAB. Рабочая ветка консолидации — `local/project-n-lab`, созданная от проверенного Combat checkpoint `6fd4b3a497fb8a6276b21f5ffbe75a33ab4db5c`. Push разрешён только в эту существующую integration branch, когда он нужен для обязательного remote CI; не отправлять её в `main`, не выполнять force push и не сливать в `main` без отдельного решения владельца.
 
 Первым читать [PROJECT N LAB architecture](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md), затем [N-KB index](docs/knowledge/INDEX.md) и актуальные документы затрагиваемых подсистем. Для визуальной работы обязателен OG-04, для изменения gameplay state — OG-05, для handoff — OG-12. При работе с исходными эффектами читать `original/pixelfx/skills/pixelfx/SKILL.md`, `docs/NATIVE.md`, `docs/INTEGRATION.md` и `docs/ORIGINAL_RUNTIME.md`. Для Creature SDK читать `godot/addons/creature/SDK.md`, `template.schema.json` и `skills/creature-sdk/SKILL.md`.
 

@@ -35,6 +35,7 @@ var original_us: int = 0
 var environment_us: int = 0
 var contacts_us: int = 0
 var original_update_us: int = 0
+var original_placement_us: int = 0
 var original_draw_us: int = 0
 var original_present_us: int = 0
 var original_update_calls: int = 0
@@ -101,6 +102,7 @@ func set_original_enabled(value: bool) -> bool:
     original_enabled=value
     if not value:
         _clear_original()
+        _reset_original_frame_metrics()
         return true
     if sprite==null:
         return true
@@ -110,6 +112,7 @@ func set_original_enabled(value: bool) -> bool:
             original_error=original.error
             original_enabled=false
             _clear_original()
+            _reset_original_frame_metrics()
             return false
         original_error=""
     return true
@@ -126,18 +129,24 @@ func _clear_original() -> void:
     if is_instance_valid(front_surface):
         front_surface.hide()
 
+func _reset_original_frame_metrics() -> void:
+    original_update_us=0
+    original_placement_us=0
+    original_draw_us=0
+    original_present_us=0
+    original_update_calls=0
+    original_draw_calls=0
+    original_present_calls=0
+    original_batch_calls=0
+    original_batch_effects=0
+
 func reset() -> void:
     _clear_original()
     last_tick=-1
     original_us=0
     environment_us=0
     contacts_us=0
-    original_update_us=0
-    original_draw_us=0
-    original_present_us=0
-    original_update_calls=0
-    original_draw_calls=0
-    original_present_calls=0
+    _reset_original_frame_metrics()
     if is_instance_valid(arena):
         arena.combat_lighting.clear()
         arena.set_time(0.)
@@ -220,27 +229,40 @@ func _create_event(row: Dictionary) -> Dictionary:
         return {}
     return {"handle":h,"age":0,"point":at,"flip":flip,"back_layer":original.has_back_layer(h),"duration":60 if kind=="parry" else 30}
 
-func _remove_original_handle(handle:int)->void:
-    for key in instances.keys():
-        if int(instances[key].get("handle",0))==handle:
-            original.destroy(handle)
-            instances.erase(key)
-            return
-
 func _has_original_handle(handle:int)->bool:
     for item in instances.values():
         if int(item.get("handle",0))==handle:return true
     return false
 
+func _draw_original_handles(handles:PackedInt32Array,painter,layer:String)->bool:
+    if handles.is_empty():return true
+    var started:int=Time.get_ticks_usec()
+    if original.has_draw_many():
+        if original.draw_many(handles,painter,layer):
+            original_batch_calls+=1
+            original_batch_effects+=handles.size()
+            original_draw_calls+=handles.size()
+            original_draw_us+=Time.get_ticks_usec()-started
+            return true
+        var batch_error:String=original.error
+        _clear_original()
+        original_error=batch_error
+        original_draw_us+=Time.get_ticks_usec()-started
+        return false
+    for handle in handles:
+        if original.draw(handle,painter,layer,false,false):
+            original_draw_calls+=1
+        else:
+            var draw_error:String=original.error
+            _clear_original()
+            original_error=draw_error
+            original_draw_us+=Time.get_ticks_usec()-started
+            return false
+    original_draw_us+=Time.get_ticks_usec()-started
+    return true
+
 func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2i) -> void:
-    original_update_us=0
-    original_draw_us=0
-    original_present_us=0
-    original_update_calls=0
-    original_draw_calls=0
-    original_present_calls=0
-    original_batch_calls=0
-    original_batch_effects=0
+    _reset_original_frame_metrics()
     if not original_enabled or original.backend==null:
         return
     var desired: Dictionary={}
@@ -273,7 +295,6 @@ func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2
     var complete:bool=true
     var back_handles:PackedInt32Array=PackedInt32Array()
     var front_handles:PackedInt32Array=PackedInt32Array()
-    var draw_started:int=Time.get_ticks_usec()
     original.error=""
     for row in rows:
         var key: String=row.key
@@ -288,7 +309,6 @@ func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2
         var item: Dictionary=instances[key]
         var h: int=int(item.handle)
         var ok: bool=true
-        var draw_started:int=0
         var update_started:int=Time.get_ticks_usec()
         while int(item.age)<int(row.age):
             if not original.update(h,1./HZ):
@@ -299,7 +319,9 @@ func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2
         original_update_us+=Time.get_ticks_usec()-update_started
         if ok:
             var at: Vector2=item.point
-            ok=original.placement(h,{"x":at.x+offset.x,"y":offset.y,"flip":item.flip})
+            var placement_started:int=Time.get_ticks_usec()
+            ok=original.placement(h,{"x":at.x+offset.x,"y":at.y+offset.y,"flip":item.flip})
+            original_placement_us+=Time.get_ticks_usec()-placement_started
         if ok:
             front_handles.append(h)
             if bool(item.get("back_layer",false)):back_handles.append(h)
@@ -308,42 +330,15 @@ func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2
             original_error=original.error
             original.destroy(h)
             instances.erase(key)
-    if not back_handles.is_empty():
-        if original.draw_many(back_handles,back_surface.painter,"back"):
-            original_batch_calls+=1
-            original_batch_effects+=back_handles.size()
-            original_draw_calls+=back_handles.size()
-        else:
-            back_surface.painter.clear()
-            original.error=""
-            for h in back_handles:
-                if original.draw(h,back_surface.painter,"back",false,false):
-                    original_draw_calls+=1
-                else:
-                    complete=false
-                    original_error=original.error
-                    _remove_original_handle(h)
+    if not _draw_original_handles(back_handles,back_surface.painter,"back"):
+        return
     if not front_handles.is_empty():
         var valid_front_handles:PackedInt32Array=PackedInt32Array()
         for h in front_handles:
             if _has_original_handle(h):valid_front_handles.append(h)
         front_handles=valid_front_handles
-    if not front_handles.is_empty():
-        if original.draw_many(front_handles,front_surface.painter,"front"):
-            original_batch_calls+=1
-            original_batch_effects+=front_handles.size()
-            original_draw_calls+=front_handles.size()
-        else:
-            front_surface.painter.clear()
-            original.error=""
-            for h in front_handles:
-                if original.draw(h,front_surface.painter,"front",false,false):
-                    original_draw_calls+=1
-                else:
-                    complete=false
-                    original_error=original.error
-                    _remove_original_handle(h)
-    original_draw_us+=Time.get_ticks_usec()-draw_started
+    if not _draw_original_handles(front_handles,front_surface.painter,"front"):
+        return
     original_active=instances.size()
     if original_active>0:
         var present_started:int=Time.get_ticks_usec()
@@ -412,12 +407,7 @@ func present(w, offset: Vector2, density: int, frame: Vector2i, floor_px: int) -
     original_us=0
     environment_us=0
     contacts_us=0
-    original_update_us=0
-    original_draw_us=0
-    original_present_us=0
-    original_update_calls=0
-    original_draw_calls=0
-    original_present_calls=0
+    _reset_original_frame_metrics()
     if sprite==null or not is_instance_valid(sprite) or density<=0 or frame.x<=0 or frame.y<=0 or floor_px<=0:
         return
     if int(w.tick)<last_tick:

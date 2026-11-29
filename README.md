@@ -1,60 +1,79 @@
-# Creature & PixelFX Lab — 1.0 RC1 (интеграционный кандидат)
+# PROJECT N LAB — Unified Engine
 
-**[Актуальная версия, запуск и ограничения](docs/LAB_100_RU.md)** · [Передача проекта](docs/MOTION_HANDOFF_RU.md) · [Ядро Astra](docs/HYBRID_MOTION_091_RU.md) · [Дорожная карта](docs/ROADMAP.md).
+`pixelfxGadot` is the single production platform for Project N's character, motion, combat, VFX and environment R&D. It is one Godot project with one main runtime and six functional modules — not a collection of independent engines.
 
-Lab — инструмент R&D и авторинга персонажей/движений/VFX для отдельного Project N. Ветка feature/lab-1.0-integration объединяет принятые исходники и новый стенд H, сохраняет прежние инструменты. Нативный PixelFXBodyRaster обязателен для H. Архивы и ссылки ниже исторические, не сборка RC1. Нативная проверка RC1 и художественная приёмка открыты.
+**Current integration branch:** `local/project-n-lab`
 
-Godot 4 toolkit using [original PixelFX](https://github.com/patch-gg/pixelfx), pinned in a Git submodule. No substitute rendering algorithms in the offline path.
+**Current source snapshot and verified CI:** see [the architecture status](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md)
 
-## Запуск
-1. Clone with submodules (or run setup after downloading a ZIP).
-2. Install Node.js 18+, Git, Godot 4.
-3. Run setup_windows.bat or npm run bootstrap. Seven original effects are exported.
-4. Import godot/project.godot and run. Click to cast; Space spawns 32 simultaneous instances; B toggles background, M mirrors, C clears.
-5. For any other effect: node tools/export.mjs lightning/ball-lightning --seed 3 --fps 30
+**Godot:** 4.4.1
 
-Color and additive light are stored separately in paged atlases. The exported clip has a pivot, timebase, loop, original commit and hashes. The offline player does not run JS at play time. Actor-dependent effects may paint the stock actor; these are not dynamic custom-character effects. Native and original-runtime paths are described separately below. The lab loads selected effects on selection; production code should preload required clips during loading.
+**Original PixelFX:** pinned submodule `5294518ce7c72e48b6100a744596e0acf57f2826`
 
-Use AGENTS.md and SKILL.md when passing the toolkit to AI. Read CATALOG.md and docs/ROADMAP.md. Code implementation is not proof of visual or performance parity; see docs/STATUS.md.
+> This is an active integration branch, not a qualified 60 FPS release. The latest measured presentation p95 is above the 16.67 ms budget. Project-N has not yet imported this branch.
 
-Original PixelFX: MIT, Patch and Hugo Duprez. See LICENSE-PixelFX.txt.
+## Product modules
 
-## Переносимый архив
-На странице Actions открой успешный запуск и скачай артефакт **PixelFX-Godot-Toolkit**. В отличие от обычного GitHub ZIP, он содержит все оригинальные исходники эффектов, инструменты, семь подготовленных клипов и Godot-проект. Для готовых клипов достаточно Godot; для экспорта новых — Node.js 18+, без интернета. Контрольные суммы исходников проверяются перед экспортом. Галерейные медиа и история Git не входят в архив. 
+1. **Character** — geometry, proportions, appearance, rig and pose authoring.
+2. **Motion & Choreography** — locomotion, authored clips, procedural transitions, IK and spatial support.
+3. **Combat** — one authoritative two-fighter simulation, attacks, guards, hit reactions, snapshots and replay.
+4. **VFX & Aura** — Character VFX, Aura, Native PixelFX, Composer and the Original PixelFX runtime.
+5. **Environment** — Cosmic Ruins, background, lighting and combat-responsive stage effects.
+6. **QA & Preview** — the real Unified Combat scene inside a 960×540 SubViewport, replay/restore probes and PNG capture.
 
-## Live native lab (experimental)
-Press L in the export lab or run godot/lab/live_lightning.tscn. Hold left mouse and move to connect a live endpoint; 1/2 select original stroke/crackle helpers. This custom moving-endpoint effect uses native reference ports, not the baked Chain Lightning animation. Its CPU timing includes buffer conversion/upload submission but not full GPU cost. The native path is not yet optimized for many simultaneous effects.
+The launcher is `godot/lab/main.gd`. The production combat scene is `godot/lab/unified_010/scene.tscn`; QA embeds this same scene and does not implement an alternate combat renderer.
 
-## Embed offline effects in a game
-Use addons/pixelfx/clip_bank.gd to prepare required manifests before combat and addons/pixelfx/pool.gd for fixed-capacity reuse. Call pool.play(bank.get_clip(id), position, facing, pixel_scale). No disk loading is performed by play(). Prewarm on the actual target GPU if first-use stalls occur.
+## Start
 
-## Проверенная сборка (24 ноября 2026)
-[Переносимый архив с последними реализациями](https://github.com/Mefits/pixelfxGadot/actions/runs/45382920708/artifacts/14913418629) · [Результаты CI](https://github.com/Mefits/pixelfxGadot/actions/runs/45382920708) · [Статус и ограничения](docs/STATUS.md) · [Интеграция](docs/INTEGRATION.md).
-Все семь оригинальных экспортов, нативные тесты молний, 12 видов частиц и три типа физических фрагментов прошли подготовленные проверки. Нативный CPU-рендерер ещё требует ускорения; не считать лабораторию готовым высокопроизводительным VFX-движком.
+1. Clone this repository with submodules: `git clone --recurse-submodules https://github.com/Mefits/pixelfxGadot.git`.
+2. Open `godot/project.godot` in Godot 4.4.1.
+3. Run the project to open the LAB launcher.
+4. Open **QA & Preview** to inspect the integrated two-fighter runtime, pause/step/reset, replay/restore and capture.
 
-## Optional C++ accelerator (development)
-Build instructions: [native_cpp/README.md](native_cpp/README.md). The live lightning lab automatically selects the extension if installed; press A to switch to GDScript and compare. The existing package still works without compiled binaries. Cross-platform build, strict parity and timing are tracked by the Optional C++ raster workflow; Linux and Windows verification passed; see the measured results in docs/STATUS.md.
+For repository checks use the existing `workspace.cmd` workflows. First import Godot resources when setting up a fresh checkout. The known integration test is:
 
-### Downloads and installation (Godot 4.4.1, x86-64)
-1. [Portable toolkit](https://github.com/Mefits/pixelfxGadot/actions/runs/45385382460/artifacts/14916235866).
-2. [Windows accelerator](https://github.com/Mefits/pixelfxGadot/actions/runs/45385289890/artifacts/14916126309) or [Linux accelerator](https://github.com/Mefits/pixelfxGadot/actions/runs/45385289890/artifacts/14916185762).
-3. Extract the toolkit; close Godot. Copy the accelerator archive contents (pixelfx.gdextension and bin/ with the corresponding DLL/SO) into godot/addons/pixelfx/. Open godot/project.godot, run, press L for the native lab, hold LMB, A toggles backend. HUD reports C++ or GDScript. To remove the extension, close Godot and remove the descriptor and bin/; GDScript remains usable. No compiler needed when using tested binary. GitHub login may be required for artifacts; artifacts expire according to repository settings.
+```powershell
+.\workspace.cmd test unified-010 unified_character_vfx --output
+```
 
-## Единый архив (рекомендуемый)
-[Unified toolkit package — последние сборки](https://github.com/Mefits/pixelfxGadot/actions/workflows/package.yml). Артефакт **PixelFX-Godot-Toolkit-Complete** содержит готовые Windows DLL и Linux SO, дескриптор расширения, исходники, семь клипов и лабораторию. Распакуй и открой godot/project.godot в Godot 4.4.1 (x86-64). Ручное копирование DLL не требуется. C++ включается автоматически в live lab. Для неподдерживаемых платформ удалите дескриптор pixelfx.gdextension, чтобы использовать GDScript. Отдельные архивы выше оставлены для разработчиков.
+Aura/Unified and native C++ verification run through the existing GitHub Actions workflows:
 
-## Unified packages
-The first verified complete package is [here](https://github.com/Mefits/pixelfxGadot/actions/runs/45389604977/artifacts/14918625502). New C++ workflow packages both binaries after the two platform jobs pass; [latest builds](https://github.com/Mefits/pixelfxGadot/actions/workflows/cpp.yml). O in lab opens the experimental full native Ball Lightning port; all 120 frames are compared in CI.
+- [Aura & Unified vertical slice](https://github.com/Mefits/pixelfxGadot/actions/workflows/aura-study-003.yml)
+- [Optional C++ raster](https://github.com/Mefits/pixelfxGadot/actions/workflows/cpp.yml)
 
-## Original workshop (development)
-K in the main lab opens Rift Collapse, a new composition using the toolkit (not an upstream effect). 1/2/3 select three art directions; pause/scrub/replay, change seed and backend. See [custom effect authoring](docs/CUSTOM_EFFECTS.md). CI tests replay and backend parity; artistic review pending.
+Use actual Godot captures for visual review. A passing script test is not, by itself, artistic acceptance or proof of 60 FPS.
 
-## Перенос оригинала: три режима
-- Готовые двухслойные клипы — дешёвое воспроизведение.
-- Нативные модули — Painter, частицы, физические фрагменты, молнии, эмиттеры, шумы, маски и оригинальные эффекты Ball Lightning, Chain Lightning, Electrified.
-- Встроенный оригинальный JS — полный каталог и оригинальная хореография без Node.js в игре. Новый режим J; H — Chain Lightning, E — Electrified, O — Ball Lightning. Сборка оригинального режима проверяется отдельно.
+## Architecture and source of truth
 
-[Описание и API оригинального рантайма](docs/ORIGINAL_RUNTIME.md) · [Последняя проверенная сборка с полным Painter](https://github.com/Mefits/pixelfxGadot/actions/runs/45393190916/artifacts/14919084321) · [CI оригинального рантайма](https://github.com/Mefits/pixelfxGadot/actions/runs/45394956913).
+Read [PROJECT N LAB architecture](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md) first. It maps the actual world inheritance chain, Character/Motion/VFX adapters, Environment and QA integration, CI state, performance measurements, legacy lab status and the Project-N consumer gate.
 
-## Complete verified toolkit
-[Windows/Linux complete archive](https://github.com/Mefits/pixelfxGadot/actions/runs/45397546384/artifacts/14921842877) · [passing build and package test](https://github.com/Mefits/pixelfxGadot/actions/runs/45397546384). All 244 effect modules and 73 choreography entries pass smoke tests on both platforms. Includes native C++ libraries and original JS bundle. J opens original catalog; A toggles acceleration. Read PORTABLE.md and the latest docs/STATUS.md for actual acceptance criteria and performance limits. For use by another AI, provide the whole archive and SKILL.md.
+Key constraints:
+
+- `godot/lab/unified_010/scene.gd` instantiates the existing `unified_motion/spatial_world.gd` chain. Do not create another combat resolver or rewrite the user's accepted Combat changes.
+- Combat state, contacts, snapshot/restore and rollback are authoritative. Rendering, Aura, particles, smear frames and lighting must not mutate simulation.
+- Character VFX consumes actual `w.casts` geometry and resolved events; it must not synthesize a second attack model from strike markers.
+- Character Lab profile/rig unification and generic choreography clip coverage are still incomplete. Consult the architecture document before treating either as production-ready.
+- Project-N is a separate game consumer. Its current 120 Hz loop is not interchangeable with LAB's 60 Hz simulation. Do not import this working branch directly into the game.
+
+## PixelFX paths
+
+Original PixelFX remains upstream source code in `original/pixelfx` at the pinned submodule revision. Its host adapter is `tools/original_api.mjs` + `native_cpp/original.hpp` + `godot/addons/pixelfx/original_runtime.gd`. Native PixelFX and Composer live under `godot/addons/pixelfx/` and `native_cpp/`.
+
+Original JS runtime and Native C++ acceleration are separate execution paths. Do not claim that the full Original catalog has been ported to or accelerated by C++. New ports must preserve source RNG, ordering, timing, masks and actor authority, with pixel-parity tests.
+
+## Performance and readiness
+
+The 60 FPS presentation budget is 16.67 ms. The current local candidate passes exact Original batch parity (including accelerated batch parity for hit-spark/parry) and the graphical Unified/QA vertical-slice tests, but fresh remote CI is still pending and the measured 120-frame combined p95 remains 29.796 ms (33.593 ms with active Original). This is not a 60 FPS-qualified release. See the architecture document for the full breakdown and artifact provenance.
+
+Do not remove visual quality, effects or Character detail as a first-line optimization. Measure simulation, Character bridge, raster, Composer/history sampling, Original runtime, Environment and rollback separately. Keep p95/p99/max and exact commit provenance.
+
+## Development rules
+
+- One LAB repository, one Godot project, one production Combat runtime.
+- Reuse existing implementations; do not create another lab, engine, skeleton or duplicate effect system.
+- Keep Original PixelFX submodule history and pointer intact unless a separately reviewed change is required.
+- Preserve branches, worktrees, ignored/untracked resources, captures and generated `.uid` sidecars. Never mass-clean the workspace.
+- Push only to the existing integration branch when remote CI is required. No force push or merge to `main` without the owner's explicit decision.
+- Keep the architecture document and `AGENTS.md` current; do not create another stack of competing plans.
+
+Useful references: [Original Runtime](docs/ORIGINAL_RUNTIME.md) · [Native API](docs/NATIVE.md) · [Integration](docs/INTEGRATION.md) · [Status](docs/STATUS.md) · [Knowledge index](docs/knowledge/INDEX.md).
