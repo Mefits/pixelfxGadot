@@ -1,12 +1,15 @@
 # N-KB — база знаний Project N / Lab
 
-Статус: v1, 2026-11-28. Каноническая точка входа: https://github.com/Mefits/pixelfxGadot/blob/main/docs/knowledge/INDEX.md. Чтение только релевантных разделов, не приказ реализовывать все идеи. Рабочая ветка, явная задача владельца и её актуальный handoff имеют приоритет над общими рекомендациями. Lab — техническое R&D; N — правила боя и интеграция.
+Статус: v1.1, 2026-11-29. Каноническая точка входа: https://github.com/Mefits/pixelfxGadot/blob/main/docs/knowledge/INDEX.md. Чтение только релевантных разделов, не приказ реализовывать все идеи. Рабочая ветка, явная задача владельца и её актуальный handoff имеют приоритет над общими рекомендациями. Lab — техническое R&D; N — правила боя и интеграция.
 
 ## Маршрутизация
 
 | Задача | Раздел |
 |---|---|
 | Отдача, hit-stop, управление, баланс | [COMBAT_FEEL](COMBAT_FEEL.md) OG-01/06/10 |
+| Пространственные атаки, доступное управление, кадровая читаемость, концентрация | [COMBAT_DESIGN](COMBAT_DESIGN.md) D-01–04 |
+| Игры, кадровые базы, AI-skills | [FIGHTING_REFERENCES](FIGHTING_REFERENCES.md) |
+| Проверка раскладок, репертуара и времени | [COMBAT_PLAYTEST](COMBAT_PLAYTEST.md) P-01–04 |
 | Smear, трейлы, стилизация | [MOTION_STYLIZATION](MOTION_STYLIZATION.md) OG-02 |
 | IK, опора, переходы, spatial | [KINEMATICS](KINEMATICS.md) OG-03 |
 | Любой визуальный эксперимент, CI | [VISUAL_QA](VISUAL_QA.md) OG-04 |
