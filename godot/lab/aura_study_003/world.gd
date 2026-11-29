@@ -1,6 +1,5 @@
 extends "res://lab/ability_study_001/world.gd"
 const Fist=preload("fist_geometry.gd")
-const Profiles=preload("res://lab/ability_study_001/profiles.gd")
 const ATTACK:String="avatar_fist"
 var timing:int=1
 var casts:Array=[{},{}]
