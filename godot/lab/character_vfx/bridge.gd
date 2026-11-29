@@ -12,31 +12,57 @@ var shape_rows_us:int=0
 var make_parts_us:int=0
 var appearance_us:int=0
 var preview_rig_us:int=0
+var bridge_us_by_slot:Array=[0,0]
+var shape_rows_us_by_slot:Array=[0,0]
+var make_parts_us_by_slot:Array=[0,0]
+var appearance_us_by_slot:Array=[0,0]
+var preview_rig_us_by_slot:Array=[0,0]
+var cache_hits:Array=[0,0]
+var cache_misses:Array=[0,0]
 func reset()->void:
     combat_keys=[PackedByteArray(),PackedByteArray()]
     combat_frames=[{},{}]
+    reset_metrics()
+
+func reset_metrics()->void:
     shape_rows_us=0
     make_parts_us=0
     appearance_us=0
     preview_rig_us=0
+    for slot in 2:
+        bridge_us_by_slot[slot]=0
+        shape_rows_us_by_slot[slot]=0
+        make_parts_us_by_slot[slot]=0
+        appearance_us_by_slot[slot]=0
+        preview_rig_us_by_slot[slot]=0
+        cache_hits[slot]=0
+        cache_misses[slot]=0
 ## Reuses Character Lab's shape/appearance and existing preview adapter.
 ## One sized snapshot is shared by the body mesh and all cosmetic sockets.
-func prepare(r,pose:Dictionary,profile:Dictionary)->Dictionary:
+func prepare(r,pose:Dictionary,profile:Dictionary,slot:int=-1)->Dictionary:
     if not P.problem(profile).is_empty() or not r.spatial_enabled:return {}
     var stamp:int=Time.get_ticks_usec()
     var q=r if P.unit_shape(profile.shape) else body.preview_rig(r,profile,pose)
-    preview_rig_us+=Time.get_ticks_usec()-stamp
+    var elapsed:int=Time.get_ticks_usec()-stamp
+    preview_rig_us+=elapsed
+    if slot>=0 and slot<2:preview_rig_us_by_slot[slot]+=elapsed
     if q==null:return {}
     stamp=Time.get_ticks_usec()
     var rows:Array=body.spatial.shape_rows(pose)
     if not P.unit_shape(profile.shape):body.apply_shape(rows,profile.shape)
-    shape_rows_us+=Time.get_ticks_usec()-stamp
+    elapsed=Time.get_ticks_usec()-stamp
+    shape_rows_us+=elapsed
+    if slot>=0 and slot<2:shape_rows_us_by_slot[slot]+=elapsed
     stamp=Time.get_ticks_usec()
     var parts:Array=body.spatial.make_from_rows(q,pose,rows,float(profile.shape.hand),float(profile.shape.foot))
-    make_parts_us+=Time.get_ticks_usec()-stamp
+    elapsed=Time.get_ticks_usec()-stamp
+    make_parts_us+=elapsed
+    if slot>=0 and slot<2:make_parts_us_by_slot[slot]+=elapsed
     stamp=Time.get_ticks_usec()
     body.appearance.append_layers(parts,q,rows,P.look(profile))
-    appearance_us+=Time.get_ticks_usec()-stamp
+    elapsed=Time.get_ticks_usec()-stamp
+    appearance_us+=elapsed
+    if slot>=0 and slot<2:appearance_us_by_slot[slot]+=elapsed
     return {"parts":parts,"sockets":S.capture(q,profile.shape),"rig":q}
 
 ## Read-only world-space presentation. Planar and down poses use the world's
@@ -45,6 +71,7 @@ func prepare(r,pose:Dictionary,profile:Dictionary)->Dictionary:
 ## No FK changes or contact retarget. Combat still requires unit anatomy.
 func combat(w,slot:int,profile:Dictionary)->Dictionary:
     if slot<0 or slot>=2 or not P.problem(profile).is_empty() or not P.unit_shape(profile.shape):return {}
+    var bridge_stamp:int=Time.get_ticks_usec()
     var p=w.players[slot]
     var art:Dictionary=p.final_pose
     var spatial:bool=w.has_method("spatial_active") and w.spatial_active(slot)
@@ -52,7 +79,9 @@ func combat(w,slot:int,profile:Dictionary)->Dictionary:
     var sample:Dictionary={}
     if spatial:
         sample=w.spatial_sample(slot)
-        if sample.is_empty():return {}
+        if sample.is_empty():
+            bridge_us_by_slot[slot]+=Time.get_ticks_usec()-bridge_stamp
+            return {}
         art=sample.pose
     elif down:
         art=w.presentation_pose(slot)
@@ -63,7 +92,11 @@ func combat(w,slot:int,profile:Dictionary)->Dictionary:
     # Exact presentation cache, bounded to two actors. Never keyed by tick
     # alone: corrected rollback poses must invalidate it.
     var key:PackedByteArray=var_to_bytes([art,world_points,spatial,down,sample,w.facing(slot),marker,profile])
-    if key==combat_keys[slot] and not combat_frames[slot].is_empty():return combat_frames[slot]
+    if key==combat_keys[slot] and not combat_frames[slot].is_empty():
+        cache_hits[slot]+=1
+        bridge_us_by_slot[slot]+=Time.get_ticks_usec()-bridge_stamp
+        return combat_frames[slot]
+    cache_misses[slot]+=1
     var yaw:int=0 if w.facing(slot)>0. else FK.TURN/2
     if spatial:Entry.write_exact(solved,sample)
     else:solved.lift_legacy(art,0)
@@ -77,8 +110,10 @@ func combat(w,slot:int,profile:Dictionary)->Dictionary:
         solved.joint_basis[id]=turn*solved.joint_basis[id]
     for side in solved.foot_basis_override:
         solved.foot_basis_override[side]=turn*solved.foot_basis_override[side]
-    var result:Dictionary=prepare(solved,art,profile)
-    if result.is_empty():return result
+    var result:Dictionary=prepare(solved,art,profile,slot)
+    if result.is_empty():
+        bridge_us_by_slot[slot]+=Time.get_ticks_usec()-bridge_stamp
+        return result
     # The hand_far contact marker is the actual authoritative wrist. Keep
     # the cast geometry unmodified; never stretch toward the target.
     var wrist:Dictionary=result.sockets.hand_far
@@ -87,6 +122,7 @@ func combat(w,slot:int,profile:Dictionary)->Dictionary:
     result.erase("rig")
     combat_keys[slot]=key
     combat_frames[slot]=result
+    bridge_us_by_slot[slot]+=Time.get_ticks_usec()-bridge_stamp
     return result
 
 static func ability_frame(w,slot:int,sockets:Dictionary)->Dictionary:

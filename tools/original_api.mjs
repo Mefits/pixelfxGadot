@@ -37,8 +37,16 @@ export function installOriginalAPI(core, modules){
   bounds(id){const m=modules[id];if(!m)throw Error('Unknown effect '+id);return JSON.stringify(core.actBounds(m));},
   pose(poseJson){const p=core.posed(JSON.parse(poseJson));return JSON.stringify({n:p.n,x0:p.x0,y0:p.y0,x1:p.x1,y1:p.y1,xs:Array.from(p.xs).slice(0,p.n),ys:Array.from(p.ys).slice(0,p.n),color:Array.from(p.color).slice(0,p.n),src:Array.from(p.src).slice(0,p.n)});},
   create(id,raw,mode){const m=modules[id];if(!m)throw Error('Unknown effect '+id);if(sessions.size>=128)throw Error('Instance limit 128');
-   const o=options(raw),inst=mode==='act'?core.createAct(m,o):core.createFx(m,o);const h=next++;sessions.set(h,{m,inst,mode,frame:null});return h;},
+   const o=options(raw);let inst,hasBackLayer=false;
+   if(mode==='act')inst=core.createAct(m,o);
+   else{
+    const wrapped=m.create?{...m,create(opts){const impl=m.create(opts);hasBackLayer=!!impl&&typeof impl.drawBack==='function';return impl;}}:m;
+    if(!m.create)hasBackLayer=typeof m.drawBack==='function';
+    inst=core.createFx(wrapped,o);
+   }
+   const h=next++;sessions.set(h,{m,inst,mode,frame:null,hasBackLayer});return h;},
   destroy(id){return sessions.delete(id);},
+  hasBackLayer(id){return !!session(id).hasBackLayer;},
   update(id,dt){session(id).inst.update(dt);return true;},
   stop(id){session(id).inst.stop();return true;},
   placement(id,raw){const s=session(id);if(s.mode==='act')throw Error('Act placement is fixed at creation');

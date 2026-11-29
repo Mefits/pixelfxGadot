@@ -185,6 +185,7 @@ func composite_ink(out:Image,drew:bool)->void:
     out.blend_rect(rgb,Rect2i(0,0,WIDTH,canvas_height),Vector2i.ZERO)
 
 func render(w,update_camera:bool=true)->Image:
+    if character_view!=null:character_view.reset_render_path_counters()
     if raster==null or native_aura==null:return null
     for hand in hands:hand.impact_events_drawn=0
     update_motion_fx(w)
@@ -206,7 +207,8 @@ func render(w,update_camera:bool=true)->Image:
     for i in 2:
         # The same Combat state, camera and Aura compositor own both paths.
         # Preserve the established smear geometry on its specific authored frames.
-        if character_active and not (enabled and stylized and drives[i].phase and drives[i].onset_tick>=0 and drives[i].score>.005 and w.presentation_phase(i)=="NORMAL" and not w.spatial_active(i)):
+        var use_smear:bool=enabled and stylized and drives[i].phase and drives[i].onset_tick>=0 and drives[i].score>.005 and w.presentation_phase(i)=="NORMAL" and not w.spatial_active(i)
+        if character_active and not use_smear:
             var rendered:Dictionary=character_view.fighter_raster(i,raster)
             if rendered.is_empty():return null
             var character_image:Image=rendered.image
@@ -219,6 +221,7 @@ func render(w,update_camera:bool=true)->Image:
                 out=aura_image
                 aura_total_us+=Time.get_ticks_usec()-aura_start
         else:
+            if character_active and use_smear:character_view.mark_smear(i)
             var p=w.players[i]
             var parts:Array
             var spatial:bool=w.has_method("spatial_active") and w.spatial_active(i)

@@ -37,6 +37,10 @@ func destroy(h: int) -> void:
     if backend!=null:
         backend.destroy_effect(h)
 
+func has_back_layer(h: int) -> bool:
+    if backend==null or not backend.has_method("has_back_layer"):return true
+    return backend.has_back_layer(h)
+
 func update(h: int,dt: float) -> bool:
     if backend==null:
         return false

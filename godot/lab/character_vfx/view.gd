@@ -59,6 +59,8 @@ var fighter_native_buffer_growths:Array=[0,0]
 var fighter_crop_area_pixels:Array=[0,0]
 var fighter_cache_hits:Array=[0,0]
 var fighter_cache_misses:Array=[0,0]
+var fighter_raster_calls:Array=[0,0]
+var fighter_smear_frames:Array=[0,0]
 var smoke_us:int=0
 var fist_us:int=0
 var crop_raster:bool=true
@@ -173,10 +175,7 @@ func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,d
         last_error="character presentation not configured"
         return false
     configure_camera(camera_mid,density,canvas_height,floor_px)
-    bridge.shape_rows_us=0
-    bridge.make_parts_us=0
-    bridge.appearance_us=0
-    bridge.preview_rig_us=0
+    bridge.reset_metrics()
     var stamp:int=Time.get_ticks_usec()
     fighter_frames=[bridge.combat(w,0,player_profile),bridge.combat(w,1,target_profile)]
     bridge_us=Time.get_ticks_usec()-stamp
@@ -200,17 +199,20 @@ func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,d
     native_sample_tests=0
     native_buffer_growths=0
     crop_area_pixels=0
-    fighter_body_us=[0,0]
-    fighter_native_raster_us=[0,0]
-    fighter_raster_wall_us=[0,0]
-    fighter_crop_us=[0,0]
-    fighter_attachment_us=[0,0]
-    fighter_native_body_pixels=[0,0]
-    fighter_native_sample_tests=[0,0]
-    fighter_native_buffer_growths=[0,0]
-    fighter_crop_area_pixels=[0,0]
-    fighter_cache_hits=[0,0]
-    fighter_cache_misses=[0,0]
+    for slot in 2:
+        fighter_body_us[slot]=0
+        fighter_native_raster_us[slot]=0
+        fighter_raster_wall_us[slot]=0
+        fighter_crop_us[slot]=0
+        fighter_attachment_us[slot]=0
+        fighter_native_body_pixels[slot]=0
+        fighter_native_sample_tests[slot]=0
+        fighter_native_buffer_growths[slot]=0
+        fighter_crop_area_pixels[slot]=0
+        fighter_cache_hits[slot]=0
+        fighter_cache_misses[slot]=0
+        fighter_raster_calls[slot]=0
+        fighter_smear_frames[slot]=0
     smoke_us=0
     if decorated and not decorate:
         fx.reset()
@@ -223,6 +225,14 @@ func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,d
             for a in sidecar.ambient:runtime.set_enabled(a.id,(smoke_on if i==0 else secondary_smoke_on) and a.enabled)
             for a in sidecar.attachments:runtime.set_enabled(a.id,(wings_on if i==0 else secondary_wings_on) and a.enabled)
     return true
+
+func mark_smear(slot:int)->void:
+    if slot>=0 and slot<2:fighter_smear_frames[slot]+=1
+
+func reset_render_path_counters()->void:
+    for slot in 2:
+        fighter_raster_calls[slot]=0
+        fighter_smear_frames[slot]=0
 
 ## Composite only the selected transparent pass into the caller's canvas.
 ## The shared host draws body/attachments between these two passes.
@@ -247,6 +257,7 @@ func draw_pass(out:Image,pass_id:String)->void:
 func fighter_raster(slot:int,host_raster=null)->Dictionary:
     if slot<0 or slot>=2 or world_tick<0 or fighter_frames[slot].is_empty():return {}
     var stamp:int=Time.get_ticks_usec()
+    fighter_raster_calls[slot]+=1
     var frame:Dictionary=fighter_frames[slot]
     var profile:Dictionary=player_profile if slot==0 else target_profile
     var parts:Array=frame.parts
@@ -265,6 +276,11 @@ func fighter_raster(slot:int,host_raster=null)->Dictionary:
     last_parts=maxi(last_parts,parts.size())
     if parts.size()>512:
         last_error="character primitive budget"
+        cache_misses+=1
+        fighter_cache_misses[slot]+=1
+        var budget_elapsed:int=Time.get_ticks_usec()-stamp
+        body_us+=budget_elapsed
+        fighter_body_us[slot]+=budget_elapsed
         return {}
     var materials:Array=Profile.materials(profile)
     materials.append_array(Wings.PALETTES)

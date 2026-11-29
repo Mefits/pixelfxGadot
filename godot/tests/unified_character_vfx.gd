@@ -24,7 +24,8 @@ func percentile(samples:Array,p:float)->int:
     if samples.is_empty():return 0
     var sorted:Array=samples.duplicate()
     sorted.sort()
-    return int(sorted[clampi(int(ceil(float(sorted.size()-1)*p)),0,sorted.size()-1)])
+    var rank:int=clampi(int(ceil(float(sorted.size())*p))-1,0,sorted.size()-1)
+    return int(sorted[rank])
 
 func changed_pixels(a:Image,b:Image)->int:
     if a==null or b==null or a.get_size()!=b.get_size():return -1
@@ -124,6 +125,28 @@ func run()->void:
     var before:PackedByteArray=scene.world.save()
     scene.redraw()
     check(before==scene.world.save(),"render leaves authoritative snapshot unchanged")
+    var idle_presentation_samples:Array=[]
+    var idle_body_samples:Array=[]
+    var idle_fx_samples:Array=[]
+    for frame in 24:
+        scene.world.step({}, {})
+        scene.redraw()
+        idle_body_samples.append(scene.view.body_us)
+        idle_fx_samples.append(scene.view.fx_us)
+        idle_presentation_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
+        await process_frame
+    scene.reset()
+    var movement_presentation_samples:Array=[]
+    var movement_body_samples:Array=[]
+    var movement_fx_samples:Array=[]
+    for frame in 24:
+        scene.world.step({"forward":true}, {"forward":true})
+        scene.redraw()
+        movement_body_samples.append(scene.view.body_us)
+        movement_fx_samples.append(scene.view.fx_us)
+        movement_presentation_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
+        await process_frame
+    scene.reset()
 
     # E starts the real Unified avatar_fist cast and its resolved hit event.
     var saw_hand:bool=false
@@ -134,15 +157,28 @@ func run()->void:
     var impact_pixel_delta:int=0
     var hit_impact_pixels:int=0
     var hit_impact_events:int=0
+    var attack_presentation_samples:Array=[]
+    var attack_body_samples:Array=[]
+    var attack_fx_samples:Array=[]
+    var stage_original_active_at_hit:int=0
+    var stage_original_draw_calls_at_hit:int=0
+    var stage_original_us_at_hit:int=0
+    var stage_environment_us_at_hit:int=0
+    var stage_original_error_at_hit:String=""
+    var back_surface_visible_at_hit:bool=false
+    var front_surface_visible_at_hit:bool=false
     for frame in 24:
         if frame==0:scene.pending[0]=512
         scene.advance()
         scene.redraw()
+        attack_body_samples.append(scene.view.body_us)
+        attack_fx_samples.append(scene.view.fx_us)
+        attack_presentation_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
         var frame_data:Dictionary=scene.character_vfx_view.last_ability
         var cast_geometry:Dictionary=scene.world.casts[0].get("geometry",{}) if not scene.world.casts[0].is_empty() else {}
         if not cast_geometry.is_empty() and float(cast_geometry.get("g",0.))>.025:saw_hand=true
         var frame_events:Array=frame_data.get("events",[])
-        if not frame_events.is_empty():
+        if not frame_events.is_empty() and not saw_hit:
             saw_hit=true
             hit_event=frame_events[0]
             attack_image=scene.sprite.texture.get_image() if scene.sprite.texture!=null else null
@@ -163,9 +199,26 @@ func run()->void:
             hit_impact_events=scene.view.hands[0].impact_events_drawn
             for color in scene.view.hands[0].impact.color:
                 if color!=0:hit_impact_pixels+=1
-            break
+            stage_original_active_at_hit=scene.stage.original_active
+            stage_original_draw_calls_at_hit=scene.stage.original_draw_calls
+            stage_original_us_at_hit=scene.stage.original_us
+            stage_environment_us_at_hit=scene.stage.environment_us
+            stage_original_error_at_hit=scene.stage.original_error
+            back_surface_visible_at_hit=scene.stage.back_surface!=null and scene.stage.back_surface.visible
+            front_surface_visible_at_hit=scene.stage.front_surface!=null and scene.stage.front_surface.visible
+            scene.redraw()
+            scene.redraw()
+            check(scene.stage.original_update_calls==0 and scene.stage.original_draw_calls==0 and scene.stage.original_present_calls==0,"same-tick redraw reuses Original PixelFX surfaces")
+            check(scene.stage.back_surface!=null,"Original back surface exists for visibility invalidation test")
+            if scene.stage.back_surface!=null:
+                scene.stage.back_surface.show()
+                scene.redraw()
+                check(not scene.stage.back_surface.visible and scene.stage.front_surface.visible and scene.stage.original_present_calls==1,"Original surface visibility changes invalidate the cached composite")
+                scene.redraw()
+                check(scene.stage.original_update_calls==0 and scene.stage.original_draw_calls==0 and scene.stage.original_present_calls==0,"Original depth cache is reusable after visibility repair")
     check(saw_hand,"Aura fist follows the authoritative Unified cast geometry")
     check(saw_hit,"Aura preview receives the resolved Unified hit event")
+    check(attack_presentation_samples.size()==24,"24-frame attack and hit performance sample")
     check(scene.character_vfx_active,"preview remains active through the resolved hit")
     check(not hit_event.is_empty() and hit_event.get("attack","")=="avatar_fist" and typeof(hit_event.get("point",Vector2.ZERO))==TYPE_VECTOR2,"Aura hit spark uses the authoritative cast contact point")
     var target:int=int(hit_event.get("target",-1))
@@ -178,12 +231,18 @@ func run()->void:
     if attack_image!=null:check(attack_image.save_png(output.path_join("unified-character-vfx-hit.png"))==OK,"hit PNG capture")
     check(scene.stage.environment_enabled and scene.stage.arena_host!=null and scene.stage.arena_host.visible,"Cosmic Ruins environment is composited behind Combat")
     check(scene.stage.original_enabled and scene.stage.original_available,"PixelFX Original runtime is available and enabled")
-    check(scene.stage.original_active>0,"OriginalRuntime creates a hit effect from the resolved contact")
-    check(scene.stage.back_surface!=null and scene.stage.back_surface.visible and scene.stage.front_surface!=null and scene.stage.front_surface.visible,"OriginalRuntime presents both depth passes")
-    var stage_original_active_at_hit:int=scene.stage.original_active
-    var stage_original_us_at_hit:int=scene.stage.original_us
-    var stage_environment_us_at_hit:int=scene.stage.environment_us
-    var stage_original_error_at_hit:String=scene.stage.original_error
+    check(stage_original_active_at_hit>0,"OriginalRuntime creates a hit effect from the resolved contact")
+    var hit_layer_probe:int=scene.stage.original.create("impacts/hit-spark",{},"fx")
+    var parry_layer_probe:int=scene.stage.original.create("impacts/parry",{},"fx")
+    var shield_layer_probe:int=scene.stage.original.create("impacts/shield-block",{},"fx")
+    check(hit_layer_probe>0 and not scene.stage.original.has_back_layer(hit_layer_probe),"Original hit-spark declares front-only rendering")
+    check(parry_layer_probe>0 and not scene.stage.original.has_back_layer(parry_layer_probe),"Original parry declares front-only rendering")
+    check(shield_layer_probe>0 and scene.stage.original.has_back_layer(shield_layer_probe),"Original shield-block retains its real back layer")
+    if hit_layer_probe>0:scene.stage.original.destroy(hit_layer_probe)
+    if parry_layer_probe>0:scene.stage.original.destroy(parry_layer_probe)
+    if shield_layer_probe>0:scene.stage.original.destroy(shield_layer_probe)
+    check(not back_surface_visible_at_hit and front_surface_visible_at_hit,"front-only hit effect uses the correct depth pass")
+    check(stage_original_draw_calls_at_hit==stage_original_active_at_hit,"front-only Original hit renders once without an empty back pass")
     await process_frame
     if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
     var require_viewport_capture:bool=OS.get_environment("PROJECT_N_LAB_REQUIRE_CAPTURE")=="1"
@@ -197,8 +256,6 @@ func run()->void:
     if require_viewport_capture:check(viewport_image!=null,"CI requires a real full Godot viewport capture")
     scene.view.camera_mid=(scene.world.root_x(0)+scene.world.root_x(1))*.5
     scene.redraw()
-    scene.redraw()
-    check(scene.stage.original_update_calls==0 and scene.stage.original_draw_calls==0 and scene.stage.original_present_calls==0,"same-tick redraw reuses the Original PixelFX surfaces")
 
     # Both fighters may cast in the same authoritative tick. The presentation
     # adapter must keep the two event streams and two hand masks independent.
@@ -226,6 +283,9 @@ func run()->void:
         if event.attack=="avatar_fist" and event.result in ["hit","block","parry"]:trade_attackers[int(event.attacker)]=true
     check(trade_attackers.has(0) and trade_attackers.has(1),"simultaneous casts resolve through the single Combat contact log")
     check(scene.stage.original_active>=2,"Original PixelFX creates separate effects for both resolved contacts")
+    var trade_original_active:int=scene.stage.original_active
+    var trade_original_draw_calls:int=scene.stage.original_draw_calls
+    check(trade_original_draw_calls==scene.stage.original_active,"simultaneous front-only Original effects skip empty back passes")
     var trade_image:Image=scene.sprite.texture.get_image() if scene.sprite.texture!=null else null
     if trade_image!=null:check(trade_image.save_png(output.path_join("unified-character-vfx-trade.png"))==OK,"simultaneous Aura PNG capture")
     await process_frame
@@ -243,7 +303,7 @@ func run()->void:
     scene.redraw()
     check(before==scene.world.save(),"cast rendering leaves authoritative snapshot unchanged")
 
-    # Sample the live OriginalRuntime impact over 24 fixed ticks, then restore
+    # Sample the simultaneous impact and its recovery over 120 fixed ticks, then restore
     # the exact combat snapshot so the performance probe cannot alter the test.
     var performance_snapshot:PackedByteArray=scene.world.save()
     var original_samples:Array=[]
@@ -268,56 +328,113 @@ func run()->void:
     var body_pixel_samples:Array=[]
     var sample_test_samples:Array=[]
     var crop_area_samples:Array=[]
+    var active_body_samples:Array=[]
+    var active_character_view_body_samples:Array=[]
+    var active_smoke_samples:Array=[]
+    var active_fx_samples:Array=[]
+    var active_aura_samples:Array=[]
+    var active_bridge_samples:Array=[]
+    var active_total_samples:Array=[]
     var cache_hits_total:int=0
     var cache_misses_total:int=0
     var buffer_growth_total:int=0
     var fighter_body_samples:Array=[[],[]]
     var fighter_native_samples:Array=[[],[]]
     var fighter_attachment_samples:Array=[[],[]]
+    var fighter_raster_wall_samples:Array=[[],[]]
+    var fighter_crop_samples:Array=[[],[]]
+    var fighter_pixels_samples:Array=[[],[]]
+    var fighter_sample_tests_samples:Array=[[],[]]
+    var fighter_crop_area_samples:Array=[[],[]]
+    var fighter_bridge_samples:Array=[[],[]]
+    var fighter_shape_rows_samples:Array=[[],[]]
+    var fighter_make_parts_samples:Array=[[],[]]
+    var fighter_appearance_samples:Array=[[],[]]
+    var fighter_shape_selection_samples:Array=[[],[]]
+    var fighter_buffer_growth_total:Array=[0,0]
     var fighter_cache_hits_total:Array=[0,0]
     var fighter_cache_misses_total:Array=[0,0]
+    var fighter_bridge_cache_hits_total:Array=[0,0]
+    var fighter_bridge_cache_misses_total:Array=[0,0]
+    var fighter_raster_frames:Array=[0,0]
+    var fighter_smear_frames:Array=[0,0]
+    var fighter_other_non_raster_frames:Array=[0,0]
     var total_samples:Array=[]
-    for frame in 24:
+    for frame in 120:
         scene.advance()
         scene.redraw()
         contact_samples.append(scene.stage.contacts_us)
+        environment_samples.append(scene.stage.environment_us)
+        var character=scene.character_vfx_view
+        body_samples.append(scene.view.body_us)
+        fx_samples.append(scene.view.fx_us)
+        aura_samples.append(scene.view.aura_us)
+        character_view_body_samples.append(character.body_us)
+        character_smoke_samples.append(character.smoke_us)
+        bridge_samples.append(character.bridge_us)
+        shape_rows_samples.append(character.bridge.shape_rows_us)
+        make_parts_samples.append(character.bridge.make_parts_us)
+        appearance_samples.append(character.bridge.appearance_us)
+        native_raster_samples.append(character.native_raster_us)
+        raster_wall_samples.append(character.raster_wall_us)
+        crop_samples.append(character.crop_us)
+        attachment_samples.append(character.attachment_us)
+        body_pixel_samples.append(character.native_body_pixels)
+        sample_test_samples.append(character.native_sample_tests)
+        buffer_growth_total+=character.native_buffer_growths
+        crop_area_samples.append(character.crop_area_pixels)
+        cache_hits_total+=character.cache_hits
+        cache_misses_total+=character.cache_misses
+        total_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
         if scene.stage.original_active>0:
             original_samples.append(scene.stage.original_us)
-            environment_samples.append(scene.stage.environment_us)
             original_update_samples.append(scene.stage.original_update_us)
             original_draw_samples.append(scene.stage.original_draw_us)
             original_present_samples.append(scene.stage.original_present_us)
-            body_samples.append(scene.view.body_us)
-            fx_samples.append(scene.view.fx_us)
-            aura_samples.append(scene.view.aura_us)
-            var character=scene.character_vfx_view
-            character_view_body_samples.append(character.body_us)
-            character_smoke_samples.append(character.smoke_us)
-            bridge_samples.append(character.bridge_us)
-            shape_rows_samples.append(character.bridge.shape_rows_us)
-            make_parts_samples.append(character.bridge.make_parts_us)
-            appearance_samples.append(character.bridge.appearance_us)
-            native_raster_samples.append(character.native_raster_us)
-            raster_wall_samples.append(character.raster_wall_us)
-            crop_samples.append(character.crop_us)
-            attachment_samples.append(character.attachment_us)
-            body_pixel_samples.append(character.native_body_pixels)
-            sample_test_samples.append(character.native_sample_tests)
-            buffer_growth_total+=character.native_buffer_growths
-            crop_area_samples.append(character.crop_area_pixels)
-            cache_hits_total+=character.cache_hits
-            cache_misses_total+=character.cache_misses
-            for slot in 2:
+            active_body_samples.append(scene.view.body_us)
+            active_character_view_body_samples.append(character.body_us)
+            active_smoke_samples.append(character.smoke_us)
+            active_fx_samples.append(scene.view.fx_us)
+            active_aura_samples.append(scene.view.aura_us)
+            active_bridge_samples.append(character.bridge_us)
+            active_total_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
+        for slot in 2:
+            fighter_bridge_samples[slot].append(character.bridge.bridge_us_by_slot[slot])
+            fighter_shape_rows_samples[slot].append(character.bridge.shape_rows_us_by_slot[slot])
+            fighter_make_parts_samples[slot].append(character.bridge.make_parts_us_by_slot[slot])
+            fighter_appearance_samples[slot].append(character.bridge.appearance_us_by_slot[slot])
+            fighter_shape_selection_samples[slot].append(character.bridge.preview_rig_us_by_slot[slot])
+            fighter_bridge_cache_hits_total[slot]+=character.bridge.cache_hits[slot]
+            fighter_bridge_cache_misses_total[slot]+=character.bridge.cache_misses[slot]
+            var raster_attempts:int=character.fighter_raster_calls[slot]
+            var smear_calls:int=character.fighter_smear_frames[slot]
+            check(raster_attempts<=1 and smear_calls<=1 and not (raster_attempts>0 and smear_calls>0),"one mutually-exclusive Character render path per fighter/frame")
+            if raster_attempts>0:
+                fighter_raster_frames[slot]+=1
                 fighter_body_samples[slot].append(character.fighter_body_us[slot])
                 fighter_native_samples[slot].append(character.fighter_native_raster_us[slot])
                 fighter_attachment_samples[slot].append(character.fighter_attachment_us[slot])
+                fighter_raster_wall_samples[slot].append(character.fighter_raster_wall_us[slot])
+                fighter_crop_samples[slot].append(character.fighter_crop_us[slot])
+                fighter_pixels_samples[slot].append(character.fighter_native_body_pixels[slot])
+                fighter_sample_tests_samples[slot].append(character.fighter_native_sample_tests[slot])
+                fighter_crop_area_samples[slot].append(character.fighter_crop_area_pixels[slot])
+                fighter_buffer_growth_total[slot]+=character.fighter_native_buffer_growths[slot]
                 fighter_cache_hits_total[slot]+=character.fighter_cache_hits[slot]
                 fighter_cache_misses_total[slot]+=character.fighter_cache_misses[slot]
-            total_samples.append(scene.view.body_us+scene.view.fx_us+scene.stage.contacts_us+scene.stage.environment_us+scene.stage.original_us)
+            elif smear_calls>0:
+                fighter_smear_frames[slot]+=1
+            else:
+                fighter_other_non_raster_frames[slot]+=1
     check(original_samples.size()>=12,"OriginalRuntime remains active through sampled impact frames")
+    check(total_samples.size()==120,"120 fixed-tick performance and recovery sample")
+    for slot in 2:
+        check(fighter_raster_frames[slot]+fighter_smear_frames[slot]+fighter_other_non_raster_frames[slot]==120,"fighter render-path samples account for every frame")
     scene.world.restore(performance_snapshot)
     scene.redraw()
     check(scene.world.save()==performance_snapshot,"presentation sampling restores the exact Combat snapshot")
+    check(scene.stage.original_active==trade_original_active and scene.stage.original_draw_calls==trade_original_active,"StageFX rebuilds both Original effects after rollback")
+    check(scene.stage.front_surface.visible and not scene.stage.back_surface.visible,"Original depth surfaces restore the front-only state after rollback")
 
     # Execute an actual jump through the same world, not a synthetic actor edit.
     scene.reset()
@@ -356,21 +473,43 @@ func run()->void:
         "stage_original":scene.stage.original_enabled,
         "stage_original_available":scene.stage.original_available,
         "stage_original_active_at_hit":stage_original_active_at_hit,
+        "stage_original_draw_calls_at_hit":stage_original_draw_calls_at_hit,
+        "trade_original_draw_calls":trade_original_draw_calls,
+        "performance_frames":total_samples.size(),
+        "active_original_frames":original_samples.size(),
+        "idle_frames":idle_presentation_samples.size(),
+        "idle_presentation_us_p95":percentile(idle_presentation_samples,.95),
+        "idle_body_us_p95":percentile(idle_body_samples,.95),
+        "idle_fx_us_p95":percentile(idle_fx_samples,.95),
+        "movement_frames":movement_presentation_samples.size(),
+        "movement_presentation_us_p95":percentile(movement_presentation_samples,.95),
+        "movement_body_us_p95":percentile(movement_body_samples,.95),
+        "movement_fx_us_p95":percentile(movement_fx_samples,.95),
+        "attack_frames":attack_presentation_samples.size(),
+        "attack_presentation_us_p95":percentile(attack_presentation_samples,.95),
+        "attack_body_us_p95":percentile(attack_body_samples,.95),
+        "attack_fx_us_p95":percentile(attack_fx_samples,.95),
         "stage_original_error_at_hit":stage_original_error_at_hit,
         "stage_environment_us_at_hit":stage_environment_us_at_hit,
         "stage_original_us_at_hit":stage_original_us_at_hit,
-        "stage_original_us_p95":percentile(original_samples,.95),
+        "stage_original_active_us_p95":percentile(original_samples,.95),
         "stage_contacts_us_p95":percentile(contact_samples,.95),
-        "stage_original_update_us_p95":percentile(original_update_samples,.95),
-        "stage_original_draw_us_p95":percentile(original_draw_samples,.95),
-        "stage_original_present_us_p95":percentile(original_present_samples,.95),
+        "stage_original_active_update_us_p95":percentile(original_update_samples,.95),
+        "stage_original_active_draw_us_p95":percentile(original_draw_samples,.95),
+        "stage_original_active_present_us_p95":percentile(original_present_samples,.95),
         "stage_environment_us_p95":percentile(environment_samples,.95),
         "character_body_us_p95":percentile(body_samples,.95),
+        "character_body_original_active_us_p95":percentile(active_body_samples,.95),
         "character_view_body_us_p95":percentile(character_view_body_samples,.95),
+        "character_view_body_original_active_us_p95":percentile(active_character_view_body_samples,.95),
         "character_smoke_us_p95":percentile(character_smoke_samples,.95),
+        "character_smoke_original_active_us_p95":percentile(active_smoke_samples,.95),
         "character_fx_us_p95":percentile(fx_samples,.95),
+        "character_fx_original_active_us_p95":percentile(active_fx_samples,.95),
         "character_aura_us_p95":percentile(aura_samples,.95),
+        "character_aura_original_active_us_p95":percentile(active_aura_samples,.95),
         "character_bridge_us_p95":percentile(bridge_samples,.95),
+        "character_bridge_original_active_us_p95":percentile(active_bridge_samples,.95),
         "character_shape_rows_us_p95":percentile(shape_rows_samples,.95),
         "character_make_parts_us_p95":percentile(make_parts_samples,.95),
         "character_appearance_us_p95":percentile(appearance_samples,.95),
@@ -390,11 +529,44 @@ func run()->void:
         "fighter_1_native_raster_us_p95":percentile(fighter_native_samples[1],.95),
         "fighter_0_attachment_us_p95":percentile(fighter_attachment_samples[0],.95),
         "fighter_1_attachment_us_p95":percentile(fighter_attachment_samples[1],.95),
+        "fighter_0_raster_wall_us_p95":percentile(fighter_raster_wall_samples[0],.95),
+        "fighter_1_raster_wall_us_p95":percentile(fighter_raster_wall_samples[1],.95),
+        "fighter_0_crop_us_p95":percentile(fighter_crop_samples[0],.95),
+        "fighter_1_crop_us_p95":percentile(fighter_crop_samples[1],.95),
+        "fighter_0_body_pixels_p95":percentile(fighter_pixels_samples[0],.95),
+        "fighter_1_body_pixels_p95":percentile(fighter_pixels_samples[1],.95),
+        "fighter_0_sample_tests_p95":percentile(fighter_sample_tests_samples[0],.95),
+        "fighter_1_sample_tests_p95":percentile(fighter_sample_tests_samples[1],.95),
+        "fighter_0_crop_area_pixels_p95":percentile(fighter_crop_area_samples[0],.95),
+        "fighter_1_crop_area_pixels_p95":percentile(fighter_crop_area_samples[1],.95),
+        "fighter_0_bridge_us_p95":percentile(fighter_bridge_samples[0],.95),
+        "fighter_1_bridge_us_p95":percentile(fighter_bridge_samples[1],.95),
+        "fighter_0_shape_rows_us_p95":percentile(fighter_shape_rows_samples[0],.95),
+        "fighter_1_shape_rows_us_p95":percentile(fighter_shape_rows_samples[1],.95),
+        "fighter_0_make_parts_us_p95":percentile(fighter_make_parts_samples[0],.95),
+        "fighter_1_make_parts_us_p95":percentile(fighter_make_parts_samples[1],.95),
+        "fighter_0_appearance_us_p95":percentile(fighter_appearance_samples[0],.95),
+        "fighter_1_appearance_us_p95":percentile(fighter_appearance_samples[1],.95),
+        "fighter_0_shape_selection_us_p95":percentile(fighter_shape_selection_samples[0],.95),
+        "fighter_1_shape_selection_us_p95":percentile(fighter_shape_selection_samples[1],.95),
+        "fighter_0_raster_attempt_frames":fighter_raster_frames[0],
+        "fighter_1_raster_attempt_frames":fighter_raster_frames[1],
+        "fighter_0_smear_frames":fighter_smear_frames[0],
+        "fighter_1_smear_frames":fighter_smear_frames[1],
+        "fighter_0_other_non_raster_frames":fighter_other_non_raster_frames[0],
+        "fighter_1_other_non_raster_frames":fighter_other_non_raster_frames[1],
         "fighter_0_cache_hits_total":fighter_cache_hits_total[0],
         "fighter_1_cache_hits_total":fighter_cache_hits_total[1],
         "fighter_0_cache_misses_total":fighter_cache_misses_total[0],
         "fighter_1_cache_misses_total":fighter_cache_misses_total[1],
+        "fighter_0_bridge_cache_hits_total":fighter_bridge_cache_hits_total[0],
+        "fighter_1_bridge_cache_hits_total":fighter_bridge_cache_hits_total[1],
+        "fighter_0_bridge_cache_misses_total":fighter_bridge_cache_misses_total[0],
+        "fighter_1_bridge_cache_misses_total":fighter_bridge_cache_misses_total[1],
+        "fighter_0_native_buffer_growths_total":fighter_buffer_growth_total[0],
+        "fighter_1_native_buffer_growths_total":fighter_buffer_growth_total[1],
         "combined_presentation_us_p95":percentile(total_samples,.95),
+        "combined_original_active_presentation_us_p95":percentile(active_total_samples,.95),
         "viewport_capture_available":viewport_image!=null,
         "trade_viewport_capture_available":trade_viewport_available,
         "airborne_seen":airborne_seen,

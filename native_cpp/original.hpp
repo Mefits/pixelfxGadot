@@ -68,6 +68,7 @@ protected:
         ClassDB::bind_method(D_METHOD("pose_json","pose"),&PixelFXOriginal::pose_json);
         ClassDB::bind_method(D_METHOD("create_effect","id","options_json","mode"),&PixelFXOriginal::create_effect);
         ClassDB::bind_method(D_METHOD("destroy_effect","handle"),&PixelFXOriginal::destroy_effect);
+        ClassDB::bind_method(D_METHOD("has_back_layer","handle"),&PixelFXOriginal::has_back_layer);
         ClassDB::bind_method(D_METHOD("update_effect","handle","dt"),&PixelFXOriginal::update_effect);
         ClassDB::bind_method(D_METHOD("stop_effect","handle"),&PixelFXOriginal::stop_effect);
         ClassDB::bind_method(D_METHOD("placement","handle","options_json"),&PixelFXOriginal::placement);
@@ -108,6 +109,7 @@ public:
         JS_FreeValue(ctx,v);return h;
     }
     bool destroy_effect(int h){return ctx&&bool_call("destroy",{integer(h)});}
+    bool has_back_layer(int h){return ctx&&bool_call("hasBackLayer",{integer(h)});}
     bool update_effect(int h,double dt){return ctx&&std::isfinite(dt)&&dt>=0&&dt<=1&&bool_call("update",{integer(h),JS_NewFloat64(ctx,dt)});}
     bool stop_effect(int h){return ctx&&bool_call("stop",{integer(h)});}
     bool placement(int h,String options){return ctx&&bool_call("placement",{integer(h),jsstr(options)});}

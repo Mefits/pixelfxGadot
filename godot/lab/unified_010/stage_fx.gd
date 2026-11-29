@@ -51,6 +51,7 @@ var surface_size := Vector2i.ZERO
 var instances: Dictionary = {}
 var last_tick: int = -1
 var last_original_key: PackedByteArray = PackedByteArray()
+var last_original_back_visible: bool = false
 
 func setup(parent: Node2D, combat_sprite: Sprite2D) -> void:
     assert(sprite==null and combat_sprite.get_parent()==parent)
@@ -117,6 +118,7 @@ func _clear_original() -> void:
     instances.clear()
     original_active=0
     last_original_key=PackedByteArray()
+    last_original_back_visible=false
     if is_instance_valid(back_surface):
         back_surface.hide()
     if is_instance_valid(front_surface):
@@ -214,7 +216,7 @@ func _create_event(row: Dictionary) -> Dictionary:
     if h==0:
         original_error=original.error
         return {}
-    return {"handle":h,"age":0,"point":at,"flip":flip,"duration":60 if kind=="parry" else 30}
+    return {"handle":h,"age":0,"point":at,"flip":flip,"back_layer":original.has_back_layer(h),"duration":60 if kind=="parry" else 30}
 
 func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2i) -> void:
     original_update_us=0
@@ -245,7 +247,7 @@ func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2
         var normal:Vector2=Vector2(ev.get("normal",Vector2(1. if int(ev.get("attacker",-1))==0 else -1.,0.)))
         signature_data.append([row.key,int(row.age),Vector2(ev.get("point",Vector2.ZERO)),normal,str(ev.get("result",""))])
     var signature:PackedByteArray=var_to_bytes(signature_data)
-    if signature==last_original_key and original_active==desired.size() and is_instance_valid(back_surface) and is_instance_valid(front_surface) and back_surface.visible and front_surface.visible:
+    if signature==last_original_key and original_active==desired.size() and is_instance_valid(back_surface) and is_instance_valid(front_surface) and back_surface.visible==last_original_back_visible and front_surface.visible==(desired.size()>0):
         return
     _ensure_surfaces(size)
     back_surface.scale=Vector2.ONE*density
@@ -279,12 +281,12 @@ func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2
             draw_started=Time.get_ticks_usec()
             var at: Vector2=item.point
             ok=original.placement(h,{"x":at.x+offset.x,"y":offset.y,"flip":item.flip})
-        if ok:
+        if ok and bool(item.get("back_layer",false)):
             ok=original.draw(h,back_surface.painter,"back",false,false)
-            original_draw_calls+=1
+            if ok:original_draw_calls+=1
         if ok:
             ok=original.draw(h,front_surface.painter,"front",false,false)
-            original_draw_calls+=1
+            if ok:original_draw_calls+=1
             original_draw_us+=Time.get_ticks_usec()-draw_started
         if not ok:
             complete=false
@@ -294,15 +296,26 @@ func _present_original(rows: Array, offset: Vector2, density: int, size: Vector2
     original_active=instances.size()
     if original_active>0:
         var present_started:int=Time.get_ticks_usec()
-        back_surface.present()
+        var has_back_layers:bool=false
+        for item in instances.values():
+            if bool(item.get("back_layer",false)):
+                has_back_layers=true
+                break
+        if has_back_layers:
+            back_surface.present()
+            back_surface.show()
+            original_present_calls+=1
+        else:
+            back_surface.hide()
         front_surface.present()
-        original_present_calls+=2
-        back_surface.show()
         front_surface.show()
+        original_present_calls+=1
+        last_original_back_visible=has_back_layers
         original_present_us+=Time.get_ticks_usec()-present_started
     else:
         back_surface.hide()
         front_surface.hide()
+        last_original_back_visible=false
     if complete and original_active==desired.size():last_original_key=signature
     else:last_original_key=PackedByteArray()
 
