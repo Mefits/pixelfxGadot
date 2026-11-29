@@ -167,16 +167,17 @@ func _run() -> void:
 						for white in [false,true]:
 							var opts: Dictionary={"a":0.75,"white":white,"glint":0.42 if not white else -1.0}
 							var x: float=1.25 if white else -2.75
+							var lobe_z: float=1.25 if white else -0.5
 							SIM.crystal(expected,x,-0.25,19.5,9.25,-3.75,ramp,opts)
 							recorder.crystal(x,-0.25,19.5,9.25,-3.75,ramp,opts)
-							SIM.lobe(expected,x+4,13.5,7.25,lobe_fire,lobe_smoke,0.82,0.44,0.78,-0.5,1,0)
-							recorder.lobe(x+4,13.5,7.25,lobe_fire,lobe_smoke,0.82,0.44,0.78,-0.5,1,0)
+							SIM.lobe(expected,x+4,13.5,7.25,lobe_fire,lobe_smoke,0.82,0.44,0.78,lobe_z,1,0)
+							recorder.lobe(x+4,13.5,7.25,lobe_fire,lobe_smoke,0.82,0.44,0.78,lobe_z,1,0)
 						var encoded: PackedFloat64Array=accelerated.commands.duplicate()
 						var config: PackedFloat64Array=accelerated.current_config.duplicate()
 						accelerated.finish()
 						batch._replay_group(replay,config,encoded)
 						if actual.color!=expected.color or actual.light!=expected.light or replay.color!=expected.color or replay.light!=expected.light or accelerated.rejected_calls!=0:
-								push_error("Crystal/lobe native/replay pixel parity failed")
+							push_error("Crystal/lobe native/replay pixel parity failed")
 							failures+=1
 					var style_expected=PAINTER.new(64,64)
 					var style_actual=PAINTER.new(64,64)
