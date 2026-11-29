@@ -1,14 +1,77 @@
-> **Актуально на 2026-11-26:** [Lab 1.0 RC1 — состав, запуск, ограничения и план](LAB_100_RU.md). Ниже сохранена история соответствующего инструмента, а не описание готового нового ядра.
+# Status — 2026-11-29, Native PixelFX
 
-## Текущий статус интеграции
+Integration target: Unified LAB `5b83fb5` with Native `40a767c`. The standalone history below predates the final signed-zero repair; it does not report the status of the combined integration candidate. See [PROJECT N LAB architecture](PROJECT_N_LAB_ARCHITECTURE_RU.md) for Unified status and combined verification.
 
-RC1 в feature/lab-1.0-integration: меню H, native 069 + Astra 091, отдельный режим реакций 092 C, ткань 074 B/C. CI нового стенда пока ожидается. Базовый CI Astra 45879091781 и реакций 45880481002 прошли, не являются тестами новой UI-сборки. Далее исторические измерения PixelFX (не актуальный полный бюджет приложения).
+## Current remote and worktree — `35c93fa`
 
-# Status — 2026-11-24, verified implementation 0ba5552
+- Repository: `Mefits/pixelfxGadot`; local branch `local/pixelfx-native-engine`; remote `origin/feature/native-pixelfx-engine`. Local HEAD and remote both resolve to `35c93fa117b2f86b55c38c1aad0f9d87b0330b6e`.
+- Seven modified tracked files, zero staged files and zero untracked files. Ignored fixtures, generated captures, native binaries and build caches were inspected and retained. Original PixelFX submodule remains pinned to `5294518ce7c72e48b6100a744596e0acf57f2826` and unchanged.
+- No local Godot, C++ build or test run is claimed for the current uncommitted repair set.
+
+## Latest CI evidence
+
+- Last fully successful Native C++/package checkpoint: `7e9631861bb9e2b0c55c5806723d5121d6443007`, run [46228639461](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461). Linux and Windows jobs and the bundled package retest passed. Linux real-GL PNG/GIF artifact: [15297486833](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461/artifacts/15297486833); Windows metrics: [15296652617](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461/artifacts/15296652617); package: [15297446749](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461/artifacts/15297446749).
+- At `7e96318`, Big Explosion default/transformed Original/Native comparison had 23/9 Color differences, max RGB delta 1, zero hard/alpha/Light differences. GDScript↔C++ was exact; C++ emitted 10,837/10,938 lobe commands with zero rejects. Particle peaks were 914/951 of capacity 4096, with zero capacity drops.
+- Linux C++ draw p95 at that checkpoint was 95.986/134.771 ms (default/transformed); capture-mode draw p95 was 99.531/134.817 ms. These are hosted-runner draw timings, not full-frame or 60 FPS evidence.
+- Current remote `35c93fa`: core fast check [46246359750](https://github.com/Mefits/pixelfxGadot/actions/runs/46246359750) and Optional C++ raster [46246359659](https://github.com/Mefits/pixelfxGadot/actions/runs/46246359659) both fail at scalar `native_effects.gd`. Big Explosion reports 981/1278 Color differences, maximum delta 229, hard differences 917/1239 and zero Light differences. Profiling, capture, C++ comparison and later lifecycle steps are skipped.
+- Root cause: Original draws each rock's trail immediately before that rock. A profiling refactor changed this to all trails followed by all rocks. The current worktree restores per-rock `trail → rock` order and keeps trails on the direct Painter path.
+
+## Current local repair — not yet CI-verified
+
+- Big Explosion uses stable insertion sorting for equal-y Column lobes, with a dedicated lifecycle fixture; worker-6's read-only review confirmed the stable predicate, callback signature and exact 18-tick reconstruction loops.
+- Lifecycle coverage now checks fixed-tick reconstruction, different-seed Big Explosion presentation and stable equal-y ordering. Its host event remains a mock, not a real Combat snapshot.
+- Profile counters distinguish pass population from layer-eligible particles; the count is gathered in the existing partition pass only when profiling is enabled. Rock trail/rock invocation counters and lobe source counts are named by what they actually count.
+- Profile mode keeps pool and lights in one ordered batch and one flush; no extra flush barrier is introduced. Shockwave ring and glow-dome timing are separated without changing order. Pool and lights share a combined raster/flush timing section.
+- `core-fast.yml` skips the expensive Big Explosion suite; `cpp.yml` retains the full Big Explosion Original/GDScript/C++ suite and runs Batch validation earlier. Both workflow changes await CI.
+- The current Native test intentionally requests zero Original/Native Big Explosion tolerance after restoring order and stable sorting. This is stricter than the last accepted `7e96318` baseline and remains unverified; same-engine GDScript/C++ parity is strict regardless.
+
+## Current limitations
+
+- Big Explosion is not accepted at `35c93fa`: the latest remote has a confirmed visual regression, and the local repair is still uncommitted/unverified.
+- The `7e96318` baseline had 23/9 one-channel Original/Native differences. The current zero-tolerance gate must either pass or be supported by a demonstrated arithmetic fix; do not silently widen it.
+- Big Explosion's previous C++ p95 is far above a 16.7 ms frame budget on hosted runners. A new profile must identify the next shared raster kernel; it cannot establish target-hardware 60 FPS by itself.
+- Native authored coverage remains a representative seven-effect subset, not a native rewrite of the full original catalog. Composer still lacks proof against real Project N Character/Combat snapshots and rollback. GPU completion, multi-instance full-game cost, cold first cast and target-hardware stress remain unmeasured.
+
+## Historical status snapshot — `174bd00`
+
+At the time of this historical snapshot, `174bd00` was the pushed source (shared organic-lobe opcode 13, stride 24). Its core fast check [46228032171](https://github.com/Mefits/pixelfxGadot/actions/runs/46228032171) later passed; its Optional C++ run [46228032218](https://github.com/Mefits/pixelfxGadot/actions/runs/46228032218) later failed during Batch validation. The later `7e96318` checkpoint superseded it with a successful Linux/Windows C++ and package run. Original PixelFX remains pinned at `5294518ce7c72e48b6100a744596e0acf57f2826`; the submodule is unchanged.
+
+## Verified checkpoint — `5af3221`
+
+- GitHub Actions: Optional C++ raster [46225150874](https://github.com/Mefits/pixelfxGadot/actions/runs/46225150874) and Native core fast check [46225150877](https://github.com/Mefits/pixelfxGadot/actions/runs/46225150877) both PASS. The optional workflow passed Linux and Windows C++ builds, GDScript tests, strict C++/GDScript comparison, batch validation, 4-effect composition and legacy regressions. The package job also passed its bundled-project retest.
+- Portable package: [PixelFX-Godot-Toolkit-Complete](https://github.com/Mefits/pixelfxGadot/actions/runs/46225150874/artifacts/15296111577). Linux real-GL captures/GIFs: [native-effects-Linux](https://github.com/Mefits/pixelfxGadot/actions/runs/46225150874/artifacts/15295686694). Windows metrics: [native-effects-Windows](https://github.com/Mefits/pixelfxGadot/actions/runs/46225150874/artifacts/15295324072). Artifact provenance records full commit `5af3221d5960fad422c76b94561fee81e6ea8d79`.
+- Six authored effects were in the accepted Native suite: Sword Slash (24 frames/case), Blunt Hit (28), Arcane Beam (36), Critical Hit (28), Frost Nova (103 × 3 variants), Small Explosion (163 × 3 variants). Total: 14 Original fixtures on each platform.
+- Same-engine GDScript↔C++ comparison is strict: zero color/light differences in all 14 cases, zero rejected native calls. Batch validation covers malformed streams, atomic shared-batch rejection and 64+1 group chunking. Crystal opcode 12 (stride 18) passed both GDScript/C++ parity paths.
+- Original/V8 versus Godot RGB-only differences on Linux: Blunt 18/13 (default/transformed), Beam 13/0, Frost 336/307/371 (default/transformed/resized), Small Explosion 2/4/9. Windows: Frost 335/314/364; all other case counts match Linux. Every differing pixel had max RGB channel delta 1; alpha and Light were exact. Per-frame caps and explicit total budgets are enforced; `--strict` disables every cross-runtime RGB allowance. This is bounded artistic/rounding variance, not exact pixel parity.
+- Linux C++ CPU draw p95 (ms): Sword 0.947/1.038; Blunt 5.910/6.975; Arcane Beam 13.212/12.058; Critical Hit 5.989/5.999; Frost 14.157/14.133/11.115; Small Explosion 9.094/10.038/7.282 (default/transformed/resized where applicable). Windows p95: Sword 0.893/0.905; Blunt 4.746/5.699; Beam 11.397/11.117; Critical Hit 5.194/5.439; Frost 12.267/12.171/9.618; Small Explosion 7.598/8.488/6.143. These are draw-only CPU timings on hosted runners, not full-frame or target-PC FPS.
+- Mixed Composer test at this checkpoint: 4 effects, 97 ticks, 746 groups, 331 C++ calls, zero rejects; draw p95 36.202 ms Linux / 29.992 ms Windows. Actor pass used simple mock circles, not real Character assets or Combat snapshots.
+- Actual side-by-side GL captures and 30/15 FPS GIFs were generated for the six effects. Frost Nova and Small Explosion default/transformed visual contact sheets were inspected; no synthetic image substituted for the Godot capture.
+
+## Big Explosion — historical acceptance state at `174bd00`
+
+- Commit `4766581` added the full source port, two 217-frame fixtures (default + transformed), Native registry, Composer inclusion, GL capture/GIF loops and capacity diagnostics. Its first CI run [46226137503](https://github.com/Mefits/pixelfxGadot/actions/runs/46226137503) found a GDScript parse error: nested `Plume` and `Column` attempted to call outer `lobe()` as their own method. `11b3889` fixed the boundary by injecting a required Callable. The subsequent [core-fast](https://github.com/Mefits/pixelfxGadot/actions/runs/46226457719) and [optional C++](https://github.com/Mefits/pixelfxGadot/actions/runs/46226457727) runs reached full 217-frame simulation but failed the then-zero RGB-drift budget; their measured differences are small and documented below.
+- Big Explosion Original/Godot results on Linux and Windows: 23/9 differing packed RGB pixels (default/transformed), max channel delta 1, alpha/Light exact; peak particles 914/951 and zero capacity drops. GDScript draw p95 was 222.507/263.072 ms Linux and approximately 235/282 ms Windows, so the unaccelerated lobe callback path is not real-time suitable.
+- Commit `174bd00` moves the shared lobe algorithm into `sim_shapes.gd`, adds opcode 13 (24 slots: x/y/r/fire/glow/alpha/z/dark/style + 9 fire + 5 smoke colors), C++ `Frame::lobe`, full GDScript/C++ validation and replay, Batch recording and flush barriers around Column/Plume, malformed/transform/overlap/fallback tests, and an assertion that Big Explosion actually emits lobe commands in C++ mode. The C++ path supports style 0; other styles deliberately use scalar fallback. Strict backend parity, post-kernel performance, GL captures/GIFs and package retest are pending runs `46228032171` / `46228032218`.
+- Big Explosion uses a 4096 particle capacity. `Particles` reports `peak_count` and `capacity_drops`; both 217-frame variants on both OS observed peak<1000 and drops=0. This proves the tested deterministic lifecycle fits with substantial margin, not a rigorous upper bound for arbitrary host-driven replay schedules.
+
+## Limitations recorded at `174bd00` (historical)
+
+- Native authored effect coverage is a representative subset, not a 244-effect rewrite. The original QuickJS compatibility route owns catalog smoke coverage; native parity claims are per effect/variant and per recorded SHA.
+- Big Explosion has passed the GDScript parser and completed full 217-frame Original comparisons; measured differences (23/9 pixels, max delta 1) fit the newly added 32-total/8-per-frame RGB-only budget, which is now being checked in CI. Zero-capacity-drop was observed on both OS. It has not yet passed strict C++ lobe parity, post-kernel performance, full GL capture/GIF or packaged retest. Do not include it in the accepted coverage count until `174bd00` passes those gates.
+- Native Runtime is an effect lifecycle wrapper, not a handle/pool/snapshot/restore manager. Motion/Combat should own deterministic simulation and feed events/transforms into VFX. The Composer test still uses mock actor circles, not real Project N Character/Combat snapshots.
+- Native simulation uses host caps (default 512 particles; Big Explosion 4096; 512 bits; 64 lights) and a floor callback, not arbitrary wall/shape collision. Upstream particle lists are not equivalently capped.
+- Callback `shade` and soft-disc paths remain GDScript; lobe now has a dedicated C++ kernel but is not yet CI-accepted. Big Explosion post-kernel profiling will determine whether rock/dome/pool shading needs another shared primitive.
+- Surface uses separate color/light textures. GPU upload completion/readback, full multi-instance game-frame cost, cold first cast and target-hardware stress are not yet measured. No 60 FPS gameplay claim is made from draw p95.
+
+The remaining sections below preserve historical cross-platform evidence and limitations from earlier checkpoints; the current state and latest verified checkpoint are recorded at the top.
+
+---
+
+## Historical baseline — 2026-11-24
 Latest implementation test: https://github.com/Mefits/pixelfxGadot/actions/runs/45382920708
 Portable package: https://github.com/Mefits/pixelfxGadot/actions/runs/45382920708/artifacts/14913418629
 
-## Verified
+## Verified historical baseline
 - Original pinned commit 5294518ce7c72e48b6100a744596e0acf57f2826; MIT notices retained. Portable snapshot contains 300 original files (effect sources, core, tools, docs/skill), seven exported clips. Offline regeneration from snapshot verified.
 - Six Node unit tests; seven original exports / 614 frames. Max CPU composition difference 0 on three opaque backgrounds.
 - Godot 4.4.1 clip smoke: all seven clips. Actual GL capture of Chain Lightning at three times on two backgrounds: max RGB difference 1/255.
@@ -18,10 +81,8 @@ Portable package: https://github.com/Mefits/pixelfxGadot/actions/runs/4538292070
 - Live interactive lab: automated scene smoke passed. Full visual quality judgment and representative hardware test still needed.
 ## Performance (Linux GitHub-hosted runner, headless CPU)
 Benchmark: 160x112, one seeded bolt + steady sparks, 120 measured frames, excluding GPU upload. Original GDScript port p95 23.957 ms (55a24ca); first optimized p95 17.874 ms (73d9a8d); current p95 18.251 ms, p50 15.089, p99 18.586, max 23.022. Current stage p95: shape/clear 0.591 ms, ink/glow 16.120 ms, particles 1.561 ms, conversion 0.011 ms. Values are not target laptop FPS. The GDScript reference remains slow; the optional compiled bolt kernel is measured below. Use original offline clips when dynamic endpoints are unnecessary.
-## Remaining
-- Port remaining Painter primitives, callbacks, sprite/mask/text, native effect lifecycle, actor rig and moves, Blazes and other helpers; complete authored native effects.
-- Accelerate ink/glow while preserving golden fixtures. Next priority: optional compiled GDExtension kernel (C++), with GDScript reference as fallback; benchmark before choosing default. The compiled bolt kernel is implemented and verified below.
-- Add actual multi-instance GPU stress test, first-cast warmup, in-game collision adaptation and human visual review.
+## Historical remaining at 2026-11-24 (superseded by current limitations above)
+- Full native actor rig/act port, multi-instance GPU stress test, first-cast warmup, in-game collision adaptation and human visual review.
 - Combined front/back in offline atlas; stock actor pixels in actor-dependent clips; per-clip multi-effect blend order may differ from original shared frame. These are known limitations, not parity claims.
 
 ## Compiled raster — verified 2026-11-24
@@ -57,15 +118,3 @@ Build source: f8a812f2c7e4d3d073a998dcaf883dd23b09d93a. Godot 4.4.1, Windows/Lin
 - Native Painter acceleration: 84/84 same-engine frames exactly match with acceleration on/off, 22512 host calls, no fallback in tested cases, on both OS and packaged Linux. Windows p95 CPU in ms: chain 74.788 → 10.986, electrified 17.226 → 4.746, ball 15.240 → 1.606, acid 27.177 → 5.703, big explosion 479.465 → 146.570. These are CI host figures, not laptop FPS.
 - Native authored chain 54 frames and electrified 120 frames exact on both OS. Windows C++ p95 2.992 ms and 4.419 ms respectively. Full Painter/math/sim tests passed.
 - [Verified unified archive](https://github.com/Mefits/pixelfxGadot/actions/runs/45397546384/artifacts/14921842877) includes both binaries and original bundle. The native core and original catalog are available; not all 244 effects are individually native ports or optimized for game workloads. Remaining work: target-hardware profiling, selected native ports, broader artistic review, arbitrary collision adapters and game-specific integration. No new artistic effect is required to use the toolkit.
-
-
-## Animation R&D — Lab 0.45, 2026-11-25
-This is an isolated animation research track, not a new VFX runtime release. Owner prefers D (recorded mocap, edited timing and poses); prefers corrected joint bending of 0.44. Native Godot 4.4.1 capture/SDK validation: [run 45656732943](https://github.com/Mefits/pixelfxGadot/actions/runs/45656732943), source commit ef66930557602f33560d08650020bf1aa1e329fa. No in-game N integration, no claim of target anime quality or performance. The remaining Astra archive is not fully imported. See [MOTION_HANDOFF_RU.md](MOTION_HANDOFF_RU.md) for the current plan and exact recovery paths.
-
-- Owner addition: Lab 0.46 explicitly includes key reduction vs limited cadence comparison (24/15/8 poses per second plus authored holds); planned, not implemented. See handoff.
-
-- Astra archival import: [d279ad1](https://github.com/Mefits/pixelfxGadot/commit/d279ad1081fdd7147dddaf19ba6f677a9e052e11), 8 original source files verified by Git blob hashes; 19 remain archive-only. Active code unchanged.
-
-## Lab 0.54b · isolated native body raster
-
-The independent C++ body kernel, Godot bridge, upstream primitive oracle, frozen-pose captures and benchmark are on the Astra experiment branch. See the [integration handoff and measured coverage](BODY_RASTER_HANDOFF_RU.md).

@@ -1,7 +1,7 @@
 name: Project N LAB — Aura and Unified Vertical Slice
 on:
   push:
-    branches: [experiment/aura-lab-003, local/project-n-lab]
+    branches: [experiment/aura-lab-003, local/project-n-lab, integration/unified-native-pixelfx]
     paths:
       - 'godot/lab/**'
       - 'godot/addons/pixelfx/original_runtime.gd'

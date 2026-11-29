@@ -18,7 +18,7 @@ func _run() -> void:
         "R":"aura_study_003/scene","X":"character_vfx/scene",
         "E":"environment/lighting_demo","Q":"qa_preview/scene","A":"atlas_lab",
         "T":"walk_studio","P":"motionphysics_studio","H":"hybrid_studio",
-        "I":"physics_lab","L":"live_lightning"
+        "I":"physics_lab","L":"live_lightning","D":"crit_hit"
     }
     check(menu.routes.size()==expected.size() and menu.buttons.size()==6,"Six primary modules and all additional routes available")
     var primary:Array[String]=[]

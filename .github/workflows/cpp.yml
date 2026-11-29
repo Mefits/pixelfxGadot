@@ -1,7 +1,7 @@
 name: Optional C++ raster
 on:
   push:
-    branches: [main, feature/original-painter-fast, local/project-n-lab]
+    branches: [main, feature/original-painter-fast, local/project-n-lab, feature/native-pixelfx-engine, integration/unified-native-pixelfx]
     paths:
       - 'native_cpp/**'
       - 'godot/addons/pixelfx/**'
@@ -28,6 +28,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Verify locked Original submodule (Linux)
+        id: original_lock_linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ORIGINAL_SUBMODULE_SHA=$(git -C original/pixelfx rev-parse HEAD)
+          test "$ORIGINAL_SUBMODULE_SHA" = "5294518ce7c72e48b6100a744596e0acf57f2826" || { echo "Unexpected Original submodule SHA: $ORIGINAL_SUBMODULE_SHA"; exit 1; }
+          echo "ORIGINAL_SUBMODULE_SHA=$ORIGINAL_SUBMODULE_SHA" >> "$GITHUB_ENV"
+      - name: Verify locked Original submodule (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $sha = git -C original/pixelfx rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($sha -cne '5294518ce7c72e48b6100a744596e0acf57f2826') { throw "Unexpected Original submodule SHA: $sha" }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -61,6 +76,8 @@ jobs:
       - run: node tools/make_particles_fixture.mjs
       - run: node tools/make_bits_fixture.mjs
       - run: node tools/make_ball_fixture.mjs
+      - run: node tools/make_crit_hit_fixture.mjs
+      - run: node tools/make_crit_hit_multi_fixture.mjs
       - if: runner.os == 'Linux'
         run: |
           curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
@@ -77,6 +94,96 @@ jobs:
           Set-Content -Path (Join-Path $exe.DirectoryName "godot.cmd") -Value ('@"' + $exe.FullName + '" %*')
           $exe.DirectoryName >> $env:GITHUB_PATH
       - run: godot --headless --path godot --editor --import
+      - run: node tools/make_native_effects_fixture.mjs
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp
+      - name: Original/Native scalar regression
+        id: native_effects_scalar
+        run: godot --headless --path godot --script res://tests/native_effects.gd
+      - name: Diagnose Big Explosion pixel differences
+        if: failure() && steps.native_effects_scalar.outcome == 'failure' && runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-effects-backup"
+          if [ -f reports/native-effects/metrics_gd.json ]; then cp reports/native-effects/metrics_gd.json "$RUNNER_TEMP/native-effects-backup/metrics_gd.json"; fi
+          set +e
+          timeout 180s godot --headless --path godot --script res://tests/native_effects.gd -- --big-explosion-only --diagnose
+          diagnostic_status=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" ]; then
+            cp "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" reports/native-effects/metrics_gd.json
+          else
+            rm -f reports/native-effects/metrics_gd.json
+          fi
+          echo "diagnostic_exit=$diagnostic_status"
+          exit 0
+      - name: Diagnose Arcane Beam pixel differences
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.original_lock_linux.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-effects-backup"
+          if [ -f reports/native-effects/metrics_gd.json ]; then cp reports/native-effects/metrics_gd.json "$RUNNER_TEMP/native-effects-backup/metrics_gd.json"; fi
+          set +e
+          timeout 90s godot --headless --path godot --script res://tests/native_effects.gd -- --arcane-beam-only --diagnose
+          diagnostic_status=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" ]; then
+            cp "$RUNNER_TEMP/native-effects-backup/metrics_gd.json" reports/native-effects/metrics_gd.json
+          else
+            rm -f reports/native-effects/metrics_gd.json
+          fi
+          echo "arcane_diagnostic_exit=$diagnostic_status"
+          exit 0
+      - name: Trace Big Explosion selected pixels (Original and Native)
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.original_lock_linux.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          node tools/trace_big_explosion_original.mjs
+          timeout --kill-after=10s 180s godot --headless --path godot --script res://tests/native_big_explosion_trace.gd
+          node tools/compare_big_explosion_trace.mjs
+      - run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --compare-backends
+      - name: Profile Big Explosion native draw sections
+        run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --profile --big-explosion-only
+      - run: godot --headless --path godot --script res://tests/native_composition.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/native_lifecycle.gd
+      - run: godot --headless --path godot --script res://tests/native_lifecycle.gd -- --cpp
+      - name: Native and original GPU capture
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg
+          timeout 240s xvfb-run -a godot --path godot --rendering-method gl_compatibility --script res://tests/native_effects.gd -- --cpp --capture --profile
+          timeout 180s xvfb-run -a godot --path godot --rendering-method gl_compatibility --script res://tests/native_composition.gd -- --cpp --capture
+          test "$(find reports/native-effects/mixed_composition -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 5
+          test -s reports/native-effects/mixed_composition/manifest.json
+          printf 'effect,variant,fps,ffmpeg_total_ms\n' > reports/native-effects/gif_metrics.csv
+          for effect in sword_slash blunt_hit arcane_beam crit_hit frost_nova small_explosion big_explosion; do
+            for rate in 30 15; do
+              start_ns=$(date +%s%N)
+              ffmpeg -v error -y -framerate "$rate" -i "reports/native-effects/${effect}_default/%04d.png" -vf "scale=iw*3:ih*3:flags=neighbor,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none" -loop 0 "reports/native-effects/${effect}-${rate}fps.gif"
+              end_ns=$(date +%s%N)
+              printf '%s,default,%s,%s\n' "$effect" "$rate" "$(((end_ns-start_ns)/1000000))" >> reports/native-effects/gif_metrics.csv
+            done
+          done
+          for effect in frost_nova small_explosion big_explosion; do
+            start_ns=$(date +%s%N)
+            ffmpeg -v error -y -framerate 30 -i "reports/native-effects/${effect}_transformed/%04d.png" -vf "scale=iw*2:ih*2:flags=neighbor,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none" -loop 0 "reports/native-effects/${effect}-transformed.gif"
+            end_ns=$(date +%s%N)
+            printf '%s,transformed,30,%s\n' "$effect" "$(((end_ns-start_ns)/1000000))" >> reports/native-effects/gif_metrics.csv
+          done
+          start_ns=$(date +%s%N)
+          ffmpeg -v error -y -framerate 5/2 -i reports/native-effects/mixed_composition/%04d.png -vf "scale=iw*2:ih*2:flags=neighbor,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none" -loop 0 reports/native-effects/mixed_composition.gif
+          end_ns=$(date +%s%N)
+          printf 'mixed_composition,cpp_vs_gd,2.5,%s\n' "$(((end_ns-start_ns)/1000000))" >> reports/native-effects/gif_metrics.csv
+          test -s reports/native-effects/mixed_composition.gif
+          cp godot/tests/fixtures/native_effects/manifest.json reports/native-effects/fixture_manifest.json
+          printf '%s\n' "$GITHUB_SHA" > reports/native-effects/commit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-effects-${{ runner.os }}
+          path: reports/native-effects/
+          if-no-files-found: ignore
       - run: godot --headless --path godot --script res://tests/native.gd
       - run: godot --headless --path godot --script res://tests/original_accel.gd
       - run: godot --headless --path godot --script res://tests/original.gd
@@ -90,6 +197,12 @@ jobs:
       - run: godot --headless --path godot --script res://tests/bits.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/ball.gd
       - run: godot --headless --path godot --script res://tests/ball.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/crit_hit.gd
+      - run: godot --headless --path godot --script res://tests/crit_hit.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/crit_hit_multi.gd
+      - run: godot --headless --path godot --script res://tests/crit_hit_multi.gd -- --cpp
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp
+      - run: godot --headless --path godot --scene res://lab/crit_hit.tscn --quit-after 5
       - run: godot --headless --path godot --script res://tests/chain.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/sim_helpers.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/electrified.gd -- --cpp
@@ -137,7 +250,10 @@ jobs:
       - run: node tools/make_particles_fixture.mjs
       - run: node tools/make_bits_fixture.mjs
       - run: node tools/make_ball_fixture.mjs
+      - run: node tools/make_crit_hit_fixture.mjs
+      - run: node tools/make_crit_hit_multi_fixture.mjs
       - run: npm install --no-package-lock --no-audit --no-fund
+      - run: node tools/make_native_effects_fixture.mjs
       - run: node tools/build_original_runtime.mjs
       - run: node tools/make_original_fixture.mjs
       - run: node tools/package.mjs
@@ -153,6 +269,13 @@ jobs:
           "$GODOT" --headless --path "$PROJECT" --script res://tests/painter_full.gd
           "$GODOT" --headless --path "$PROJECT" --script res://tests/core.gd
           "$GODOT" --headless --path "$PROJECT" --script res://tests/ball.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/crit_hit_multi.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_effects.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_batch_validation.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_composition.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --script res://tests/native_lifecycle.gd -- --cpp
+          "$GODOT" --headless --path "$PROJECT" --scene res://lab/crit_hit.tscn --quit-after 5
           "$GODOT" --headless --path "$PROJECT" --script res://tests/chain.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/sim_helpers.gd -- --cpp
           "$GODOT" --headless --path "$PROJECT" --script res://tests/electrified.gd -- --cpp

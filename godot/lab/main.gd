@@ -97,7 +97,8 @@ func _ready() -> void:
         ["H","Hybrid / Cloth","hybrid_studio"],
         ["I","Physics Lab","physics_lab"],
         ["L","Live Lightning","live_lightning"],
-        ["A","Atlas Lab","atlas_lab"]
+        ["A","Atlas Lab","atlas_lab"],
+        ["D","Native PixelFX","crit_hit"]
     ]
     for i in range(tools.size()):
         var spec:Array=tools[i]
@@ -383,7 +384,7 @@ func _mark_input_handled() -> void:
 func _show_help()->void:
     var dialog:=AcceptDialog.new()
     dialog.title="Горячие клавиши"
-    dialog.dialog_text="PROJECT N LAB — ШЕСТЬ ПОДСИСТЕМ\nN — Character · M — Motion & Choreography · B / C — Combat\nV / Y — VFX & Aura · E — Environment · Q — QA & Preview\nДополнительные инструменты: A — Atlas Lab · U — Pose Workshop · J — PixelFX Original\nR — Aura 0.03 · X — Character VFX · T/P/H/I/L — эксперименты\n\nQA & PREVIEW\nUnified Combat 960×540 · пауза / шаг / сброс · Replay / restore\nRender isolation · PNG в user://lab_captures · Esc / Назад — меню\n\nБИБЛИОТЕКА\nCtrl+F — поиск · ☆ — избранное · Recent — недавние\nF2 — переименовать свою копию · Delete — переместить копию в корзину\n\nРЕДАКТОРЫ АНИМАЦИИ И VFX\nSpace — пуск/пауза · Ctrl+S — сохранить · Ctrl+Z — отменить\nCtrl+Y / Ctrl+Shift+Z — повторить · Home — начало\n←/→ — кадр назад/вперёд · K — записать ключ\nCtrl+D — дублировать слой VFX\n\nCOMBAT\nF1 — диагностика · F3/F4 — редакторы настройки · F5 — окружение\nF6 — PixelFX Original · F8 — пауза · F10 — knockdown · F11 — Spatial\nF12 — Character VFX: единая модель, реальные сокеты и боевые casts.\nStageFX показывает оригинальные эффекты попаданий, блоков и парирований.\nEsc — главное меню (в инструментах с поддержкой возврата)."
+    dialog.dialog_text="PROJECT N LAB — ШЕСТЬ ПОДСИСТЕМ\nN — Character · M — Motion & Choreography · B / C — Combat\nV / Y — VFX & Aura · E — Environment · Q — QA & Preview\nДополнительные инструменты: A — Atlas Lab · U — Pose Workshop · J — PixelFX Original · D — Native PixelFX\nR — Aura 0.03 · X — Character VFX · T/P/H/I/L — эксперименты\n\nQA & PREVIEW\nUnified Combat 960×540 · пауза / шаг / сброс · Replay / restore\nRender isolation · PNG в user://lab_captures · Esc / Назад — меню\n\nБИБЛИОТЕКА\nCtrl+F — поиск · ☆ — избранное · Recent — недавние\nF2 — переименовать свою копию · Delete — переместить копию в корзину\n\nРЕДАКТОРЫ АНИМАЦИИ И VFX\nSpace — пуск/пауза · Ctrl+S — сохранить · Ctrl+Z — отменить\nCtrl+Y / Ctrl+Shift+Z — повторить · Home — начало\n←/→ — кадр назад/вперёд · K — записать ключ\nCtrl+D — дублировать слой VFX\n\nCOMBAT\nF1 — диагностика · F3/F4 — редакторы настройки · F5 — окружение\nF6 — PixelFX Original · F8 — пауза · F10 — knockdown · F11 — Spatial\nF12 — Character VFX: единая модель, реальные сокеты и боевые casts.\nStageFX показывает оригинальные эффекты попаданий, блоков и парирований.\nEsc — главное меню (в инструментах с поддержкой возврата)."
     add_child(dialog)
     dialog.confirmed.connect(dialog.queue_free)
     dialog.canceled.connect(dialog.queue_free)

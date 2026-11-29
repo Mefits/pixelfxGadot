@@ -1,12 +1,24 @@
 name: Native core fast check
 on:
   push:
-    branches: [main]
+    branches: [main, feature/native-pixelfx-engine, integration/unified-native-pixelfx]
     paths:
       - 'godot/addons/pixelfx/**'
       - 'godot/tests/core.gd'
       - 'godot/tests/chain.gd'
       - 'godot/tests/sim_helpers.gd'
+      - 'godot/tests/crit_hit.gd'
+      - 'tools/make_crit_hit_fixture.mjs'
+      - 'godot/tests/crit_hit_multi.gd'
+      - 'godot/tests/native_effects.gd'
+      - 'godot/tests/native_batch_validation.gd'
+      - 'godot/tests/native_composition.gd'
+      - 'godot/tests/native_lifecycle.gd'
+      - 'tools/make_native_effects_fixture.mjs'
+      - 'tools/make_crit_hit_multi_fixture.mjs'
+      - 'godot/lab/crit_hit.gd'
+      - 'godot/lab/crit_hit.tscn'
+      - 'godot/lab/main.gd'
       - '.github/workflows/core-fast.yml'
   workflow_dispatch:
 concurrency:
@@ -17,7 +29,7 @@ permissions:
 jobs:
   core:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +37,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tools/make_core_fixture.mjs && node tools/make_chain_fixture.mjs && node tools/make_sim_helpers_fixture.mjs && node tools/make_painter_fixture.mjs && node tools/make_electrified_fixture.mjs
+      - run: node tools/make_core_fixture.mjs && node tools/make_chain_fixture.mjs && node tools/make_sim_helpers_fixture.mjs && node tools/make_painter_fixture.mjs && node tools/make_electrified_fixture.mjs && node tools/make_crit_hit_fixture.mjs && node tools/make_crit_hit_multi_fixture.mjs
       - name: Install Godot
         run: |
           curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
@@ -33,6 +45,11 @@ jobs:
           ln -s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 /tmp/godot/godot
           echo /tmp/godot >> "$GITHUB_PATH"
       - run: godot --headless --path godot --editor --import
+      - run: node tools/make_native_effects_fixture.mjs
+      - run: timeout 180s godot --headless --path godot --script res://tests/native_effects.gd -- --skip-big-explosion
+      - run: timeout 60s godot --headless --path godot --script res://tests/native_batch_validation.gd
+      - run: timeout 90s godot --headless --path godot --script res://tests/native_composition.gd
+      - run: timeout 90s godot --headless --path godot --script res://tests/native_lifecycle.gd
       - run: timeout 30s godot --headless --path godot --script res://tests/core.gd
       - if: always()
         run: timeout 30s godot --headless --path godot --script res://tests/chain.gd
@@ -43,3 +60,9 @@ jobs:
 
       - if: always()
         run: timeout 30s godot --headless --path godot --script res://tests/electrified.gd
+      - if: always()
+        run: timeout 30s godot --headless --path godot --script res://tests/crit_hit.gd
+      - if: always()
+        run: timeout 30s godot --headless --path godot --script res://tests/crit_hit_multi.gd
+      - if: always()
+        run: timeout 30s godot --headless --path godot --scene res://lab/crit_hit.tscn --quit-after 5

@@ -48,6 +48,19 @@ func update(dt: float) -> void:
         for _i in range(n):
             impl.update(dt/n)
 
+## The host samples a bone/socket or a confirmed combat event. No gameplay
+## authority is inferred from the effect's visual pose or emitted particles.
+func set_placement(x: float,y: float,flip: bool=false,angle: float=0.0) -> void:
+    options["x"]=x
+    options["y"]=y
+    options["flip"]=flip
+    options["angle"]=angle
+
+func set_actor(actor: Dictionary) -> void:
+    options["actor"]=actor
+    if impl.has_method("set_actor"):
+        impl.set_actor(actor)
+
 func draw(p,layer: String="") -> void:
     p.reset()
     p.place(options.get("x",0),options.get("y",0),options.get("flip",false),options.get("angle",0))

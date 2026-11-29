@@ -1,4 +1,5 @@
 extends RefCounted
+const MATH=preload("res://addons/pixelfx/native/math.gd")
 ## Direct port of src/core/painter.js. CPU reference, not yet optimized.
 ## Original MIT: Patch, Hugo Duprez, 2026.
 ## Signed packed int32 slots retain exact RGBA bits; direct native byte conversion.
@@ -79,8 +80,10 @@ func include_command_bounds(op:int,x:float,y:float,u:float,v:float)->void:
             var right:int=int(ceil(cx+u))
             var bottom:int=int(ceil(cy+u))
             include_bounds(Rect2i(left,top,right-left+1,bottom-top+1))
-        4,5:
+        4,5,9,10:
             include_bounds(_bounds(x-u,y-u,x+u,y+u))
+            if op!=10 and u<0.6:
+                include_bounds(Rect2i(cell_x(x,y),cell_y(x,y),1,1))
 
 func place(x: float, y: float, flip: bool = false, angle: float = 0.0) -> void:
     tx = x
@@ -88,6 +91,80 @@ func place(x: float, y: float, flip: bool = false, angle: float = 0.0) -> void:
     mirror = -1.0 if flip else 1.0
     cs = cos(angle)
     sn = sin(angle)
+
+func restore_batch_config(cfg: PackedFloat64Array) -> void:
+    if cfg.size()!=11:
+        return
+    ox=int(cfg[2])
+    oy=int(cfg[3])
+    tx=cfg[4]
+    ty=cfg[5]
+    mirror=cfg[6]
+    cs=cfg[7]
+    sn=cfg[8]
+    fade=cfg[9]
+    light_k=cfg[10]
+
+func crescent(cx: float,cy: float,radius: float,width: float,angle_start: float,span: float,direction: float,age: float,scale_y: float,rotation: float,ramp: Array) -> void:
+    if absf(span)<0.02 or width<0.3 or ramp.size()<2 or scale_y<=0.0:
+        return
+    var n: int=ramp.size()
+    var ca: float=cos(rotation)
+    var sa: float=sin(rotation)
+    var bounds: float=radius+2.0
+    var ax: float=INF
+    var ay: float=INF
+    var bx: float=-INF
+    var by: float=-INF
+    for j in range(4):
+        var lx: float=cx+(bounds if (j&1)!=0 else -bounds)
+        var ly: float=cy+(bounds if (j&2)!=0 else -bounds)
+        var sx: float=to_x(lx,ly)
+        var sy: float=to_y(lx,ly)
+        ax=minf(ax,sx)
+        ay=minf(ay,sy)
+        bx=maxf(bx,sx)
+        by=maxf(by,sy)
+    var x0: int=maxi(ox,int(floor(ax)))
+    var x1: int=mini(ox+self.width-1,int(ceil(bx)))
+    var y0: int=maxi(oy,int(floor(ay)))
+    var y1: int=mini(oy+height-1,int(ceil(by)))
+    for sy in range(y0,y1+1):
+        var py: float=sy+0.5
+        for sx in range(x0,x1+1):
+            var px: float=sx+0.5
+            var dx: float=((px-tx)*cs+(py-ty)*sn)*mirror-cx
+            var dy: float=-(px-tx)*sn+(py-ty)*cs-cy
+            var lx: float=dx*ca+dy*sa
+            var ly: float=(-dx*sa+dy*ca)/scale_y
+            var r: float=MATH.hypot(lx,ly)
+            if r>radius+0.5 or r<radius-width-1.0:
+                continue
+            var u: float=fmod(direction*(atan2(ly,lx)-angle_start),TAU)
+            if u<0.0:
+                u+=TAU
+            if u>span:
+                continue
+            var v: float=u/span
+            var w: float=width*pow(sin(PI*pow(v,2.2)),0.6)
+            if w<0.35:
+                continue
+            var q: float=(radius-r)/w
+            if q<0.0 or q>1.0:
+                continue
+            var ci: int=0 if q<0.22 and age<0.5 else int(floor(q*float(n-1)*0.75+age*2.4-v*0.8+0.4+0.5))
+            var c: int=int(ramp[n-1-clampi(ci,0,n-1)])
+            if c==0:
+                continue
+            var alpha: float=minf(1.0,v/0.4)*fade
+            if alpha<1.0 and alpha<=(float(BAYER[((sy&3)<<2)|(sx&3)])+0.5)/16.0:
+                continue
+            var index: int=(sy-oy)*self.width+(sx-ox)
+            if index>=0 and index<color.size():
+                var bits: int=c&0xffffffff
+                color[index]=bits-0x100000000 if bits>=0x80000000 else bits
+                if track_bounds:
+                    include_bounds(Rect2i(sx,sy,1,1))
 
 func to_x(x: float,y: float) -> float:
     return tx + x * mirror * cs - y * sn
@@ -203,6 +280,12 @@ func line(x0: float,y0: float,x1: float,y1: float,c: Variant,a: Variant=1.0) -> 
             err+=dx
             sy+=stepy
 
+## Two-step colour ramp and optional linear fading at the tail of a line.
+## Same Bresenham screen-cell progression as the general callback API.
+func line_profile(x0: float,y0: float,x1: float,y1: float,c0: int,c1: int,cut: float,fade_at: float=1.1) -> void:
+    line(x0,y0,x1,y1,func(u: float): return c0 if u<cut else c1,
+        func(u: float): return 1.0 if u<fade_at else 1.0+fade_at-u)
+
 func glow(x: float,y: float,r: float,c: int,k: float=0.5) -> void:
     if r<1.0 or k<=0.004:
         return
@@ -237,6 +320,20 @@ func glow(x: float,y: float,r: float,c: int,k: float=0.5) -> void:
             var gg: int=int(minf(255,((prior>>8)&255)+cg*strength))
             var bb: int=int(minf(255,((prior>>16)&255)+cb*strength))
             light[i]=-16777216|(bb<<16)|(gg<<8)|rr
+
+## Local-space elliptical additive light (original explosion pool profile).
+func elliptical_glow(x: float,y: float,rx: float,ry: float,c: int,k: float) -> void:
+    if k<=0.004 or rx<1 or ry<0.5:
+        return
+    var box: Rect2i=_bounds(x-rx,y-ry,x+rx,y+ry)
+    for sy in range(box.position.y,box.end.y):
+        for sx in range(box.position.x,box.end.x):
+            var dx: float=(from_x(sx+0.5,sy+0.5)-x)/rx
+            var dy: float=(from_y(sx+0.5,sy+0.5)-y)/ry
+            var d: float=dx*dx+dy*dy
+            if d<1:
+                var f: float=1-sqrt(d)
+                add(sx,sy,c,f*f*k)
 
 func rgba_bytes(is_light: bool=false) -> PackedByteArray:
     # PackedInt32Array.to_byte_array is an engine-native bulk conversion.
@@ -306,6 +403,21 @@ func disc(cx: float,cy: float,r: float,c: Variant,a: Variant) -> void:
     else:
         _radial(cx,cy,r,r,c,a,true)
 
+## Shared radial alpha profile: a*(1-d*d*falloff). No per-pixel Callable.
+func disc_profile(cx: float,cy: float,r: float,c: int,a: float,falloff: float=1.0) -> void:
+    if r<0.5:
+        blend(cx,cy,c,a)
+        return
+    var b: Rect2i=_bounds(cx-r,cy-r,cx+r,cy+r)
+    for sy in range(b.position.y,b.end.y):
+        for sx in range(b.position.x,b.end.x):
+            var dx: float=from_x(sx+0.5,sy+0.5)-cx
+            var dy: float=from_y(sx+0.5,sy+0.5)-cy
+            var d2: float=dx*dx+dy*dy
+            if d2<=r*r:
+                var d: float=sqrt(d2)/r
+                blend_px(sx,sy,c,a*(1-d*d*falloff))
+
 func ellipse(cx: float,cy: float,rx: float,ry: float,c: Variant,a: Variant=1.0) -> void:
     if c is Callable or a is Callable:
         _ellipse_callback(cx,cy,rx,ry,c,a)
@@ -326,6 +438,50 @@ func ring(cx: float,cy: float,r: float,w: float,c: Variant,a: Variant=1.0) -> vo
         _ring_callback(cx,cy,r,w,c,a)
         return
     _radial(cx,cy,r,r,c,a,false,maxf(0.0,r-w))
+
+## Parameterized annular raster shared by hard Color rings and soft Light domes.
+## scan_* offsets define the transformed scan AABB only; inverse-mapped samples
+## are deliberately not clipped back to the local rectangle.
+## radial_mode 0 is [max(0,r-w),r], 1 is abs(distance-r)<w; target 0 is Color,
+## 1 is Light; falloff 0 is constant, 1 is quadratic; angle_mask 1 rejects
+## exactly when sin(atan2(dy,dx))>0.
+func annular(cx: float,cy: float,r: float,w: float,c: int,amount: float,radial_mode: int,target: int,falloff_mode: int,angle_mask: int,scan_x0: float,scan_y0: float,scan_x1: float,scan_y1: float) -> void:
+    if not is_finite(cx) or not is_finite(cy) or not is_finite(r) or not is_finite(w) or not is_finite(amount) or not is_finite(scan_x0) or not is_finite(scan_y0) or not is_finite(scan_x1) or not is_finite(scan_y1):
+        return
+    if absf(cx)>16384.0 or absf(cy)>16384.0 or r<=0.0 or r>1024.0 or w<=0.0 or w>1024.0 or amount<0.0 or amount>8.0:
+        return
+    if radial_mode<0 or radial_mode>1 or target<0 or target>1 or falloff_mode<0 or falloff_mode>1 or angle_mask<0 or angle_mask>1:
+        return
+    if absf(scan_x0)>16384.0 or absf(scan_y0)>16384.0 or absf(scan_x1)>16384.0 or absf(scan_y1)>16384.0 or scan_x0>=scan_x1 or scan_y0>=scan_y1 or amount<=0.0:
+        return
+    var box: Rect2i=_bounds(cx+scan_x0,cy+scan_y0,cx+scan_x1,cy+scan_y1)
+    var inner: float=maxf(0.0,r-w)
+    for sy in range(box.position.y,box.end.y):
+        for sx in range(box.position.x,box.end.x):
+            var dx: float=from_x(sx+0.5,sy+0.5)-cx
+            var dy: float=from_y(sx+0.5,sy+0.5)-cy
+            var d: float=0.0
+            if radial_mode==0:
+                var d2: float=dx*dx+dy*dy
+                if d2>r*r or d2<inner*inner:
+                    continue
+                if falloff_mode==1:
+                    d=(r-sqrt(d2))/w
+            else:
+                d=absf(MATH.hypot(dx,dy)-r)/w
+                if d>=1.0:
+                    continue
+            # Keep the original sin(atan2(dy,dx)) predicate, including JS signed-zero branch cuts.
+            if angle_mask==1 and MATH.js_sin(MATH.js_atan2(dy,dx))>0.0:
+                continue
+            var strength: float=amount
+            if falloff_mode==1:
+                var f: float=1.0-d
+                strength=f*f*amount
+            if target==0:
+                put(sx,sy,c,strength)
+            else:
+                add(sx,sy,c,strength)
 
 func rect(x: float,y: float,w: float,h: float,c: int,a: float=1.0) -> void:
     if sn==0.0:

@@ -33,14 +33,20 @@ var rng
 var ground: Callable
 var sparks: Array = []
 var capacity: int = 512
+## Diagnostics: peak live particles and attempted spawns rejected only by capacity.
+## These counters do not consume RNG or alter the simulation lifecycle.
+var peak_count: int = 0
+var capacity_drops: int = 0
 var haze: int=0
 var on_land: Callable
 var fire_ramp: Array
 var smoke_ramp: Array
 var hot: Array
 
-func _init(seed_value: int=1, ground_fn: Callable=Callable(), ramp: Array=[]) -> void:
-    rng=RNG.new(seed_value)
+func _init(seed_value: int=1, ground_fn: Callable=Callable(), ramp: Array=[], rng_override: Variant=null) -> void:
+    # Some original effects intentionally share one RNG between their choreography
+    # and particle births. Preserve that interleaving instead of silently forking it.
+    rng=rng_override if rng_override!=null else RNG.new(seed_value)
     ground=ground_fn
     var source: Array = ramp if not ramp.is_empty() else ["#fff3a6","#ffe26b","#ff8a2a","#f2561d"]
     sparks=PAL.fit(source,source.size())
@@ -55,9 +61,13 @@ func spawn(kind: int,x: float,y: float,vx: float,vy: float,life: float,col: int=
     if kind<0 or kind>11:
         push_error("Particle kind not ported: "+str(kind))
         return false
-    if list.size()>=capacity or life<=0.0:
+    if life<=0.0:
+        return false
+    if list.size()>=capacity:
+        capacity_drops+=1
         return false
     list.append({"k":kind,"x":x,"y":y,"vx":vx,"vy":vy,"life":life,"max":life,"col":col,"size":size,"seed":rng.next()*100.0,"delay":delay,"flag":flag})
+    peak_count=maxi(peak_count,list.size())
     return true
 
 func advance(dt: float) -> void:

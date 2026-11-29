@@ -1,5 +1,13 @@
 # PROJECT N LAB — архитектура и состояние интеграции
 
+## Интеграционный кандидат Native PixelFX
+
+Ветка `integration/unified-native-pixelfx` объединяет Unified checkpoint `5b83fb5` и Native `40a767c`. Единственный основной launcher сохраняет шесть модулей; D / Native PixelFX открывает существующую сцену предпросмотра с семью эффектами из Native Registry. Native Composer и Workshop Composer используют общий Painter/Batch, Original остаётся отдельным совместимым исполнительным путём. Новые Native-эффекты не владеют состоянием Combat. Общий C++ модуль регистрирует PixelFXRaster, PixelFXBodyRaster, PixelFXAuraRaster и PixelFXOriginal (с QuickJS).
+
+Native Batch сохраняет отслеживание границ Unified и учитывает новые цветовые команды, включая deferred groups и fallback; добавлен тест покрытия всех цветовых opcodes. Не утверждать прохождение тестов или отсутствие регрессий до проверки именно объединённого SHA. Предыдущие доказательства ниже относятся к прежнему Unified checkpoint. Aura 0.28 и Project-N не входят в интеграцию.
+
+Backlog: отдельно проверить точность границ legacy ускоренного lightning при cropped Character VFX; не изменять его ранее проверенный путь в рамках слияния. Производительность сложных Native-эффектов и художественная приёмка остаются отдельными критериями.
+
 - **Актуальность:** 29 ноября 2026 года
 - **Рабочая ветка:** `local/project-n-lab`
 - **Последний implementation SHA:** `968745b0dc99741e2225166e6fc1e897d7a5d10e`

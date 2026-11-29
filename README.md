@@ -2,7 +2,7 @@
 
 `pixelfxGadot` is the single production platform for Project N's character, motion, combat, VFX and environment R&D. It is one Godot project with one main runtime and six functional modules — not a collection of independent engines.
 
-**Current integration branch:** `local/project-n-lab`
+**Integration candidate:** `integration/unified-native-pixelfx` (Unified `5b83fb5` + Native `40a767c`)
 
 **Current source snapshot and verified CI:** see [the architecture status](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md)
 
@@ -56,6 +56,8 @@ Key constraints:
 - Project-N is a separate game consumer. Its current 120 Hz loop is not interchangeable with LAB's 60 Hz simulation. Do not import this working branch directly into the game.
 
 ## PixelFX paths
+
+The Native registry exposes seven authored effects through the existing LAB launcher (additional tools → D / Native PixelFX). The preview uses the shared Native Composer, Runtime and Painter with selectable effects, optional C++ backend, replay, mirror and background controls. The original runtime and the existing VFX Workshop remain independent callers of the shared raster technology. See [Native API](docs/NATIVE.md) for source coverage; standalone Native verification does not automatically qualify the combined LAB.
 
 Original PixelFX remains upstream source code in `original/pixelfx` at the pinned submodule revision. Its host adapter is `tools/original_api.mjs` + `native_cpp/original.hpp` + `godot/addons/pixelfx/original_runtime.gd`. Native PixelFX and Composer live under `godot/addons/pixelfx/` and `native_cpp/`.
 

@@ -35,6 +35,42 @@ static func ping_pong(x: float) -> float:
 static func distance(x0: float,y0: float,x1: float,y1: float) -> float:
     return sqrt(pow(x1-x0,2)+pow(y1-y0,2))
 
+static func hypot(x: float,y: float) -> float:
+    var ax: float=absf(x)
+    var ay: float=absf(y)
+    var hi: float=maxf(ax,ay)
+    if hi==0.0:
+        return 0.0
+    var lo: float=minf(ax,ay)
+    var ratio: float=lo/hi
+    return hi*sqrt(1.0+ratio*ratio)
+
+## ECMAScript-compatible branch-cut behavior for the annular angle mask.
+## JS requires sin(atan2(-0, -x)) to remain slightly negative; Godot's
+## GDScript math path currently collapses this branch-cut result to zero.
+static func is_negative_zero(value: float) -> bool:
+    if value!=0.0:
+        return false
+    var bytes:=PackedByteArray()
+    bytes.resize(8)
+    bytes.encode_double(0,value)
+    return (bytes[7]&0x80)!=0
+
+static func js_atan2(y: float,x: float) -> float:
+    if y==0.0:
+        var negative_y: bool=is_negative_zero(y)
+        if x<0.0 or (x==0.0 and is_negative_zero(x)):
+            return -PI if negative_y else PI
+        return y
+    return atan2(y,x)
+
+static func js_sin(angle: float) -> float:
+    if angle==PI:
+        return 1.2246467991473532e-16
+    if angle==-PI:
+        return -1.2246467991473532e-16
+    return sin(angle)
+
 static func angle_to(x0: float,y0: float,x1: float,y1: float) -> float:
     return atan2(y1-y0,x1-x0)
 
