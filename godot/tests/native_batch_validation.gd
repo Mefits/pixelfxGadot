@@ -585,50 +585,50 @@ func _annular_parity(cpp: bool) -> int:
 		var scalar_pixel: int=signed_scalar.color[16*32+9]&0xffffffff
 		var actual_pixel: int=signed_actual.color[16*32+9]&0xffffffff
 		var expected_signed_rejections: int=0 if cpp else 1
-			var signed_branch_mismatch: bool=(
-				(negative_zero and (
-					not MATH.is_negative_zero(signed_zero_component)
-					or not signed_dy_negative_zero
-					or signed_angle>=0.0
-					or signed_sine>=0.0
-					or left_pixel!=0xffffffff
-				))
-				or (not negative_zero and (
-					MATH.is_negative_zero(signed_zero_component)
-					or signed_dy_negative_zero
-					or signed_angle<=0.0
-					or signed_sine<=0.0
-					or left_pixel==0xffffffff
-				))
+		var signed_branch_mismatch: bool=(
+			(negative_zero and (
+				not MATH.is_negative_zero(signed_zero_component)
+				or not signed_dy_negative_zero
+				or signed_angle>=0.0
+				or signed_sine>=0.0
+				or left_pixel!=0xffffffff
+			))
+			or (not negative_zero and (
+				MATH.is_negative_zero(signed_zero_component)
+				or signed_dy_negative_zero
+				or signed_angle<=0.0
+				or signed_sine<=0.0
+				or left_pixel==0xffffffff
+			))
+		)
+		var signed_parity_mismatch: bool=(
+			signed_scalar.color!=signed_expected.color
+			or signed_scalar.light!=signed_expected.light
+			or signed_actual.color!=signed_expected.color
+			or signed_actual.light!=signed_expected.light
+			or signed_batch.annular_commands!=1
+			or signed_batch.rejected_calls!=expected_signed_rejections
+			or (cpp and signed_batch.accelerated_calls!=1)
+		)
+		if signed_branch_mismatch or signed_parity_mismatch:
+			var signed_details: String=(
+				"negative_zero="+str(negative_zero)
+				+" component="+str(signed_zero_component)
+				+" component_negzero="+str(MATH.is_negative_zero(signed_zero_component))
+				+" component_angle="+str(component_angle)
+				+" component_sin="+str(component_sine)
+				+" dx="+str(signed_dx)
+				+" dy="+str(signed_dy)
+				+" dy_negzero="+str(signed_dy_negative_zero)
+				+" angle="+str(signed_angle)
+				+" sin="+str(signed_sine)
+				+" expected="+str(left_pixel)
+				+" scalar="+str(scalar_pixel)
+				+" actual="+str(actual_pixel)
+				+" rejects="+str(signed_batch.rejected_calls)
+				+" accelerated="+str(signed_batch.accelerated_calls)
 			)
-			var signed_parity_mismatch: bool=(
-				signed_scalar.color!=signed_expected.color
-				or signed_scalar.light!=signed_expected.light
-				or signed_actual.color!=signed_expected.color
-				or signed_actual.light!=signed_expected.light
-				or signed_batch.annular_commands!=1
-				or signed_batch.rejected_calls!=expected_signed_rejections
-				or (cpp and signed_batch.accelerated_calls!=1)
-			)
-			if signed_branch_mismatch or signed_parity_mismatch:
-				var signed_details: String=(
-					"negative_zero="+str(negative_zero)
-					+" component="+str(signed_zero_component)
-					+" component_negzero="+str(MATH.is_negative_zero(signed_zero_component))
-					+" component_angle="+str(component_angle)
-					+" component_sin="+str(component_sine)
-					+" dx="+str(signed_dx)
-					+" dy="+str(signed_dy)
-					+" dy_negzero="+str(signed_dy_negative_zero)
-					+" angle="+str(signed_angle)
-					+" sin="+str(signed_sine)
-					+" expected="+str(left_pixel)
-					+" scalar="+str(scalar_pixel)
-					+" actual="+str(actual_pixel)
-					+" rejects="+str(signed_batch.rejected_calls)
-					+" accelerated="+str(signed_batch.accelerated_calls)
-				)
-				push_error("Annular shockwave signed-zero atan2 branch-cut parity failed "+signed_details)
+			push_error("Annular shockwave signed-zero atan2 branch-cut parity failed "+signed_details)
 			failures+=1
 	var axis_negative_bytes:=PackedByteArray()
 	axis_negative_bytes.resize(8)
