@@ -296,21 +296,21 @@ func _direct_batch_ordering(cpp: bool) -> int:
 	# flush at direct/deferred interleaving boundaries.
 	painter.clear()
 	recorder=batch.begin(painter)
-		recorder.dot(3,3,0x7f2040ff,1.0)
+	recorder.dot(3,3,0x7f2040ff,1.0)
 	batch.finish()
-		painter.put(3,3,0x7fff4020,1.0)
+	painter.put(3,3,0x7fff4020,1.0)
 	batch.flush()
-		if painter.color[pixel_index]!=0x7f2040ff:
+	if painter.color[pixel_index]!=0x7f2040ff:
 		push_error("Deferred Batch no longer preserves its documented pending-until-flush behavior")
 		failures+=1
 	# Direct Painter then Batch then flush: the later Batch write must be last.
 	painter.clear()
-		painter.put(3,3,0x7fff4020,1.0)
+	painter.put(3,3,0x7fff4020,1.0)
 	recorder=batch.begin(painter)
-		recorder.dot(3,3,0x7f2040ff,1.0)
+	recorder.dot(3,3,0x7f2040ff,1.0)
 	batch.finish()
 	batch.flush()
-		if painter.color[pixel_index]!=0x7f2040ff:
+	if painter.color[pixel_index]!=0x7f2040ff:
 		push_error("Flushed Batch command was reordered before an earlier direct Painter write")
 		failures+=1
 	if cpp:
@@ -459,10 +459,12 @@ func _annular_variant_oracle(p,cx: float,cy: float,r: float,w: float,c: int,amou
 				return
 			if falloff_mode==1:
 				d=(r-sqrt(d2))/w
-		else:
+		elif radial_mode==1:
 			d=absf(MATH.hypot(dx,dy)-r)/w
 			if d>=1.0:
 				return
+		else:
+			return
 		if angle_mask==1 and sin(atan2(dy,dx))>0.0:
 			return
 		var strength: float=amount

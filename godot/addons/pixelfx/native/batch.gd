@@ -116,17 +116,17 @@ func _valid_commands(cmd: PackedFloat64Array) -> bool:
 		else:
 			if cmd[i+5]<0 or cmd[i+5]>4294967295.0 or floor(cmd[i+5])!=cmd[i+5]:
 				return false
-				if op<=2 and (cmd[i+6]<0.0 or cmd[i+6]>8.0):
+			if op<=2 and (cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-				if op>=3 and op<=5 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
+			if op>=3 and op<=5 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-				if op==6 and (cmd[i+6]<0 or cmd[i+6]>1024 or cmd[i+7]<0.0 or cmd[i+7]>8.0):
+			if op==6 and (cmd[i+6]<0 or cmd[i+6]>1024 or cmd[i+7]<0.0 or cmd[i+7]>8.0):
 				return false
-				if op==7 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
+			if op==7 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-				if op==9 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
+			if op==9 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
-				if op==10 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
+			if op==10 and (cmd[i+3]<0 or cmd[i+3]>1024 or cmd[i+4]<0 or cmd[i+4]>1024 or cmd[i+6]<0.0 or cmd[i+6]>8.0):
 				return false
 			if op==14 and (cmd[i+3]<1 or cmd[i+3]>1024 or cmd[i+4]<0.5 or cmd[i+4]>1024 or cmd[i+6]<0 or cmd[i+6]>8 or cmd[i+7]!=0):
 				return false
