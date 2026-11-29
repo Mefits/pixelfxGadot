@@ -1,6 +1,6 @@
 // Host adapter only. All effect, rig, actor and act logic stays in the locked upstream.
 export function installOriginalAPI(core, modules){
- const sessions=new Map();let next=1;
+ const sessions=new Map();let next=1,batchFrame=null;
  // Optional host fast paths. Callback-based shapes always keep original JS.
  const proto=core.Painter.prototype;
  const native=globalThis.__pfxNativePrimitive;
@@ -68,6 +68,15 @@ export function installOriginalAPI(core, modules){
     }
     inst.draw(f,'front');
    }else inst.draw(f,layer||undefined);
+   const out=new Uint32Array(w*h*2);out.set(f.color);out.set(f.light,w*h);return out.buffer;
+  },
+  renderMany(ids,w,h,ox,oy,layer,color,light){
+   if(!Array.isArray(ids)||ids.length<1||ids.length>128)throw Error('Invalid Original batch size');
+   if(layer!==''&&layer!=='back'&&layer!=='front')throw Error('Invalid Original batch layer');
+   const drawSessions=ids.map(id=>{const s=session(id);if(s.mode!=='fx')throw Error('Original batch accepts FX instances only');return s;});
+   if(!batchFrame||batchFrame.w!==w||batchFrame.h!==h||batchFrame.ox!==ox||batchFrame.oy!==oy)batchFrame=core.createFrame(w,h,ox,oy);
+   const f=batchFrame;f.color.set(new Uint32Array(color));f.light.set(new Uint32Array(light));
+   for(const s of drawSessions)s.inst.draw(f,layer||undefined);
    const out=new Uint32Array(w*h*2);out.set(f.color);out.set(f.light,w*h);return out.buffer;
   }
  };

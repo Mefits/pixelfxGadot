@@ -74,6 +74,7 @@ protected:
         ClassDB::bind_method(D_METHOD("placement","handle","options_json"),&PixelFXOriginal::placement);
         ClassDB::bind_method(D_METHOD("state_json","handle"),&PixelFXOriginal::state_json);
         ClassDB::bind_method(D_METHOD("render","handle","width","height","ox","oy","layer","body","target","color","light","warmup"),&PixelFXOriginal::render,DEFVAL(false));
+        ClassDB::bind_method(D_METHOD("render_many","handles","width","height","ox","oy","layer","color","light","warmup"),&PixelFXOriginal::render_many,DEFVAL(false));
     }
 public:
     ~PixelFXOriginal(){close();}
@@ -126,6 +127,28 @@ public:
             size_t n=0;uint8_t* p=JS_GetArrayBuffer(ctx,&n,out);
             if(p&&n==bytes*2){std::memcpy(color.ptrw(),p,bytes);std::memcpy(light.ptrw(),p+bytes,bytes);a.append(color);a.append(light);}
             else error="Invalid original render buffer";
+        }
+        JS_FreeValue(ctx,out);return a;
+    }
+    Array render_many(PackedInt32Array handles,int w,int h,int ox,int oy,String layer,PackedInt32Array color,PackedInt32Array light,bool warmup=false){
+        if(!ctx||handles.is_empty()||handles.size()>128||w<=0||h<=0||w>2048||h>2048||int64_t(w)*h>1048576||color.size()!=int64_t(w)*h||light.size()!=color.size()){
+            error="Invalid Original batch request";return Array();
+        }
+        JSValue hs=JS_NewArray(ctx);
+        for(int i=0;i<handles.size();++i){
+            if(handles[i]<=0){JS_FreeValue(ctx,hs);error="Invalid Original batch handle";return Array();}
+            if(JS_SetPropertyUint32(ctx,hs,uint32_t(i),integer(handles[i]))<0){JS_FreeValue(ctx,hs);exception();return Array();}
+        }
+        size_t bytes=size_t(color.size())*4;
+        JSValue c=JS_NewArrayBufferCopy(ctx,reinterpret_cast<const uint8_t*>(color.ptr()),bytes);
+        JSValue l=JS_NewArrayBufferCopy(ctx,reinterpret_cast<const uint8_t*>(light.ptr()),bytes);
+        if(JS_IsException(c)||JS_IsException(l)){JS_FreeValue(ctx,hs);JS_FreeValue(ctx,c);JS_FreeValue(ctx,l);exception();return Array();}
+        JSValue out=call("renderMany",{hs,integer(w),integer(h),integer(ox),integer(oy),jsstr(layer),c,l},warmup?20:2);
+        Array a;
+        if(!JS_IsException(out)){
+            size_t n=0;uint8_t* p=JS_GetArrayBuffer(ctx,&n,out);
+            if(p&&n==bytes*2){std::memcpy(color.ptrw(),p,bytes);std::memcpy(light.ptrw(),p+bytes,bytes);a.append(color);a.append(light);}
+            else error="Invalid Original batch render buffer";
         }
         JS_FreeValue(ctx,out);return a;
     }

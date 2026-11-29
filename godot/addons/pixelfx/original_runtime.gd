@@ -87,6 +87,17 @@ func draw(h: int,p,layer: String="",body: bool=false,target: bool=true,warmup: b
     p.light=out[1]
     return true
 
+func draw_many(handles: PackedInt32Array,p,layer: String="front",warmup: bool=false) -> bool:
+    if backend==null or handles.is_empty() or not backend.has_method("render_many"):
+        return false
+    var out: Array=backend.render_many(handles,p.width,p.height,p.ox,p.oy,layer,p.color,p.light,warmup)
+    if out.size()!=2:
+        error=backend.last_error()
+        return false
+    p.color=out[0]
+    p.light=out[1]
+    return true
+
 ## Experimental, opt-in. The original JS Painter remains the default.
 func set_acceleration(enabled: bool) -> bool:
     return backend!=null and backend.set_acceleration(enabled)

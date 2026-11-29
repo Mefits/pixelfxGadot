@@ -162,6 +162,8 @@ func run()->void:
     var attack_fx_samples:Array=[]
     var stage_original_active_at_hit:int=0
     var stage_original_draw_calls_at_hit:int=0
+    var stage_original_batch_calls_at_hit:int=0
+    var stage_original_batch_effects_at_hit:int=0
     var stage_original_us_at_hit:int=0
     var stage_environment_us_at_hit:int=0
     var stage_original_error_at_hit:String=""
@@ -201,6 +203,8 @@ func run()->void:
                 if color!=0:hit_impact_pixels+=1
             stage_original_active_at_hit=scene.stage.original_active
             stage_original_draw_calls_at_hit=scene.stage.original_draw_calls
+            stage_original_batch_calls_at_hit=scene.stage.original_batch_calls
+            stage_original_batch_effects_at_hit=scene.stage.original_batch_effects
             stage_original_us_at_hit=scene.stage.original_us
             stage_environment_us_at_hit=scene.stage.environment_us
             stage_original_error_at_hit=scene.stage.original_error
@@ -208,14 +212,14 @@ func run()->void:
             front_surface_visible_at_hit=scene.stage.front_surface!=null and scene.stage.front_surface.visible
             scene.redraw()
             scene.redraw()
-            check(scene.stage.original_update_calls==0 and scene.stage.original_draw_calls==0 and scene.stage.original_present_calls==0,"same-tick redraw reuses Original PixelFX surfaces")
+            check(scene.stage.original_update_calls==0 and scene.stage.original_draw_calls==0 and scene.stage.original_present_calls==0 and scene.stage.original_batch_calls==0,"same-tick redraw reuses Original PixelFX surfaces")
             check(scene.stage.back_surface!=null,"Original back surface exists for visibility invalidation test")
             if scene.stage.back_surface!=null:
                 scene.stage.back_surface.show()
                 scene.redraw()
-                check(not scene.stage.back_surface.visible and scene.stage.front_surface.visible and scene.stage.original_present_calls==1,"Original surface visibility changes invalidate the cached composite")
+                check(not scene.stage.back_surface.visible and scene.stage.front_surface.visible and scene.stage.original_present_calls==1 and scene.stage.original_batch_calls==1,"Original surface visibility changes invalidate the cached composite")
                 scene.redraw()
-                check(scene.stage.original_update_calls==0 and scene.stage.original_draw_calls==0 and scene.stage.original_present_calls==0,"Original depth cache is reusable after visibility repair")
+                check(scene.stage.original_update_calls==0 and scene.stage.original_draw_calls==0 and scene.stage.original_present_calls==0 and scene.stage.original_batch_calls==0,"Original depth cache is reusable after visibility repair")
     check(saw_hand,"Aura fist follows the authoritative Unified cast geometry")
     check(saw_hit,"Aura preview receives the resolved Unified hit event")
     check(attack_presentation_samples.size()==24,"24-frame attack and hit performance sample")
@@ -243,6 +247,7 @@ func run()->void:
     if shield_layer_probe>0:scene.stage.original.destroy(shield_layer_probe)
     check(not back_surface_visible_at_hit and front_surface_visible_at_hit,"front-only hit effect uses the correct depth pass")
     check(stage_original_draw_calls_at_hit==stage_original_active_at_hit,"front-only Original hit renders once without an empty back pass")
+    check(stage_original_batch_calls_at_hit==1 and stage_original_batch_effects_at_hit==stage_original_active_at_hit,"single Original hit uses one shared buffer batch")
     await process_frame
     if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
     var require_viewport_capture:bool=OS.get_environment("PROJECT_N_LAB_REQUIRE_CAPTURE")=="1"
@@ -285,7 +290,10 @@ func run()->void:
     check(scene.stage.original_active>=2,"Original PixelFX creates separate effects for both resolved contacts")
     var trade_original_active:int=scene.stage.original_active
     var trade_original_draw_calls:int=scene.stage.original_draw_calls
+    var trade_original_batch_calls:int=scene.stage.original_batch_calls
+    var trade_original_batch_effects:int=scene.stage.original_batch_effects
     check(trade_original_draw_calls==scene.stage.original_active,"simultaneous front-only Original effects skip empty back passes")
+    check(trade_original_batch_calls==1 and trade_original_batch_effects==trade_original_active,"simultaneous Original effects share one front-buffer transfer")
     var trade_image:Image=scene.sprite.texture.get_image() if scene.sprite.texture!=null else null
     if trade_image!=null:check(trade_image.save_png(output.path_join("unified-character-vfx-trade.png"))==OK,"simultaneous Aura PNG capture")
     await process_frame
@@ -433,7 +441,7 @@ func run()->void:
     scene.world.restore(performance_snapshot)
     scene.redraw()
     check(scene.world.save()==performance_snapshot,"presentation sampling restores the exact Combat snapshot")
-    check(scene.stage.original_active==trade_original_active and scene.stage.original_draw_calls==trade_original_active,"StageFX rebuilds both Original effects after rollback")
+    check(scene.stage.original_active==trade_original_active and scene.stage.original_draw_calls==trade_original_active and scene.stage.original_batch_calls==1,"StageFX rebuilds both Original effects in one batch after rollback")
     check(scene.stage.front_surface.visible and not scene.stage.back_surface.visible,"Original depth surfaces restore the front-only state after rollback")
 
     # Execute an actual jump through the same world, not a synthetic actor edit.
@@ -474,7 +482,11 @@ func run()->void:
         "stage_original_available":scene.stage.original_available,
         "stage_original_active_at_hit":stage_original_active_at_hit,
         "stage_original_draw_calls_at_hit":stage_original_draw_calls_at_hit,
+        "stage_original_batch_calls_at_hit":stage_original_batch_calls_at_hit,
+        "stage_original_batch_effects_at_hit":stage_original_batch_effects_at_hit,
         "trade_original_draw_calls":trade_original_draw_calls,
+        "trade_original_batch_calls":trade_original_batch_calls,
+        "trade_original_batch_effects":trade_original_batch_effects,
         "performance_frames":total_samples.size(),
         "active_original_frames":original_samples.size(),
         "idle_frames":idle_presentation_samples.size(),

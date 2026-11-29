@@ -15,6 +15,7 @@ on:
       - 'native_cpp/body_tests/test.cpp'
       - 'godot/tests/aura_study_003.gd'
       - 'godot/tests/unified_character_vfx.gd'
+      - 'godot/tests/original_accel.gd'
       - 'godot/tests/creature_launcher.gd'
       - 'tools/build_original_runtime.mjs'
       - 'tools/original_api.mjs'
