@@ -1,7 +1,7 @@
 name: Optional C++ raster
 on:
   push:
-    branches: [main, feature/original-painter-fast, local/project-n-lab, feature/native-pixelfx-engine, integration/unified-native-pixelfx]
+    branches: [main, feature/original-painter-fast, local/project-n-lab, feature/native-pixelfx-engine, integration/unified-native-pixelfx, integration/aura-028-unified]
     paths:
       - 'native_cpp/**'
       - 'godot/addons/pixelfx/**'

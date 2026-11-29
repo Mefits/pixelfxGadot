@@ -1,7 +1,7 @@
 name: Native core fast check
 on:
   push:
-    branches: [main, feature/native-pixelfx-engine, integration/unified-native-pixelfx]
+    branches: [main, feature/native-pixelfx-engine, integration/unified-native-pixelfx, integration/aura-028-unified]
     paths:
       - 'godot/addons/pixelfx/**'
       - 'godot/tests/core.gd'

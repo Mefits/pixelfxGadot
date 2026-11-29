@@ -18,7 +18,7 @@ func _run() -> void:
         "R":"aura_study_003/scene","X":"character_vfx/scene",
         "E":"environment/lighting_demo","Q":"qa_preview/scene","A":"atlas_lab",
         "T":"walk_studio","P":"motionphysics_studio","H":"hybrid_studio",
-        "I":"physics_lab","L":"live_lightning","D":"crit_hit"
+        "I":"physics_lab","L":"live_lightning","D":"crit_hit","Z":"unified_010/ability_entry"
     }
     check(menu.routes.size()==expected.size() and menu.buttons.size()==6,"Six primary modules and all additional routes available")
     var primary:Array[String]=[]
@@ -202,6 +202,52 @@ func _run() -> void:
     await process_frame
     await process_frame
     check(current_scene.scene_file_path=="res://lab/main.tscn","Native Escape returns to main menu")
+    var aura_key:=InputEventKey.new()
+    aura_key.physical_keycode=KEY_Z
+    aura_key.pressed=true
+    current_scene._unhandled_input(aura_key)
+    await process_frame
+    await process_frame
+    check(current_scene.scene_file_path=="res://lab/unified_010/ability_entry.tscn","Z opens integrated Aura + Ability 0.28")
+    if current_scene.scene_file_path=="res://lab/unified_010/ability_entry.tscn":
+        var aura=current_scene
+        check(aura.ability_mode and aura.world.has_method("save") and aura.world.has_method("step"),"Aura 0.28 uses the existing Unified world")
+        check(aura.view.presenter.bank.size()>=19 and aura.view.presenter.compositor!=null,"Aura and ability VFX roles use Native PixelFX")
+        var manual_key:=InputEventKey.new()
+        manual_key.physical_keycode=KEY_M
+        manual_key.pressed=true
+        aura._unhandled_input(manual_key)
+        check(aura.manual_ability_mode,"M enables manual ability mode")
+        var select_key:=InputEventKey.new()
+        select_key.physical_keycode=KEY_3
+        select_key.pressed=true
+        aura._unhandled_input(select_key)
+        check(aura.selected_ability[0]=="impact_dash","1–7 selects P1 ability")
+        var select_p2:=InputEventKey.new()
+        select_p2.physical_keycode=KEY_5
+        select_p2.shift_pressed=true
+        select_p2.pressed=true
+        aura._unhandled_input(select_p2)
+        check(aura.selected_ability[1]=="beam_lance","Shift+1–7 selects P2 ability")
+        var vfx_key:=InputEventKey.new()
+        vfx_key.physical_keycode=KEY_V
+        vfx_key.pressed=true
+        aura._unhandled_input(vfx_key)
+        check(not aura.view.ability_vfx_enabled,"V toggles ability VFX")
+        var reaction_key:=InputEventKey.new()
+        reaction_key.physical_keycode=KEY_B
+        reaction_key.pressed=true
+        aura._unhandled_input(reaction_key)
+        check(not aura.view.ability_reaction_enabled,"B toggles Impact Landing")
+        var aura_escape:=InputEventKey.new()
+        aura_escape.physical_keycode=KEY_ESCAPE
+        aura_escape.pressed=true
+        aura._unhandled_input(aura_escape)
+    else:
+        change_scene_to_file("res://lab/main.tscn")
+    await process_frame
+    await process_frame
+    check(current_scene.scene_file_path=="res://lab/main.tscn","Aura + Ability Escape returns to main menu")
     var atlas_key:=InputEventKey.new()
     atlas_key.physical_keycode=KEY_A
     atlas_key.pressed=true

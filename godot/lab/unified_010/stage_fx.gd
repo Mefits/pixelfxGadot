@@ -17,6 +17,7 @@ extends RefCounted
 const Arena = preload("res://lab/environment/cosmic_ruins.tscn")
 const Original = preload("res://addons/pixelfx/original_runtime.gd")
 const Surface = preload("res://addons/pixelfx/native/surface.gd")
+const AbilityProfiles = preload("res://lab/ability_study_001/profiles.gd")
 const BASE = Vector2(640.,360.)
 const BASE_FLOOR: float = 330.
 const HZ: float = 60.
@@ -28,6 +29,7 @@ const BLOCK_PALETTE = ["#102344","#24558a","#438cb8","#68bce8","#addefb","#e1f5f
 
 var environment_enabled: bool = false
 var original_enabled: bool = false
+var composer_fist_enabled: bool = false
 var original_available: bool = false
 var original_acceleration_enabled: bool = false
 var original_error: String = ""
@@ -199,6 +201,10 @@ func _contacts(w) -> Array:
             else:fi=-1
             continue
         if age<0:continue
+        # Aura 0.28 owns its fist and seven authored ability event roles through
+        # the shared Composer. Keep Original StageFX for every other combat move.
+        var attack:String=str(ev.get("attack",""))
+        if (composer_fist_enabled and attack=="avatar_fist") or AbilityProfiles.has_action(attack):continue
         var point: Vector2 = Vector2(ev.get("point",Vector2.ZERO))
         var normal: Vector2=Vector2(ev.get("normal",Vector2(1. if int(ev.get("attacker",-1))==0 else -1.,0.)))
         # Contacts are authoritative over the duplicate fist journal. Dedup by

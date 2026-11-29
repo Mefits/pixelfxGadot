@@ -205,7 +205,7 @@ func composite(out:Image,painter)->void:
 ## Call after camera(), before the body loop, then draw_pass behind, raster
 ## each fighter into the existing canvas, and draw_pass front. No second world
 ## or composite background is created. When decorate=false only geometry runs.
-func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,decorate:bool=true)->bool:
+func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,decorate:bool=true,pose_overrides:Array=[])->bool:
     last_error=""
     world_tick=-1
     if not ready:
@@ -214,7 +214,9 @@ func begin_world(w,camera_mid:float,density:int,canvas_height:int,floor_px:int,d
     configure_camera(camera_mid,density,canvas_height,floor_px)
     bridge.reset_metrics()
     var stamp:int=Time.get_ticks_usec()
-    fighter_frames=[bridge.combat(w,0,player_profile),bridge.combat(w,1,target_profile)]
+    var override_a:Dictionary=pose_overrides[0] if pose_overrides.size()>0 and typeof(pose_overrides[0])==TYPE_DICTIONARY else {}
+    var override_b:Dictionary=pose_overrides[1] if pose_overrides.size()>1 and typeof(pose_overrides[1])==TYPE_DICTIONARY else {}
+    fighter_frames=[bridge.combat(w,0,player_profile,override_a),bridge.combat(w,1,target_profile,override_b)]
     bridge_us=Time.get_ticks_usec()-stamp
     if fighter_frames[0].is_empty() or fighter_frames[1].is_empty():
         last_error="combat bridge"

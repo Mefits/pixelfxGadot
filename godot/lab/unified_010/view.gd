@@ -10,6 +10,7 @@ const Drive=preload("res://lab/motion_stylization/acceleration_signal.gd")
 const Shape=preload("res://lab/motion_stylization/directional_shape.gd")
 const CharacterView=preload("res://lab/character_vfx/view.gd")
 const CharacterBridge=preload("res://lab/character_vfx/bridge.gd")
+const Presenter=preload("res://lab/aura_study_003/presentation.gd")
 const SCALE:int=3
 const WIDTH:int=792
 const HEIGHT:int=360
@@ -38,6 +39,11 @@ var character_ready:bool=false
 var character_enabled:bool=false
 var character_decorate:bool=true
 var character_active:bool=false
+var presenter=Presenter.new()
+var composer_fist_enabled:bool=false
+var ability_vfx_enabled:bool=true
+var ability_reaction_enabled:bool=true
+var last_presentation_tick:int=-1
 var transparent_stage:bool=false
 var body_us:int=0
 var fx_us:int=0
@@ -56,6 +62,10 @@ func _init():
 func reset()->void:
     _spatial_images=[{},{}]
     if character_ready:character_view.reset()
+    presenter.reset()
+    ability_vfx_enabled=true
+    ability_reaction_enabled=true
+    last_presentation_tick=-1
     character_active=false
     camera_mid=0.
     camera_initialized=false
@@ -64,6 +74,94 @@ func reset()->void:
         d.reset()
         d.onset_level=.35
     smear_count=0
+
+func update_presentation(w)->void:
+    # Keep Aura/ability raster density aligned with the same dynamic camera
+    # zoom and floor used by the Unified Character renderer.
+    presenter.configure_canvas(art_width,art_height,density,float(floor_px)/float(density))
+    presenter.update(w,ability_reaction_enabled)
+    last_presentation_tick=int(w.tick)
+
+func save_presentation()->PackedByteArray:
+    var drive_state:Array=[]
+    for drive in drives:
+        drive_state.append({
+            "tick":drive.tick,"key":drive.key,"anchor":drive.anchor,"phase":drive.phase,
+            "prior":drive.prior,"prior_world":drive.prior_world,"velocity":drive.velocity,
+            "acceleration":drive.acceleration,"score":drive.score,"strength":drive.strength,
+            "sensitivity":drive.sensitivity,"onset_level":drive.onset_level,
+            "onset_tick":drive.onset_tick,"onset_world":drive.onset_world,
+            "path":drive.path.duplicate(),"direction":drive.direction,"displacement":drive.displacement
+        })
+    return var_to_bytes({
+        "version":5,"vfx_enabled":ability_vfx_enabled,"reaction_enabled":ability_reaction_enabled,
+        "presenter":presenter.save(),"drives":drive_state,
+        "camera_mid":camera_mid,"camera_initialized":camera_initialized,"camera_zoomed":camera_zoomed,
+        "extended":extended,"enabled":enabled,"character_enabled":character_enabled,
+        "character_decorate":character_decorate,"stylized":stylized,"transparent_stage":transparent_stage,
+        "density":density,"canvas_height":canvas_height,"floor_px":floor_px,
+        "art_width":art_width,"art_height":art_height
+    })
+
+func restore_presentation(bytes:PackedByteArray)->bool:
+    var value=bytes_to_var(bytes)
+    if typeof(value)!=TYPE_DICTIONARY:return false
+    var state:Dictionary=value
+    if int(state.get("version",-1))!=5:return false
+    if not presenter.restore(state.get("presenter",PackedByteArray())):return false
+    ability_vfx_enabled=bool(state.get("vfx_enabled",true))
+    ability_reaction_enabled=bool(state.get("reaction_enabled",true))
+    var drive_state:Array=state.get("drives",[])
+    if drive_state.size()!=drives.size():return false
+    for i in drives.size():
+        var d:Dictionary=drive_state[i]
+        var drive=drives[i]
+        drive.tick=int(d.get("tick",-1))
+        drive.key=str(d.get("key",""))
+        drive.anchor=str(d.get("anchor",""))
+        drive.phase=bool(d.get("phase",false))
+        drive.prior=d.get("prior",Vector2.ZERO)
+        drive.prior_world=d.get("prior_world",Vector2.ZERO)
+        drive.velocity=d.get("velocity",Vector2.ZERO)
+        drive.acceleration=float(d.get("acceleration",0.0))
+        drive.score=float(d.get("score",0.0))
+        drive.strength=float(d.get("strength",1.0))
+        drive.sensitivity=float(d.get("sensitivity",1.0))
+        drive.onset_level=float(d.get("onset_level",.35))
+        drive.onset_tick=int(d.get("onset_tick",-1))
+        drive.onset_world=d.get("onset_world",Vector2.ZERO)
+        drive.path=d.get("path",PackedVector2Array())
+        drive.direction=d.get("direction",Vector2.RIGHT)
+        drive.displacement=d.get("displacement",Vector2.ZERO)
+    camera_mid=float(state.get("camera_mid",camera_mid))
+    camera_initialized=bool(state.get("camera_initialized",camera_initialized))
+    camera_zoomed=bool(state.get("camera_zoomed",camera_zoomed))
+    extended=bool(state.get("extended",extended))
+    enabled=bool(state.get("enabled",enabled))
+    character_enabled=bool(state.get("character_enabled",character_enabled))
+    character_decorate=bool(state.get("character_decorate",character_decorate))
+    stylized=bool(state.get("stylized",stylized))
+    transparent_stage=bool(state.get("transparent_stage",transparent_stage))
+    density=int(state.get("density",density))
+    canvas_height=int(state.get("canvas_height",canvas_height))
+    floor_px=int(state.get("floor_px",floor_px))
+    _set_art_size(int(state.get("art_width",art_width)),int(state.get("art_height",art_height)))
+    presenter.configure_canvas(art_width,art_height,density,float(floor_px)/float(density))
+    last_presentation_tick=presenter.last_tick
+    return true
+
+func _set_art_size(width:int,height:int)->void:
+    if width==art_width and height==art_height:return
+    art_width=width
+    art_height=height
+    ink=Painter.new(art_width,art_height)
+    for hand in hands:
+        hand.seed=Painter.new(art_width,art_height)
+        hand.detail=Painter.new(art_width,art_height)
+        hand.impact=Painter.new(art_width,art_height)
+
+func reaction_phase(slot:int)->String:
+    return presenter.reaction_phase(slot)
 
 func update_motion_fx(w)->void:
     for i in 2:
@@ -132,14 +230,8 @@ func camera(w)->void:
     floor_px=(floor_px/density)*density
     var aw:int=WIDTH/density
     var ah:int=canvas_height/density
-    if aw!=art_width or ah!=art_height:
-        art_width=aw
-        art_height=ah
-        ink=Painter.new(aw,ah)
-        for hand in hands:
-            hand.seed=Painter.new(aw,ah)
-            hand.detail=Painter.new(aw,ah)
-            hand.impact=Painter.new(aw,ah)
+    _set_art_size(aw,ah)
+    presenter.configure_canvas(aw,ah,density,float(floor_px)/float(density))
     var target_mid:float=(w.root_x(0)+w.root_x(1))*.5
     if not camera_initialized:
         camera_mid=target_mid
@@ -191,6 +283,11 @@ func render(w,update_camera:bool=true)->Image:
     update_motion_fx(w)
     var start:int=Time.get_ticks_usec()
     if update_camera:camera(w)
+    update_presentation(w)
+    var pose_overrides:Array=[{},{}]
+    for i in 2:
+        var reaction:Dictionary=presenter.reaction_for(w,i,w.players[i].final_pose)
+        if not reaction.is_empty():pose_overrides[i]=reaction.pose
     var out:=Image.create(WIDTH,canvas_height,false,Image.FORMAT_RGBA8)
     if not transparent_stage:
         out.fill(Color("#24313d"))
@@ -200,14 +297,14 @@ func render(w,update_camera:bool=true)->Image:
     if character_enabled:
         if not character_ready:character_ready=character_view.setup()
         if not character_ready:return null
-        character_active=character_view.begin_world(w,camera_mid,density,canvas_height,floor_px,enabled and character_decorate)
+        character_active=character_view.begin_world(w,camera_mid,density,canvas_height,floor_px,enabled and character_decorate,pose_overrides)
         if not character_active:return null
         character_view.draw_pass(out,"behind_body")
     var aura_total_us:int=0
     for i in 2:
         # The same Combat state, camera and Aura compositor own both paths.
         # Preserve the established smear geometry on its specific authored frames.
-        var use_smear:bool=enabled and stylized and drives[i].phase and drives[i].onset_tick>=0 and drives[i].score>.005 and w.presentation_phase(i)=="NORMAL" and not w.spatial_active(i)
+        var use_smear:bool=enabled and stylized and drives[i].phase and drives[i].onset_tick>=0 and drives[i].score>.005 and w.presentation_phase(i)=="NORMAL" and not w.spatial_active(i) and not w.uses_down_geometry(i)
         if character_active and not use_smear:
             var rendered:Dictionary=character_view.fighter_raster(i,raster)
             if rendered.is_empty():return null
@@ -216,7 +313,7 @@ func render(w,update_camera:bool=true)->Image:
             out.blend_rect(character_image,Rect2i(Vector2i.ZERO,character_image.get_size()),character_pos)
             if enabled:
                 var aura_start:int=Time.get_ticks_usec()
-                var aura_image:Image=render_fighter_aura(out,w,i,character_image,character_pos,bool(rendered.get("winged",false)))
+                var aura_image:Image=render_fighter_aura(out,w,i,character_image,character_pos,bool(rendered.get("winged",false)),not ability_vfx_enabled or not composer_fist_enabled)
                 if aura_image==null:return null
                 out=aura_image
                 aura_total_us+=Time.get_ticks_usec()-aura_start
@@ -233,8 +330,13 @@ func render(w,update_camera:bool=true)->Image:
                 rr.evaluate(pose)
                 parts=body.make(rr.points,pose.angles,rr.rotations.head)
             else:
-                parts=body.make(p.rig.points,p.final_pose.angles,p.rig.rotations.head)
-            if enabled and stylized and w.presentation_phase(i)=="NORMAL" and not spatial:
+                var reaction:Dictionary=presenter.reaction_for(w,i,p.final_pose)
+                if not reaction.is_empty():
+                    var rr=reaction.rig
+                    parts=body.make(rr.points,reaction.pose.angles,rr.rotations.head)
+                else:
+                    parts=body.make(p.rig.points,p.final_pose.angles,p.rig.rotations.head)
+            if enabled and stylized and w.presentation_phase(i)=="NORMAL" and not spatial and not w.uses_down_geometry(i):
                 parts=shapes[i].build(parts,drives[i],true,1.85)
                 if shapes[i].changed:smear_count+=1
             if not spatial:
@@ -262,7 +364,7 @@ func render(w,update_camera:bool=true)->Image:
             out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)
             if enabled:
                 var aura_start:int=Time.get_ticks_usec()
-                var aura_image:Image=render_fighter_aura(out,w,i,im,pos,false)
+                var aura_image:Image=render_fighter_aura(out,w,i,im,pos,false,not ability_vfx_enabled or not composer_fist_enabled)
                 if aura_image==null:return null
                 out=aura_image
                 aura_total_us+=Time.get_ticks_usec()-aura_start
@@ -300,7 +402,7 @@ func render(w,update_camera:bool=true)->Image:
             var ev:Dictionary=w.contacts[k]
             # Avatar-fist impacts are now rendered by Aura 003 above. Keep the
             # legacy accent only for other authored attacks to avoid doubling.
-            if str(ev.get("attack",""))=="avatar_fist":continue
+            if str(ev.get("attack",""))=="avatar_fist" or Profiles.has_action(str(ev.get("attack",""))):continue
             var age:int=w.tick-int(ev.tick)-1
             if ev.result not in ["hit","block","parry"] or age<0 or age>6:continue
             drew_ink=true
@@ -310,5 +412,8 @@ func render(w,update_camera:bool=true)->Image:
                 var b:Vector2=a+Vector2.from_angle(float(j)*TAU/7.)*(3.+age*1.6)
                 ink.line(a.x,a.y,b.x,b.y,col,maxf(.1,1.-age/7.))
         composite_ink(out,drew_ink)
+    if enabled and ability_vfx_enabled:
+        var vfx_offset:Vector2=Vector2(float(WIDTH)*.5/float(density)-camera_mid,float(floor_px)/float(density))
+        out=presenter.render_vfx(w,out,vfx_offset,composer_fist_enabled)
     fx_us=Time.get_ticks_usec()-start+aura_total_us
     return out

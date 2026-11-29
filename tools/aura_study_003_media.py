@@ -7,7 +7,7 @@ for name in ("sharp","balanced","heavy"):
     for outcome in ("hit","miss"):
         stem=f"{name}_{outcome}"
         frames=sorted(p.glob(stem+"-???.png"))
-        assert len(frames)==115,(stem,len(frames))
+        assert len(frames)==120,(stem,len(frames))
         for speed,rate in (("1x",60),("half",30)):
             subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-framerate",str(rate),"-i",str(p/(stem+"-%03d.png")),"-vf","fps=60","-c:v","libx264","-pix_fmt","yuv420p",str(p/(stem+"-"+speed+".mp4"))],check=True)
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-framerate","60","-i",str(p/(stem+"-%03d.png")),"-vf","fps=30,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none",str(p/(stem+".gif"))],check=True)

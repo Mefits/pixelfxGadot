@@ -10,8 +10,11 @@
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
 using namespace godot;
 class PixelFXRaster : public RefCounted {
@@ -121,8 +124,31 @@ protected:
         ClassDB::bind_method(D_METHOD("render_batch","color","light","config","commands"), &PixelFXRaster::render_batch);
         ClassDB::bind_method(D_METHOD("render_batch_many","color","light","configs","command_sets"), &PixelFXRaster::render_batch_many);
         ClassDB::bind_method(D_METHOD("render_bolt","color","light","config","paths","palette","power","scale","options","crackle"), &PixelFXRaster::render_bolt);
+        ClassDB::bind_method(D_METHOD("add_light_scaled","frame","light","width","height","scale"), &PixelFXRaster::add_light_scaled);
     }
 public:
+    PackedByteArray add_light_scaled(PackedByteArray frame,PackedInt32Array light,int width,int height,int scale){
+        if(width<=0||height<=0||width>4096||height>4096||scale<1||scale>4)return PackedByteArray();
+        const int64_t count=int64_t(width)*height;
+        const int64_t output_bytes=count*scale*scale*4;
+        if(light.size()!=count||frame.size()!=output_bytes)return PackedByteArray();
+        uint8_t *dst=frame.ptrw();
+        const int32_t *src=light.ptr();
+        for(int y=0;y<height;++y)for(int x=0;x<width;++x){
+            uint32_t value=uint32_t(src[y*width+x]);
+            uint8_t red=uint8_t(value&255u),green=uint8_t((value>>8)&255u),blue=uint8_t((value>>16)&255u);
+            if((uint32_t(red)+uint32_t(green)+uint32_t(blue))==0u)continue;
+            for(int dy=0;dy<scale;++dy)for(int dx=0;dx<scale;++dx){
+                int64_t at=((int64_t(y)*scale+dy)*(int64_t(width)*scale)+(int64_t(x)*scale+dx))*4;
+                dst[at]=uint8_t(std::min(255,int(dst[at])+int(red)));
+                dst[at+1]=uint8_t(std::min(255,int(dst[at+1])+int(green)));
+                dst[at+2]=uint8_t(std::min(255,int(dst[at+2])+int(blue)));
+                dst[at+3]=255;
+            }
+        }
+        return frame;
+    }
+
     Array render_batch(PackedInt32Array color,PackedInt32Array light,PackedFloat64Array cfg,PackedFloat64Array cmd){
         int w=0,h=0;if(!valid_config(cfg,w,h)||!valid_commands(cmd)||color.size()!=int64_t(w)*h||light.size()!=color.size())return Array();
         pfx::Frame f{w,h,int(cfg[2]),int(cfg[3]),cfg[4],cfg[5],cfg[6],cfg[7],cfg[8],cfg[9],cfg[10],reinterpret_cast<uint32_t*>(color.ptrw()),reinterpret_cast<uint32_t*>(light.ptrw())};

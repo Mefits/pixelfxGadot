@@ -5,6 +5,7 @@ const ANATOMY=preload("res://addons/creature/anatomy.gd")
 const P=preload("res://addons/pixelfx/composer/preset.gd")
 const C=preload("res://addons/creature/clips.gd")
 const A=preload("res://addons/creature/ability.gd")
+const CombatAbilities=preload("res://lab/ability_study_001/profiles.gd")
 const UI=preload("res://lab/ui_ru.gd")
 const FOLDER="user://creature_library"
 const HANDOFF="creature_library_open"
@@ -31,7 +32,7 @@ static func valid(e:Variant)->bool:
 
 static func builtins()->Array:
     var out:Array=[]
-    for i in range(12):
+    for i in range(17+P.ABILITY_ROLES.size()):
         var p:Dictionary=P.demo(i)
         p.name=UI.label(p.name)
         out.append(entry("fx_%d"%i,"vfx",p.name,p))
@@ -39,6 +40,9 @@ static func builtins()->Array:
     for slot in C.NAMES:out.append(entry("anim_"+slot,"animation",UI.label(slot),{"slot":slot,"clip":bank[slot]}))
     out.append(entry("ability_dash","ability","Импульсный рывок",A.defaults()))
     out.append(entry("ability_electric","ability","Электрический прорыв",A.electric_demo()))
+    for id in CombatAbilities.DATA:
+        var profile:Dictionary=CombatAbilities.motion_profile(id)
+        if A.valid(profile):out.append(entry("combat_"+id,"ability",profile.name,profile))
     for a in SPECIAL.templates():out.append(entry("physical_"+a.type,"ability",a.name,a))
     for a in ANATOMY.templates():out.append(entry("creature_"+a.type,"creature",a.name,a))
     return out

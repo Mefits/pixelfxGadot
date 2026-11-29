@@ -11,6 +11,8 @@ This is the native Godot implementation of the locked upstream PixelFX source (`
 - **Lifecycle:** `native/runtime.gd` provides option resolution, create/update/draw/back/front/stop/done; `effect_player.gd` adds time seeking for pure effects.
 - **Rendering:** persistent two-buffer Surface; optional C++ raster and ordered Painter batch with GDScript fallback. Crystal opcode 12 (18 slots) and organic lobe opcode 13 (24 slots) are shared by GDScript, replay and C++.
 
+The optional PixelFXRaster C++ API also exposes add_light_scaled(frame, light, width, height, scale). It composites the separate integer Light buffer into an RGBA8 frame with the same saturating channel math as the scalar fallback. Unified Aura 0.28 uses it only in presentation; the integrated test compares native and scalar output byte-for-byte on the same frame. It is not part of combat state or collision authority.
+
 ## Authored native effect coverage
 
 | Original ID | Native implementation | Verified reference |

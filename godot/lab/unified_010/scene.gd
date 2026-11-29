@@ -1,7 +1,9 @@
 extends Node2D
+@export var ability_mode:bool=false
 const World=preload("res://lab/unified_motion/spatial_world.gd")
 const View=preload("res://lab/unified_010/view.gd")
 const StageFX=preload("res://lab/unified_010/stage_fx.gd")
+const AbilityProfiles=preload("res://lab/ability_study_001/profiles.gd")
 var world
 var authored:Dictionary={}
 var authored_source:String="standard"
@@ -22,6 +24,9 @@ var sprite:Sprite2D
 var hud:Label
 var hint:Label
 var pending:Array=[0,0]
+var pending_ability:Array=[false,false]
+var manual_ability_mode:bool=false
+var selected_ability:Array=["energy_bolt","energy_bolt"]
 const CommandMap=preload("res://lab/combat_study_006/control.gd")
 var paused:bool=false
 var accum:float=0.
@@ -62,6 +67,8 @@ func _ready()->void:
     sprite=Sprite2D.new()
     sprite.centered=false
     view.extended=true
+    view.composer_fist_enabled=ability_mode
+    stage.composer_fist_enabled=ability_mode
     sprite.scale=Vector2.ONE*(360./420.)
     sprite.position=Vector2((960.-792.*sprite.scale.x)*.5,98.)
     sprite.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
@@ -79,7 +86,7 @@ func _ready()->void:
     hint=Label.new()
     hint.position=Vector2(16,463)
     hint.add_theme_font_size_override("font_size",12)
-    hint.text="F12 Character FX · F5 фон · F6 PixelFX Original · F1 диагностика · F3/F4 настройка · F8 пауза · R сброс · Esc"
+    hint.text="M ручные способности · 1–7 выбор P1 · Shift+1–7 P2 · Space/Enter запуск · W/↑ прыжок · G блок P2 · V VFX · B реакция · -/= дистанция · R сброс · Esc" if ability_mode else "F12 Character FX · F5 фон · F6 PixelFX Original · F1 диагностика · F3/F4 настройка · F8 пауза · R сброс · Esc"
     add_child(hint)
     trace_overlay=Node2D.new()
     trace_overlay.z_index=1
@@ -119,7 +126,16 @@ func _draw()->void:
     draw_rect(Rect2(0,0,960,540),Color("#111923"))
     if sprite!=null:
         draw_rect(Rect2(sprite.position-Vector2.ONE,Vector2(792,420)*sprite.scale+Vector2.ONE*2.),Color("#40515d"),false,1.)
-    if hint!=null and hint.visible and not diagnostics:
+    if hint!=null and hint.visible and not diagnostics and ability_mode:
+        draw_control_panel(8.,128.,"P1 · ABILITY",[
+            ["MOVE",["A","D"]],["JUMP",["W"]],["BLOCK",["S"]],["SELECT",["1–7"]],
+            ["CAST",["Space"]],["MODE",["M"]],["VFX",["V"]],["REACTION",["B"]],["RESET",["R"]]
+        ],["MANUAL: "+("ON" if manual_ability_mode else "OFF"),"G = P2 BLOCK · -/= GAP"])
+        draw_control_panel(828.,128.,"P2 · ABILITY",[
+            ["MOVE",["←","→"]],["JUMP",["↑"]],["BLOCK",["↓","G"]],["SELECT",["Shift+1–7"]],
+            ["CAST",["Enter"]],["MODE",["M"]],["VFX",["V"]],["REACTION",["B"]],["RESET",["R"]]
+        ],["SAME WORLD / SAME RESOLVER","ESC = MAIN MENU"])
+    elif hint!=null and hint.visible and not diagnostics:
         draw_control_panel(8.,128.,"P1 · PLAYER",[
             ["MOVE",["A","D"]],["RUN",["Shift"]],["JUMP",["Space"]],["BLOCK",["S"]],
             ["LIGHT",["F"]],["HEAVY",["G"]],["SKILL",["H"]],["AIR",["F","G","H"]],
@@ -163,6 +179,10 @@ func draw_control_row(x:float,y:float,label:String,keys:Array)->void:
         cursor+=width+2.
 
 func reset()->void:
+    var saved_manual:bool=manual_ability_mode if ability_mode else false
+    var saved_selection:Array=selected_ability.duplicate(true) if ability_mode else ["energy_bolt","energy_bolt"]
+    var saved_vfx:bool=view.ability_vfx_enabled if ability_mode else true
+    var saved_reaction:bool=view.ability_reaction_enabled if ability_mode else true
     world=World.new(gap,true,profile,arsenal,1,authored,knockdown,polish.settings(),[{},{}],true,spatial)
     world.configure_workshop_attacks(attack_polish.profiles)
     kick_trace=[]
@@ -174,10 +194,15 @@ func reset()->void:
     measured_peak=0.
     forced_direction=2
     view.reset()
+    manual_ability_mode=saved_manual
+    selected_ability=saved_selection
+    view.ability_vfx_enabled=saved_vfx
+    view.ability_reaction_enabled=saved_reaction
     stage.reset()
     character_vfx_active=false
     character_vfx_reason=""
     pending=[0,0]
+    pending_ability=[false,false]
     accum=0.
     last_result=""
     history=[]
@@ -186,6 +211,15 @@ func reset()->void:
 func advance()->void:
     var a:Dictionary={"edge":pending[0],"forward":Input.is_physical_key_pressed(KEY_D),"back":Input.is_physical_key_pressed(KEY_A),"guard":Input.is_physical_key_pressed(KEY_S),"sprint":Input.is_physical_key_pressed(KEY_SHIFT),"modifier":Input.is_physical_key_pressed(KEY_ALT)}
     var b:Dictionary={"edge":pending[1],"forward":Input.is_physical_key_pressed(KEY_LEFT),"back":Input.is_physical_key_pressed(KEY_RIGHT),"guard":Input.is_physical_key_pressed(KEY_DOWN),"sprint":Input.is_physical_key_pressed(KEY_CTRL),"modifier":Input.is_physical_key_pressed(KEY_APOSTROPHE)}
+    var manual_abilities:bool=ability_mode and manual_ability_mode
+    if manual_abilities:
+        b.guard=Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_G)
+        if pending_ability[0]:
+            a.action=str(selected_ability[0])
+            a.edge=0
+        if pending_ability[1]:
+            b.action=str(selected_ability[1])
+            b.edge=0
     if forced_direction!=2:
         a.forward=forced_direction>0
         a.back=forced_direction<0
@@ -196,9 +230,10 @@ func advance()->void:
             c.erase("edge")
             c.action="ground_strike" if edge==131072 else ("spatial_g20" if edge==4096 else "spatial_hook")
     pending=[0,0]
+    pending_ability=[false,false]
     world.configure_workshop(polish.settings())
     world.configure_workshop_attacks(attack_polish.profiles)
-    if kick_repeat and attack_polish.visible and not demo and not paused and world.actors[0].remaining==0 and world.actors[0].stun==0 and not world.airborne(0):
+    if not manual_abilities and kick_repeat and attack_polish.visible and not demo and not paused and world.actors[0].remaining==0 and world.actors[0].stun==0 and not world.airborne(0):
         kick_repeat_age+=1
         if kick_repeat_age>=roundi(float(attack_polish.repeat_delay.value)*60.) and int(a.get("edge",-1))==0:
             a.edge=1024 if attack_polish.index==0 else 2048
@@ -206,10 +241,12 @@ func advance()->void:
     else:kick_repeat_age=0
     history.append(Bot.observe(world))
     var obs:Dictionary=history[maxi(0,history.size()-7)]
-    if demo:a=Bot.command(obs,0,0,world.tick) if arsenal else OldBot.command(obs,0,0,world.tick)
-    if bot_enabled or demo:b=Bot.command(obs,1,bot_style,world.tick) if arsenal else OldBot.command(obs,1,bot_style,world.tick)
+    if not manual_abilities:
+        if demo:a=Bot.command(obs,0,0,world.tick) if arsenal else OldBot.command(obs,0,0,world.tick)
+        if bot_enabled or demo:b=Bot.command(obs,1,bot_style,world.tick) if arsenal else OldBot.command(obs,1,bot_style,world.tick)
     if history.size()>7:history.pop_front()
     world.step(a,b)
+    view.update_presentation(world)
     if not world.kick_active[0].is_empty():
         var k:Dictionary=world.kick_active[0]
         var serial:int=world.players[0].serial
@@ -247,7 +284,7 @@ func redraw()->void:
     if im==null:
         hud.text="Native render error"
         return
-    if sprite.texture==null:sprite.texture=ImageTexture.create_from_image(im)
+    if sprite.texture==null or Vector2i(sprite.texture.get_size())!=im.get_size():sprite.texture=ImageTexture.create_from_image(im)
     else:sprite.texture.update(im)
     if not view.enabled and stage.original_enabled:stage.set_original_enabled(false)
     elif view.enabled and original_enabled and not stage.original_enabled and stage.original_available:stage.set_original_enabled(true)
@@ -256,6 +293,11 @@ func redraw()->void:
     var a:Dictionary=data.sides[0]
     var b:Dictionary=data.sides[1]
     hud.text="COMBAT FEEL 0.10f  ·  P1 %d HP %s  ·  P2 %d HP %s  ·  ABILITIES %s  ·  FX %s"%[a.hp,a.phase,b.hp,b.phase,"ON" if arsenal else "OFF","ON" if view.enabled else "OFF"]
+    if ability_mode:
+        var name_a:String=str(AbilityProfiles.NAMES.get(selected_ability[0],selected_ability[0]))
+        var name_b:String=str(AbilityProfiles.NAMES.get(selected_ability[1],selected_ability[1]))
+        hud.text+=" · AURA 0.28 · "+("MANUAL" if manual_ability_mode else "AUTO")+" · P1 "+name_a+" · P2 "+name_b
+        hud.text+=" · VFX "+("ON" if view.ability_vfx_enabled else "OFF")+" · BODY "+("ON" if view.ability_reaction_enabled else "OFF")
     if character_vfx_active:hud.text+=" · CHARACTER"+(" FX" if character_vfx_enabled else "")
     if diagnostics:
         hud.text+="\nDIAG · tick %d · gap %.1f · freeze %d · last %s · bot %s/%d · demo %s"%[world.tick,data.gap,data.freeze,last_result,str(bot_enabled),bot_style,str(demo)]
@@ -315,6 +357,60 @@ func _process(dt:float)->void:
 
 func _unhandled_input(e:InputEvent)->void:
     if not e is InputEventKey or not e.pressed or e.echo:return
+    if ability_mode:
+        var ability_index:int=-1
+        match e.physical_keycode:
+            KEY_1:ability_index=0
+            KEY_2:ability_index=1
+            KEY_3:ability_index=2
+            KEY_4:ability_index=3
+            KEY_5:ability_index=4
+            KEY_6:ability_index=5
+            KEY_7:ability_index=6
+        if ability_index>=0:
+            selected_ability[1 if e.shift_pressed else 0]=AbilityProfiles.ACTIONS[ability_index]
+            redraw()
+            return
+        match e.physical_keycode:
+            KEY_M:
+                manual_ability_mode=not manual_ability_mode
+                if manual_ability_mode:
+                    demo=false
+                    bot_enabled=false
+                pending_ability=[false,false]
+                redraw()
+                return
+            KEY_B:
+                view.ability_reaction_enabled=not view.ability_reaction_enabled
+                redraw()
+                return
+            KEY_V:
+                view.ability_vfx_enabled=not view.ability_vfx_enabled
+                redraw()
+                return
+            KEY_G:
+                if manual_ability_mode and paused:advance();redraw()
+                if manual_ability_mode:return
+            KEY_SPACE:
+                if manual_ability_mode:
+                    pending_ability[0]=true
+                    if paused:advance();redraw()
+                    return
+            KEY_ENTER:
+                if manual_ability_mode:
+                    pending_ability[1]=true
+                    if paused:advance();redraw()
+                    return
+            KEY_W:
+                if manual_ability_mode:
+                    pending[0]=int(pending[0])|256
+                    if paused:advance();redraw()
+                    return
+            KEY_UP:
+                if manual_ability_mode:
+                    pending[1]=int(pending[1])|256
+                    if paused:advance();redraw()
+                    return
     match e.physical_keycode:
         KEY_F1:diagnostics=not diagnostics;redraw()
         KEY_1:arsenal=false;reset()

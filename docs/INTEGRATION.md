@@ -1,6 +1,6 @@
 # Integration guide for AI and game developers
 ## Select the execution path first
-Use original offline clips for noninteractive explosions, impacts, attacks, loops and ambience. Use native components when positions, trajectories, masks or ground contacts must change in real time. The native authored set now includes Sword Slash, Blunt Hit, Arcane Beam, Critical Hit, Frost Nova and Small Explosion; Big Explosion is in acceptance. Same-engine C++/GDScript parity is strict, while the measured Original/V8-to-Godot one-channel RGB rounding budgets are documented in `docs/NATIVE.md`. This is not yet a production-optimized full-combat renderer. For a new custom effect, study the closest upstream source; do not replace algorithms with approximate polylines or generic emitters.
+Use original offline clips for noninteractive explosions, impacts, attacks, loops and ambience. Use native components when positions, trajectories, masks or ground contacts must change in real time. The native authored set includes Sword Slash, Blunt Hit, Arcane Beam, Critical Hit, Frost Nova, Small Explosion and Big Explosion; exact Original/Godot budgets and Native backend parity are recorded in `docs/NATIVE.md`. This is not yet a production-optimized full-combat renderer. For a new custom effect, study the closest upstream source; do not replace algorithms with approximate polylines or generic emitters.
 ## Offline path
 Copy godot/addons/pixelfx (and required generated clip directories) into your Godot project. Prepare needed clips in a loading scene before any attacks:
 ```gdscript
@@ -50,3 +50,6 @@ See godot/lab/ball_lightning.gd for a runnable scene. Instantiate effects/ball_l
 
 ## Original live compatibility path
 See docs/ORIGINAL_RUNTIME.md for the embedded original runtime. It preserves source algorithms and choreography; it is not a replacement for the optimized native path. Check that the complete package includes a tested runtime binary and generated original_bundle.txt.
+
+## Unified Aura + Ability 0.28
+The seven authored abilities are now available through the existing Unified Combat scene on the separate integration/aura-028-unified branch. The authoritative world owns ability entities, root-motion budgets, contacts, launch and rollback; CharacterBridge consumes the real cast socket; AuraPresentation consumes resolved events; Native PixelFX renders charge/trail/hit layers. Do not instantiate Aura as a second combat world or infer hits from VFX. The VFX Workshop/catalog exposes the same ability profiles. See docs/AURA_028_UNIFIED_INTEGRATION_RU.md for controls, snapshot contract and exact acceptance gates.

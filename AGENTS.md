@@ -1,12 +1,12 @@
 # PROJECT N LAB — рабочие правила
 
-Интеграционный кандидат Native PixelFX: ветка `integration/unified-native-pixelfx` в отдельном worktree от `5b83fb5`, источник `40a767c`. Основная архитектура Unified, Original, Character, Combat и Aura 0.03 сохранены. Aura 0.28 не входит в этот кандидат. Публикация разрешена только на этой отдельной ветке для проверок и приёмки; main и Project-N не изменять. Результаты конкретного кандидата сверять с актуальными тестами и SHA.
+Текущий интеграционный кандидат: `integration/aura-028-unified`, создаётся от принятой Native + Unified базы `255787e`. В него интегрируется Aura/Ability 0.28; предыдущая ветка `integration/unified-native-pixelfx` и её коммиты остаются неизменными. Публиковать только новую отдельную ветку для проверок и приёмки. `main`, `local/project-n-lab` и репозиторий Project-N не изменять. Результаты сверять с точным SHA кандидата.
 
 ## Текущее направление владельца (2026-11-29)
 
 `pixelfxGadot` является единственной производственной платформой PROJECT N LAB. `Project-N` остаётся отдельной игрой и потребителем проверенных систем LAB. Не создавать третий репозиторий, отдельные движки или новые лаборатории.
 
-Основная Godot-точка входа платформы — `godot/project.godot`. `portable_example/project.godot` — упаковочный пример, не второй runtime LAB. Рабочая ветка консолидации — `local/project-n-lab`, созданная от проверенного Combat checkpoint `6fd4b3a497fb8a6276b21f5ffbe75a33ab4db5c`. Push разрешён только в эту существующую integration branch, когда он нужен для обязательного remote CI; не отправлять её в `main`, не выполнять force push и не сливать в `main` без отдельного решения владельца.
+Основная Godot-точка входа платформы — `godot/project.godot`. `portable_example/project.godot` — упаковочный пример, не второй runtime LAB. Для текущей задачи рабочая ветка — `integration/aura-028-unified`, базовый commit — `255787e`. Push разрешён только в эту отдельную integration branch, когда он нужен для обязательного remote CI; не отправлять её в `main`, не выполнять force push и не сливать в `main` без отдельного решения владельца. Предыдущую принятую ветку Native + Unified не переписывать.
 
 Первым читать [PROJECT N LAB architecture](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md), затем [N-KB index](docs/knowledge/INDEX.md) и актуальные документы затрагиваемых подсистем. Для визуальной работы обязателен OG-04, для изменения gameplay state — OG-05, для handoff — OG-12. При работе с исходными эффектами читать `original/pixelfx/skills/pixelfx/SKILL.md`, `docs/NATIVE.md`, `docs/INTEGRATION.md` и `docs/ORIGINAL_RUNTIME.md`. Для Creature SDK читать `godot/addons/creature/SDK.md`, `template.schema.json` и `skills/creature-sdk/SKILL.md`.
 

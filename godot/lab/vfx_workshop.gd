@@ -119,7 +119,7 @@ func _ready() -> void:
     left.size=Vector2(172,475)
     add_child(left)
     _label(left,"ПРЕСЕТЫ")
-    demos=_option(left,["Электроразряд","Кислота","Удар когтем","Вспышка огня","Поток энергии","Электрический шлейф","Живая ткань","Ударная волна","Энергетический луч","Вихрь","Энергетическая сфера","Разлом"],_request_demo)
+    demos=_option(left,["Электроразряд","Кислота","Удар когтем","Вспышка огня","Поток энергии","Электрический шлейф","Живая ткань","Ударная волна","Энергетический луч","Вихрь","Энергетическая сфера","Разлом","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах","Способность: Ember Bolt","Способность: Crescent Rift","Способность: Impact Rush","Способность: Electric Breakthrough","Способность: Solar Beam Lance","Способность: Vortex Comet","Способность: Faultline Breaker","Контакт: Ember Bolt","Контакт: Crescent Rift","Контакт: Impact Rush","Контакт: Electric Breakthrough","Контакт: Solar Beam Lance","Контакт: Vortex Comet","Контакт: Faultline Breaker"],_request_demo)
     demos.fit_to_longest_item=false
     demos.clip_text=true
     preset.name=UI.label(preset.name)
@@ -236,7 +236,7 @@ func _ready() -> void:
     var combat_page: VBoxContainer=_inspector_page("Бой")
     _label(combat_page,"ЭФФЕКТ ДЛЯ СОБЫТИЯ")
     binding_bank=BINDINGS.load_bank()
-    binding_role=_option(combat_page,["Заряд","Магия","Удар","Удар другой рукой","Тяжёлый удар","Удар ногой","Удар в воздухе","Попадание","Блок"],func(_i:int):_binding_sync())
+    binding_role=_option(combat_page,["Заряд","Магия","Удар","Удар другой рукой","Тяжёлый удар","Удар ногой","Удар в воздухе","Попадание","Блок","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах","Ability: Ember Bolt","Ability: Crescent Rift","Ability: Impact Rush","Ability: Electric Breakthrough","Ability: Solar Beam Lance","Ability: Vortex Comet","Ability: Faultline Breaker","Ability Hit: Ember Bolt","Ability Hit: Crescent Rift","Ability Hit: Impact Rush","Ability Hit: Electric Breakthrough","Ability Hit: Solar Beam Lance","Ability Hit: Vortex Comet","Ability Hit: Faultline Breaker"],func(_i:int):_binding_sync())
     binding_role.fit_to_longest_item=false
     binding_role.clip_text=true
     _button(combat_page,"Назначить текущий",_bind_current)
@@ -245,7 +245,7 @@ func _ready() -> void:
     _button(combat_page,"В боевую лабораторию",func():_leave("res://lab/combat_lab.tscn"))
     binding_info=_label(combat_page,"")
     binding_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    var binding_hint: Label=_label(combat_page,"Назначение хранит копию эффекта. Редактируй и назначай заново. В бою «Рука» означает конечность из маркера анимации, в том числе ногу; «Цель» — точка события.")
+    var binding_hint: Label=_label(combat_page,"Назначение хранит копию эффекта. Редактируй и назначай заново. В бою «Рука» означает конечность из маркера анимации, в том числе ногу; «Цель» — точка события. Aura-слоты используют реальную траекторию кулака и подтверждённые события, но не определяют попадание.")
     binding_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     _binding_sync()
     _label(right,"ПАРАМЕТРЫ СЛОЯ")
@@ -473,6 +473,7 @@ func _load_bound() -> void:
     preset=binding_bank[role].duplicate(true)
     selected=0
     stage.sweep=false
+    stage.moving=false
     for l in preset.layers:
         if l.type=="trail":stage.moving=true;stage.sweep=true;break
     _refresh()
@@ -541,12 +542,16 @@ func _select_demo(i: int) -> void:
     preset=P.demo(i)
     preset.name=UI.label(preset.name)
     selected=0
-    if i==5:
-        stage.moving=true
-        stage.sweep=true
-        time=.5
+    stage.sweep=false
+    stage.moving=false
+    for l in preset.layers:
+        if l.type=="trail":
+            stage.moving=true
+            stage.sweep=true
+            break
+    if i==5 or i==13:
+        time=.5 if i==5 else .34
     else:
-        stage.sweep=false
         if i==6:time=.7
         if i>=7:time=float(preset.layers[0].duration)*.4
     _refresh()

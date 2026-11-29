@@ -69,13 +69,15 @@ func prepare(r,pose:Dictionary,profile:Dictionary,slot:int=-1)->Dictionary:
 ## solved XY (already includes root/facing/actor.y). Spatial actions supply
 ## exact XYZ/bases/foot frames; rotate the local sample into world facing.
 ## No FK changes or contact retarget. Combat still requires unit anatomy.
-func combat(w,slot:int,profile:Dictionary)->Dictionary:
+func combat(w,slot:int,profile:Dictionary,pose_override:Dictionary={})->Dictionary:
     if slot<0 or slot>=2 or not P.problem(profile).is_empty() or not P.unit_shape(profile.shape):return {}
     var bridge_stamp:int=Time.get_ticks_usec()
     var p=w.players[slot]
     var art:Dictionary=p.final_pose
     var spatial:bool=w.has_method("spatial_active") and w.spatial_active(slot)
     var down:bool=w.has_method("uses_down_geometry") and w.uses_down_geometry(slot)
+    var reaction_override:bool=not pose_override.is_empty() and not spatial and not down
+    if reaction_override:art=pose_override
     var sample:Dictionary={}
     if spatial:
         sample=w.spatial_sample(slot)
@@ -86,20 +88,32 @@ func combat(w,slot:int,profile:Dictionary)->Dictionary:
     elif down:
         art=w.presentation_pose(slot)
     var solved=lifted[slot]
+    if spatial:Entry.write_exact(solved,sample)
+    else:solved.lift_legacy(art,0)
     var world_points:Dictionary={}
-    for id in solved.ids_in_order():world_points[id]=w.point(slot,id)
-    var marker:Vector2=w.tip(slot,"hand_far")
+    for id in solved.ids_in_order():
+        var at:Vector2=w.point(slot,id)
+        if reaction_override:
+            var base_local:Vector2=p.rig.point(id)
+            var reaction_local:Vector2=solved.point(id)
+            var delta:Vector2=reaction_local-base_local
+            at+=Vector2(delta.x*w.facing(slot),delta.y)
+        world_points[id]=at
+    var cast_anchor:String="hand_far"
+    if has_property(w,"casts"):
+        var cast_list:Array=w.get("casts")
+        if slot<cast_list.size() and not cast_list[slot].is_empty():
+            cast_anchor=str(cast_list[slot].get("anchor","hand_far"))
+    var marker:Vector2=w.tip(slot,cast_anchor)
     # Exact presentation cache, bounded to two actors. Never keyed by tick
     # alone: corrected rollback poses must invalidate it.
-    var key:PackedByteArray=var_to_bytes([art,world_points,spatial,down,sample,w.facing(slot),marker,profile])
+    var key:PackedByteArray=var_to_bytes([art,world_points,spatial,down,sample,w.facing(slot),marker,cast_anchor,profile])
     if key==combat_keys[slot] and not combat_frames[slot].is_empty():
         cache_hits[slot]+=1
         bridge_us_by_slot[slot]+=Time.get_ticks_usec()-bridge_stamp
         return combat_frames[slot]
     cache_misses[slot]+=1
     var yaw:int=0 if w.facing(slot)>0. else FK.TURN/2
-    if spatial:Entry.write_exact(solved,sample)
-    else:solved.lift_legacy(art,0)
     var turn:Basis=FK.yaw_basis(yaw)
     solved.yaw_units+=yaw
     for id in solved.ids_in_order():
@@ -116,7 +130,10 @@ func combat(w,slot:int,profile:Dictionary)->Dictionary:
         return result
     # The hand_far contact marker is the actual authoritative wrist. Keep
     # the cast geometry unmodified; never stretch toward the target.
-    var wrist:Dictionary=result.sockets.hand_far
+    var wrist:Dictionary=result.sockets.get(cast_anchor,{})
+    if wrist.is_empty():
+        bridge_us_by_slot[slot]+=Time.get_ticks_usec()-bridge_stamp
+        return {}
     wrist.position=Vector3(marker.x,marker.y,Vector3(wrist.position).z)
     # Consumers receive detached primitive/socket snapshots only.
     result.erase("rig")
@@ -136,7 +153,8 @@ static func ability_frame(w,slot:int,sockets:Dictionary)->Dictionary:
     var cast:Dictionary=casts[slot]
     var geometry:Dictionary=cast.get("geometry",{}).duplicate(true)
     var cues:Array=recent_impact_events(w,slot)
-    return {"slot":slot,"tick":w.tick,"cast_id":cast.get("id",-1),"socket":"hand_far","socket_pose":sockets.get("hand_far",{}).duplicate(true),"geometry":geometry,"events":cues,"freeze":w.freeze,"facing":float(cast.get("facing",w.facing(slot)))}
+    var socket:String=str(cast.get("anchor","hand_far"))
+    return {"slot":slot,"tick":w.tick,"cast_id":cast.get("id",-1),"socket":socket,"socket_pose":sockets.get(socket,{}).duplicate(true),"geometry":geometry,"events":cues,"freeze":w.freeze,"facing":float(cast.get("facing",w.facing(slot)))}
 
 ## Combat stores resolved contacts and the fist cast log in append order. Read
 ## only the last seven fixed ticks; presentation never mutates or replays them.

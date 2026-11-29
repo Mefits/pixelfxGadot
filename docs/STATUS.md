@@ -1,14 +1,23 @@
-# Status — 2026-11-29, Native PixelFX
+# Status — 2026-11-29, Unified + Native PixelFX + Aura 0.28
 
 Integration target: Unified LAB `5b83fb5` with Native `40a767c`. The standalone history below predates the final signed-zero repair; it does not report the status of the combined integration candidate. See [PROJECT N LAB architecture](PROJECT_N_LAB_ARCHITECTURE_RU.md) for Unified status and combined verification.
 
-## Current remote and worktree — `35c93fa`
+## Current integration candidate — Aura/Ability 0.28
+
+- New branch: `integration/aura-028-unified`, based on the accepted Native + Unified candidate `255787e`. The prior branch `integration/unified-native-pixelfx` is preserved.
+- Scope: seven authored Aura/Ability profiles are routed through the existing Unified scene and combat resolver. Character cast sockets, ability contact events, Impact Landing, VFX role bank, Workshop catalog, Native light compositor and rollback snapshots are integrated. No second combat world or separate gameplay renderer is introduced.
+- New manual entry: launcher key `Z`; manual mode `M`; abilities `1–7` / `Shift+1–7`; cast `Space/Enter`; guard `G/Down`; ability VFX `V`; Impact Landing `B`.
+- Added deterministic test: `godot/tests/unified_aura_028.gd`; media pipeline: `tools/unified_aura_028_media.py`; CI: `.github/workflows/unified-aura-028.yml`.
+- **Local functional verification:** Godot/C++ build, launcher, Character VFX/Original regression and ability mechanics/replay passed. The integrated run failed only its strict 16.667 ms p95 performance gate (worst scenario p95 92.667 ms); 60 FPS and remote CI are not qualified. See [Aura 0.28 integration](AURA_028_UNIFIED_INTEGRATION_RU.md) for exact local evidence. Do not reuse the prior Native branch's green CI.
+- Do not merge to `main` or Project-N before the new branch's CI and user acceptance.
+
+## Historical Native-only worktree — `35c93fa`
 
 - Repository: `Mefits/pixelfxGadot`; local branch `local/pixelfx-native-engine`; remote `origin/feature/native-pixelfx-engine`. Local HEAD and remote both resolve to `35c93fa117b2f86b55c38c1aad0f9d87b0330b6e`.
 - Seven modified tracked files, zero staged files and zero untracked files. Ignored fixtures, generated captures, native binaries and build caches were inspected and retained. Original PixelFX submodule remains pinned to `5294518ce7c72e48b6100a744596e0acf57f2826` and unchanged.
 - No local Godot, C++ build or test run is claimed for the current uncommitted repair set.
 
-## Latest CI evidence
+## Historical Native-only CI evidence
 
 - Last fully successful Native C++/package checkpoint: `7e9631861bb9e2b0c55c5806723d5121d6443007`, run [46228639461](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461). Linux and Windows jobs and the bundled package retest passed. Linux real-GL PNG/GIF artifact: [15297486833](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461/artifacts/15297486833); Windows metrics: [15296652617](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461/artifacts/15296652617); package: [15297446749](https://github.com/Mefits/pixelfxGadot/actions/runs/46228639461/artifacts/15297446749).
 - At `7e96318`, Big Explosion default/transformed Original/Native comparison had 23/9 Color differences, max RGB delta 1, zero hard/alpha/Light differences. GDScript↔C++ was exact; C++ emitted 10,837/10,938 lobe commands with zero rejects. Particle peaks were 914/951 of capacity 4096, with zero capacity drops.
@@ -16,7 +25,7 @@ Integration target: Unified LAB `5b83fb5` with Native `40a767c`. The standalone 
 - Current remote `35c93fa`: core fast check [46246359750](https://github.com/Mefits/pixelfxGadot/actions/runs/46246359750) and Optional C++ raster [46246359659](https://github.com/Mefits/pixelfxGadot/actions/runs/46246359659) both fail at scalar `native_effects.gd`. Big Explosion reports 981/1278 Color differences, maximum delta 229, hard differences 917/1239 and zero Light differences. Profiling, capture, C++ comparison and later lifecycle steps are skipped.
 - Root cause: Original draws each rock's trail immediately before that rock. A profiling refactor changed this to all trails followed by all rocks. The current worktree restores per-rock `trail → rock` order and keeps trails on the direct Painter path.
 
-## Current local repair — not yet CI-verified
+## Historical Native-only local repair — not yet CI-verified at that checkpoint
 
 - Big Explosion uses stable insertion sorting for equal-y Column lobes, with a dedicated lifecycle fixture; worker-6's read-only review confirmed the stable predicate, callback signature and exact 18-tick reconstruction loops.
 - Lifecycle coverage now checks fixed-tick reconstruction, different-seed Big Explosion presentation and stable equal-y ordering. Its host event remains a mock, not a real Combat snapshot.
@@ -25,7 +34,7 @@ Integration target: Unified LAB `5b83fb5` with Native `40a767c`. The standalone 
 - `core-fast.yml` skips the expensive Big Explosion suite; `cpp.yml` retains the full Big Explosion Original/GDScript/C++ suite and runs Batch validation earlier. Both workflow changes await CI.
 - The current Native test intentionally requests zero Original/Native Big Explosion tolerance after restoring order and stable sorting. This is stricter than the last accepted `7e96318` baseline and remains unverified; same-engine GDScript/C++ parity is strict regardless.
 
-## Current limitations
+## Native limitations recorded before Aura 0.28 integration
 
 - Big Explosion is not accepted at `35c93fa`: the latest remote has a confirmed visual regression, and the local repair is still uncommitted/unverified.
 - The `7e96318` baseline had 23/9 one-channel Original/Native differences. The current zero-tolerance gate must either pass or be supported by a demonstrated arithmetic fix; do not silently widen it.

@@ -1,20 +1,28 @@
 # PROJECT N LAB — архитектура и состояние интеграции
 
+## Текущий кандидат — Unified + Native PixelFX + Aura/Ability 0.28
+
+Рабочая ветка нового этапа: `integration/aura-028-unified`, основание — ранее принятый Native + Unified commit `255787e`. Предыдущая ветка `integration/unified-native-pixelfx` сохраняется неизменной. В этот этап добавлены семь authored Ability profiles, единый resolver через `Combat009.World` / `UnifiedWorld`, casts и root-motion budgets, Character socket/pose bridge, event-driven Aura VFX, Impact Landing для ability hits, расширение VFX Workshop/Catalog и Native C++ light compositor.
+
+Важная граница: боевые контакты, движение, hit/block/miss, launch и snapshot принадлежат authoritative World; Presenter/Character/VFX только читают события и состояние. Fist knockdown остаётся под контролем Unified Combat, ability-hit body reaction — под контролем Impact Landing. Ни второй resolver, ни второй игровой runtime не создаются.
+
+Добавлены отдельные проверки `godot/tests/unified_aura_028.gd` и `.github/workflows/unified-aura-028.yml`. Локальные build, семь способностей, block/miss/trade, rollback/replay, launcher и регрессия Character/Original проверены. Интеграционный тест остаётся красным только по performance gate: p95 до 92.667 мс при бюджете 16.667 мс. Remote CI и художественная приёмка остаются обязательными; зелёные CI предыдущей Native ветки не являются доказательством этого кандидата. Обычный Combat сохраняет Native/Original fist presentation, вход Z использует Composer, обе точки входа используют один World. Полная карта и доказательства — [Aura 0.28 Unified integration](AURA_028_UNIFIED_INTEGRATION_RU.md).
+
 ## Интеграционный кандидат Native PixelFX
 
-Ветка `integration/unified-native-pixelfx` объединяет Unified checkpoint `5b83fb5` и Native `40a767c`. Единственный основной launcher сохраняет шесть модулей; D / Native PixelFX открывает существующую сцену предпросмотра с семью эффектами из Native Registry. Native Composer и Workshop Composer используют общий Painter/Batch, Original остаётся отдельным совместимым исполнительным путём. Новые Native-эффекты не владеют состоянием Combat. Общий C++ модуль регистрирует PixelFXRaster, PixelFXBodyRaster, PixelFXAuraRaster и PixelFXOriginal (с QuickJS).
+Предыдущая ветка `integration/unified-native-pixelfx` объединяет Unified checkpoint `5b83fb5` и Native `40a767c`; она является основанием текущего этапа. Единственный основной launcher сохраняет шесть модулей; D / Native PixelFX открывает существующую сцену предпросмотра с семью эффектами из Native Registry. Native Composer и Workshop Composer используют общий Painter/Batch, Original остаётся отдельным совместимым исполнительным путём. Новые Native-эффекты не владеют состоянием Combat. Общий C++ модуль регистрирует PixelFXRaster, PixelFXBodyRaster, PixelFXAuraRaster и PixelFXOriginal (с QuickJS).
 
-Native Batch сохраняет отслеживание границ Unified и учитывает новые цветовые команды, включая deferred groups и fallback; добавлен тест покрытия всех цветовых opcodes. Не утверждать прохождение тестов или отсутствие регрессий до проверки именно объединённого SHA. Предыдущие доказательства ниже относятся к прежнему Unified checkpoint. Aura 0.28 и Project-N не входят в интеграцию.
+Native Batch сохраняет отслеживание границ Unified и учитывает новые цветовые команды, включая deferred groups и fallback; добавлен тест покрытия всех цветовых opcodes. Не утверждать прохождение тестов или отсутствие регрессий до проверки точного SHA соответствующей ветки. Предыдущие доказательства ниже относятся к прежнему Unified checkpoint. Aura 0.28 добавляется отдельным следующим коммитом; Project-N не входит в интеграцию.
 
 Backlog: отдельно проверить точность границ legacy ускоренного lightning при cropped Character VFX; не изменять его ранее проверенный путь в рамках слияния. Производительность сложных Native-эффектов и художественная приёмка остаются отдельными критериями.
 
 - **Актуальность:** 29 ноября 2026 года
-- **Рабочая ветка:** `local/project-n-lab`
-- **Последний implementation SHA:** `968745b0dc99741e2225166e6fc1e897d7a5d10e`
+- **Текущая интеграционная ветка:** `integration/aura-028-unified`
+- **Основа текущего этапа:** `255787e` (Native + Unified)
 - **Godot:** `4.4.1.stable.official.49a5bc7b6`
 - **Original PixelFX submodule:** `5294518ce7c72e48b6100a744596e0acf57f2826`
 
-Документ фиксирует фактическую архитектуру, подтверждённые интеграции и оставшиеся разрывы. Контрольная точка `968745b` — стабильный кандидат для пользовательской приёмки Unified vertical slice: сборка, локальные graphical tests, визуальные captures и remote CI прошли. Это не означает, что вся платформа или Project-N release готовы: Character authoring, универсальная хореография, полная квалификация производительности и consumer contract остаются в backlog.
+Документ фиксирует фактическую архитектуру, подтверждённые интеграции и оставшиеся разрывы. Контрольная точка `255787e` — принятая база Native + Unified. Новый Aura 0.28 кандидат ещё проходит отдельную приёмку. Это не означает, что вся платформа или Project-N release готовы: Character authoring, универсальная хореография, полная квалификация производительности и consumer contract остаются в backlog.
 
 ## 1. Решение о границах продукта
 
@@ -33,11 +41,11 @@ Backlog: отдельно проверить точность границ legac
 | Character | `godot/lab/character_lab/scene.tscn` | Существующий редактор геометрии/внешности/профиля; используется как источник body-построения для Character VFX, но сохранённые Character Lab профили ещё не являются единым профилем Unified Combat. |
 | Motion & Choreography | `godot/lab/authoring/editor.tscn` | Существующие инструменты авторинга и clip player; ограниченный набор authored/spatial clips подключён к боевому миру, универсальный произвольный clip pipeline ещё не завершён. |
 | Combat | `godot/lab/unified_010/scene.tscn` | Авторитетная боевая симуляция, управление, атаки, защита, контакты, реакции, snapshot/restore и replay. Не переписывать ради консолидации. |
-| VFX & Aura | `godot/lab/vfx_workshop.tscn` | Инструменты авторинга; в Unified Combat уже подключены Character VFX, Aura impact и Original PixelFX event presentation. Полный единый каталог эффектов и все Native-порты ещё не завершены. |
+| VFX & Aura | `godot/lab/vfx_workshop.tscn` | Инструменты авторинга; Native PixelFX, Original PixelFX, семь Aura/Ability profiles, ability event presentation и Impact Landing подключаются к одному Unified runtime. Новый Aura 0.28 branch ещё требует CI и художественной приёмки. |
 | Environment | `godot/lab/environment/lighting_demo.tscn` | Инструмент окружения; Cosmic Ruins и боевое освещение уже подключены к Unified StageFX. |
 | QA & Preview | `godot/lab/qa_preview/scene.tscn` | Реальная QA-сцена: SubViewport 960×540 с экземпляром `unified_010/scene.tscn`, pause/reset/step, replay/restore, render-isolation probes и PNG capture в `user://lab_captures`. |
 
-Дополнительные инструменты в launcher (Pose Workshop, PixelFX Original, Aura 0.03, Character VFX, Training/Walk Studio, Box2D, Hybrid/Cloth, Physics Lab, Live Lightning, Atlas Lab) остаются вспомогательными. Их наличие не означает, что каждый эксперимент уже включён в основной runtime.
+Native PixelFX (D) и Aura + Ability 0.28 (Z) — интеграционные entry points внутри одного launcher и Unified runtime. Дополнительные инструменты (Pose Workshop, PixelFX Original, Aura 0.03, Character VFX, Training/Walk Studio, Box2D, Hybrid/Cloth, Physics Lab, Live Lightning, Atlas Lab) остаются вспомогательными. Их наличие не означает, что каждый эксперимент уже включён в основной runtime.
 
 ## 3. Источник истины для боевой симуляции
 

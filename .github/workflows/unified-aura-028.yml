@@ -1,0 +1,84 @@
+name: Unified PROJECT N LAB — Aura + Ability 0.28
+on:
+  push:
+    branches: [integration/aura-028-unified]
+    paths:
+      - 'godot/lab/ability_study_001/**'
+      - 'godot/lab/aura_study_003/**'
+      - 'godot/lab/combat_study_009/**'
+      - 'godot/lab/unified_010/**'
+      - 'godot/lab/unified_motion/**'
+      - 'godot/lab/character_vfx/**'
+      - 'godot/lab/motion_stylization/**'
+      - 'godot/lab/main.gd'
+      - 'godot/lab/vfx_workshop.gd'
+      - 'godot/lab/vfx_stage.gd'
+      - 'godot/addons/creature/**'
+      - 'godot/addons/pixelfx/composer/**'
+      - 'godot/addons/pixelfx/native/**'
+      - 'native_cpp/extension.cpp'
+      - 'native_cpp/aura_kernel.hpp'
+      - 'godot/tests/unified_aura_028.gd'
+      - 'godot/tests/creature_launcher.gd'
+      - 'tools/build_original_runtime.mjs'
+      - 'tools/unified_aura_028_media.py'
+      - 'package.json'
+      - '.github/workflows/unified-aura-028.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unified-aura-028:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: native_cpp/godot-cpp
+          key: aura-028-godot-cpp-e4b7c25-linux
+      - name: Install build and media dependencies
+        run: |
+          pip install scons pillow
+          npm install --no-package-lock --no-audit --no-fund
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgl1-mesa-dri
+      - name: Bundle the locked Original PixelFX library
+        run: node tools/build_original_runtime.mjs
+      - name: Build Native PixelFX, Body, Aura and Original C++ extension
+        run: python native_cpp/build.py --original
+      - name: Install Godot 4.4.1
+        run: |
+          curl -fLsS --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o engine.zip
+          unzip -q engine.zip -d engine
+          chmod +x engine/Godot_v4.4.1-stable_linux.x86_64
+          echo "GODOT=$PWD/engine/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          mkdir -p godot/.godot aura-028-results
+          echo res://addons/pixelfx/pixelfx.gdextension > godot/.godot/extension_list.cfg
+      - name: Import the combined Godot project
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path godot --editor --import 2>&1 | tee aura-028-results/import.log
+          if grep -Ei 'Failed to load.*pixelfx|pixelfx.*(missing|not found)|SCRIPT ERROR' aura-028-results/import.log; then exit 1; fi
+      - name: Seven abilities, Aura roles, Unified resolver and deterministic presentation replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          AURA_028_OUTPUT="$PWD/aura-028-results" timeout 900s "$GODOT" --headless --path godot --audio-driver Dummy --script res://tests/unified_aura_028.gd 2>&1 | tee aura-028-results/engine.log
+          if grep -E 'SCRIPT ERROR|ERROR:' aura-028-results/engine.log; then exit 1; fi
+          grep -q 'Unified Aura 0.28 failures: 0' aura-028-results/engine.log
+          test -s aura-028-results/metrics.json
+          test -s aura-028-results/manifest.json
+      - name: Encode and decode-verify 60 FPS clips
+        if: ${{ always() && hashFiles('aura-028-results/manifest.json') != '' && hashFiles('aura-028-results/metrics.json') != '' }}
+        run: python tools/unified_aura_028_media.py --input aura-028-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unified-aura-028
+          path: aura-028-results/
