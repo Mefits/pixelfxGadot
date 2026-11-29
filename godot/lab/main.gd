@@ -348,8 +348,8 @@ func _style(bg: Color,border: Color) -> StyleBoxFlat:
     return s
 
 func _draw() -> void:
-    draw_rect(Rect2(0,0,960,540),Color("#111923"))
-    draw_rect(Rect2(0,0,960,81),Color("#192634"))
+    draw_rect(Rect2(0,0,960,540),Color("#111923"),true,-1.0)
+    draw_rect(Rect2(0,0,960,81),Color("#192634"),true,-1.0)
     draw_line(Vector2(264,92),Vector2(264,480),Color("#34465a"),1)
     draw_line(Vector2(622,92),Vector2(622,480),Color("#34465a"),1)
     draw_line(Vector2(28,485),Vector2(932,485),Color("#34465a"),1)
@@ -363,9 +363,10 @@ func _open(path: String) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
     if not UI.editor_shortcut(self,e):return
+    if e is InputEventKey and (not e.pressed or e.echo):return
     if e.ctrl_pressed and UI.physical_key(e)==KEY_F:
         search.grab_focus()
-        get_viewport().set_input_as_handled()
+        _mark_input_handled()
         return
     if e.ctrl_pressed:return
     if UI.physical_key(e)==KEY_F2:_begin_rename();return
@@ -373,7 +374,11 @@ func _unhandled_input(e: InputEvent) -> void:
     var key:String=OS.get_keycode_string(UI.physical_key(e))
     if routes.has(key):
         _open(routes[key])
-        get_viewport().set_input_as_handled()
+        _mark_input_handled()
+
+func _mark_input_handled() -> void:
+    var viewport:Viewport=get_viewport()
+    if viewport!=null:viewport.set_input_as_handled()
 
 func _show_help()->void:
     var dialog:=AcceptDialog.new()

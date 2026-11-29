@@ -104,6 +104,7 @@ jobs:
           if grep -E 'SCRIPT ERROR|ERROR:' aura-results/launcher/engine.log; then exit 1; fi
           grep -q 'Launcher graphical failures: 0' aura-results/launcher/engine.log
           test -s aura-results/launcher/launcher.png
+          test -s aura-results/launcher/qa-window.png
           test -s aura-results/launcher/qa-preview.png
       - name: Native capture media encoding
         run: python tools/aura_study_003_media.py aura-results

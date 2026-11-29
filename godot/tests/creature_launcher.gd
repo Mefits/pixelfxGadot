@@ -133,6 +133,11 @@ func _run() -> void:
         check(render.get("ok",false) and render.get("unchanged",false) and qa.combat.world.save()==snapshot,"QA real render leaves authoritative snapshot unchanged")
         var png:String=await qa.capture_png()
         check(png.begins_with("user://lab_captures/") and FileAccess.file_exists(png),"QA writes actual user capture")
+        await RenderingServer.frame_post_draw
+        var qa_window:Image=root.get_texture().get_image()
+        check(qa_window!=null and not qa_window.is_empty() and qa_window.get_size()==Vector2i(960,540),"QA full-window capture dimensions")
+        if qa_window!=null and not qa_window.is_empty():
+            check(qa_window.save_png(dir.path_join("qa-window.png"))==OK,"QA full-window artifact")
         if not png.is_empty() and FileAccess.file_exists(png):
             var captured:=Image.load_from_file(png)
             check(captured!=null and not captured.is_empty() and captured.get_size()==Vector2i(960,540),"QA viewport PNG dimensions")
