@@ -6,6 +6,8 @@
 
 **Current source snapshot and verified CI:** see [the architecture status](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md)
 
+**Agent quick navigation:** [compact codebase map](docs/CODEBASE_MAP_RU.md) — actual entry points, dependencies, targeted tests and task scoping for Astra.
+
 **Godot:** 4.4.1
 
 **Original PixelFX:** pinned submodule `5294518ce7c72e48b6100a744596e0acf57f2826`
@@ -49,7 +51,7 @@ Use actual Godot captures for visual review. A passing script test is not, by it
 
 ## Architecture and source of truth
 
-Read [PROJECT N LAB architecture](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md) first. It maps the actual world inheritance chain, Character/Motion/VFX adapters, Environment and QA integration, CI state, performance measurements, legacy lab status and the Project-N consumer gate.
+Start with [AGENTS.md](AGENTS.md) and the [compact codebase map](docs/CODEBASE_MAP_RU.md), then read the relevant sections of [PROJECT N LAB architecture](docs/PROJECT_N_LAB_ARCHITECTURE_RU.md). It maps the actual world inheritance chain, Character/Motion/VFX adapters, Environment and QA integration, CI state, performance measurements, legacy lab status and the Project-N consumer gate.
 
 Key constraints:
 

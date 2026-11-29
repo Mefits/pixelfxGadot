@@ -29,6 +29,8 @@
 
 ## Текущие интеграционные справки
 
+- [Карта исходного кода для агента](../CODEBASE_MAP_RU.md) — входы, зависимости, целевые тесты и ограничение области задачи; читать перед поиском по всему репозиторию.
+
 - [PROJECT N LAB — Unified Foundation](../PROJECT_N_LAB_ARCHITECTURE_RU.md) — единая рабочая основа, статус qualification и backlog. История других веток сохранена; не сливать эксперименты повторно.
 
 - [Aura + Ability 0.28 → Unified LAB](../AURA_028_UNIFIED_INTEGRATION_RU.md) — текущая ветка integration/aura-028-unified, единый combat resolver, семь authored abilities, Character sockets, Aura/Impact Landing, Native compositor и rollback verification. Статус CI сверять по точному SHA, не по предыдущей Native ветке.
