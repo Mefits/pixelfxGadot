@@ -10,6 +10,8 @@ var label:Label
 var t:int=0
 var accumulator:float=0.
 func _ready()->void:
+    view.vfx_enabled=true
+    view.reaction_enabled=true
     sprite=Sprite2D.new()
     sprite.centered=false
     sprite.position=Vector2(0,80)
@@ -38,10 +40,12 @@ func _process(dt:float)->void:
         if im==null:return
         if sprite.texture==null:sprite.texture=ImageTexture.create_from_image(im)
         else:sprite.texture.update(im)
-    label.text="Aura Lab 0.03 | 0 sharp / 1 balanced / 2 heavy | R restart | %d | tick %d"%[variant,t]
+    label.text="Aura 0.03 + PixelFX 0.27 | 0 sharp / 1 balanced / 2 heavy | V VFX:%s | B reaction:%s | R restart | %d | tick %d"%["ON" if view.vfx_enabled else "OFF","ON" if view.reaction_enabled else "OFF",variant,t]
 func _unhandled_input(event:InputEvent)->void:
     if not event is InputEventKey or not event.pressed or event.echo:return
     if event.physical_keycode in [KEY_0,KEY_1,KEY_2]:
         variant=event.physical_keycode-KEY_0
         reset()
     elif event.physical_keycode==KEY_R:reset()
+    elif event.physical_keycode==KEY_V:view.vfx_enabled=not view.vfx_enabled
+    elif event.physical_keycode==KEY_B:view.reaction_enabled=not view.reaction_enabled

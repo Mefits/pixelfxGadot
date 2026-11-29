@@ -6,6 +6,7 @@ const CURVES=["linear","ease in","ease out","smooth"]
 const MAX_LAYERS=12
 const FIELD_TYPES=["shockwave","beam","vortex","orb","rift"]
 const FIELD_NAMES=["Ударная волна","Энергетический луч","Вихрь","Энергетическая сфера","Разлом"]
+const AURA_ROLES=["aura_charge","aura_cast","aura_hit","aura_block","aura_miss"]
 static func field_defaults() -> Dictionary:
     return {"thickness":3.0,"length":72.0,"aspect":.65,"rotation":90.0,"distortion":.2,"aim":false}
 static func valid_field(f: Variant) -> bool:
@@ -166,6 +167,7 @@ static func layer(kind: String="sparks") -> Dictionary:
             l.curves={"alpha":[[0.0,0.0],[.12,1.0],[.78,1.0],[1.0,0.0]]}
     return l
 static func demo(which: int=0) -> Dictionary:
+    if which>=12 and which<12+AURA_ROLES.size():return aura_demo(AURA_ROLES[which-12])
     if which==4:return stream_demo()
     if which==5:return trail_demo()
     if which==6:return organic_demo()
@@ -194,6 +196,72 @@ static func demo(which: int=0) -> Dictionary:
             var d=layer("ring");d.anchor="target";d.start=.24;d.duration=.38
             layers=[a,b,c,d]
     return {"schema":1,"name":names[clampi(which,0,3)],"seed":121,"layers":layers}
+
+## Event-ready orange Aura presets. The Aura presenter supplies real cast and
+## contact anchors; these remain ordinary editable Composer schema-1 presets.
+static func aura_demo(role: String) -> Dictionary:
+    var layers:Array=[]
+    var name:String=""
+    var seed:int=2701
+    match role:
+        "aura_charge":
+            name="Aura Charge"
+            seed=2701
+            var core:Dictionary=layer("glow")
+            core.anchor="hand";core.duration=.22;core.size=3.5;core.end_size=8.5;core.color="#ff8a2a";core.glow=.95;core.alpha=.18;core.end_alpha=.95
+            core.curves={"alpha":[[0.0,.15],[.18,.85],[.58,1.0],[1.0,0.0]],"size":[[0.0,3.0],[.48,8.5],[1.0,5.0]]}
+            var shell:Dictionary=layer("orb")
+            shell.anchor="hand";shell.duration=.22;shell.size=5.5;shell.end_size=8.0;shell.color="#ffb75a";shell.glow=.62;shell.count=2;shell.field.aspect=.84;shell.field.distortion=.25
+            var arcs:Dictionary=layer("tendril")
+            arcs.anchor="hand";arcs.duration=.20;arcs.organic.arms=4.0;arcs.organic.length=15.0;arcs.organic.wave=3.0;arcs.organic.frequency=2.4;arcs.organic.taper=.90;arcs.color="#ff9a3d";arcs.size=3.5;arcs.end_size=.8;arcs.glow=.35;arcs.spread=70.0
+            var motes:Dictionary=layer("sparks")
+            motes.anchor="hand";motes.duration=.18;motes.color="#fff0c9";motes.size=1.6;motes.end_size=.5;motes.speed=24.0;motes.end_speed=8.0;motes.spread=360.0;motes.gravity=-12.0;motes.count=10;motes.glow=.65
+            motes.emitter={"rate":32.0,"life":.14,"life_jitter":.25,"shape":"ring","radius":5.0}
+            layers=[core,shell,arcs,motes]
+        "aura_cast":
+            name="Aura Cast Ribbon"
+            seed=2702
+            var ribbon:Dictionary=layer("trail")
+            ribbon.start=.08;ribbon.duration=.56;ribbon.trail.life=.22;ribbon.trail.rate=60.0;ribbon.trail.break_distance=32.0;ribbon.trail.style="ribbon";ribbon.trail.jitter=1.0;ribbon.size=6.5;ribbon.end_size=.7;ribbon.color="#ff7424";ribbon.glow=.85;ribbon.alpha=.95;ribbon.end_alpha=0.0
+            var core:Dictionary=layer("trail")
+            core.start=.09;core.duration=.56;core.trail.life=.14;core.trail.rate=60.0;core.trail.break_distance=32.0;core.trail.style="electric";core.trail.jitter=1.2;core.size=2.2;core.end_size=.5;core.color="#fff0c8";core.glow=.95;core.alpha=.95;core.end_alpha=0.0
+            var glow:Dictionary=layer("glow")
+            glow.anchor="hand";glow.start=.08;glow.duration=.50;glow.size=4.0;glow.end_size=7.0;glow.color="#ff9a38";glow.glow=.68;glow.alpha=.8;glow.end_alpha=.2
+            layers=[ribbon,core,glow]
+        "aura_hit":
+            name="Aura Confirmed Impact"
+            seed=2703
+            var flash:Dictionary=layer("glow")
+            flash.duration=.06;flash.size=9.0;flash.end_size=2.5;flash.color="#fff2d7";flash.glow=1.0;flash.alpha=1.0;flash.end_alpha=0.0
+            var wave:Dictionary=layer("shockwave")
+            wave.duration=.20;wave.size=3.0;wave.end_size=24.0;wave.color="#ff852b";wave.glow=.9;wave.count=2;wave.field.aspect=.54;wave.field.thickness=2.4;wave.field.distortion=.18
+            wave.curves={"alpha":[[0.0,.95],[.12,1.0],[1.0,0.0]],"glow":[[0.0,.9],[.2,.65],[1.0,0.0]]}
+            var shards:Dictionary=layer("sparks")
+            shards.duration=.22;shards.count=22;shards.spread=360.0;shards.speed=78.0;shards.end_speed=18.0;shards.gravity=115.0;shards.size=2.0;shards.end_size=.5;shards.color="#ffc36c";shards.glow=.58;shards.follow=false
+            var arcs:Dictionary=layer("tendril")
+            arcs.duration=.14;arcs.organic.arms=5.0;arcs.organic.length=17.0;arcs.organic.wave=3.0;arcs.organic.frequency=2.8;arcs.organic.taper=.92;arcs.color="#ff9a3e";arcs.size=3.0;arcs.end_size=.6;arcs.glow=.55;arcs.follow=false
+            layers=[flash,wave,shards,arcs]
+        "aura_block":
+            name="Aura Guarded Contact"
+            seed=2704
+            var ring:Dictionary=layer("ring")
+            ring.duration=.18;ring.size=5.0;ring.end_size=18.0;ring.color="#ffe8bd";ring.glow=.75;ring.alpha=.9;ring.end_alpha=0.0;ring.follow=false
+            var arc:Dictionary=layer("slash")
+            arc.duration=.12;arc.size=13.0;arc.end_size=19.0;arc.angle=-12.0;arc.spread=105.0;arc.color="#fff0d0";arc.glow=.58;arc.alpha=.95;arc.end_alpha=0.0;arc.follow=false
+            var sparks:Dictionary=layer("sparks")
+            sparks.duration=.14;sparks.count=10;sparks.spread=150.0;sparks.angle=180.0;sparks.speed=38.0;sparks.end_speed=12.0;sparks.gravity=70.0;sparks.size=1.4;sparks.end_size=.5;sparks.color="#ffbd66";sparks.glow=.48;sparks.follow=false
+            layers=[ring,arc,sparks]
+        "aura_miss":
+            name="Aura Dissipating Miss"
+            seed=2705
+            var sparks:Dictionary=layer("sparks")
+            sparks.duration=.12;sparks.count=7;sparks.spread=110.0;sparks.angle=180.0;sparks.speed=24.0;sparks.end_speed=7.0;sparks.gravity=48.0;sparks.size=1.3;sparks.end_size=.5;sparks.color="#ff9b46";sparks.glow=.32;sparks.follow=false
+            var glow:Dictionary=layer("glow")
+            glow.duration=.09;glow.size=4.0;glow.end_size=1.0;glow.color="#ff9b46";glow.glow=.42;glow.follow=false
+            layers=[sparks,glow]
+        _:
+            return {}
+    return {"schema":1,"name":name,"seed":seed,"layers":layers}
 static func num(v: Variant,lo: float,hi: float) -> bool:
     return (v is int or v is float) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
 static func valid(p: Variant) -> bool:

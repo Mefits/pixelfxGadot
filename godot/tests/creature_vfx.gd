@@ -364,7 +364,7 @@ func _preview_and_quick() -> void:
     check(view.active==0 and paint.color.count(0)==paint.color.size(),"Before cue empty")
     view.draw(paint,clip,4,origin,target)
     check(view.active==0,"Preview effect expires")
-    for i in range(12):
+    for i in range(17):
         var source: Dictionary=P.demo(i)
         var snapshot: Dictionary=source.duplicate(true)
         check(Q.scaled(source,1,1,1,0)==source,"Identity quick transform")
@@ -377,8 +377,41 @@ func _preview_and_quick() -> void:
     var changed: Dictionary=Q.scaled(curve_p,1,.5,1,0)
     check(is_equal_approx(float(changed.layers[0].curves.alpha[1][1]),.5),"Quick scales custom opacity curve")
 
+func _aura_presets() -> void:
+    var B=preload("res://addons/creature/vfx_bindings.gd")
+    var renderer=R.new()
+    var paint=PAINT.new(240,160)
+    var anchors:Dictionary={"origin":Vector2(120,80),"hand":Vector2(80,70),"target":Vector2(166,76)}
+    var provider:Callable=func(_name:String,t:float)->Vector2:
+        return Vector2(72.0+minf(72.0,t*125.0),72.0+sin(t*13.0)*8.0)
+    check(P.AURA_ROLES.size()==5 and B.ROLES.size()==14,"Aura event roles registered")
+    for role in P.AURA_ROLES:
+        var preset:Dictionary=P.aura_demo(role)
+        var role_bank:Dictionary={}
+        role_bank[role]=preset
+        check(P.valid(preset),"Aura preset valid "+role)
+        check(B.valid(role_bank),"Aura role bank valid "+role)
+        var at:float=P.duration(preset)*.42
+        renderer.render(paint,preset,at,anchors,128.0,provider)
+        var pixels:PackedByteArray=paint.rgba_bytes()+paint.rgba_bytes(true)
+        check(renderer.active_layers>0 and pixels.count(0)<pixels.size(),"Aura preset visible "+role)
+        renderer.render(paint,preset,at,anchors,128.0,provider)
+        check(pixels==paint.rgba_bytes()+paint.rgba_bytes(true),"Aura preset deterministic "+role)
+        if role=="aura_charge":check(renderer.particles>0,"Aura charge emitter active")
+        if role=="aura_cast":check(renderer.trail_segments>0,"Aura cast follows supplied trajectory")
+        if role=="aura_hit":check(renderer.field_segments>0 and renderer.organic_segments>0,"Aura hit combines shockwave and organic arcs")
+        var path:String="user://test_"+role+".json"
+        check(P.save_preset(preset,path),"Save Aura preset "+role)
+        var loaded:Dictionary=P.load_preset(path)
+        check(P.valid(loaded),"Load Aura preset "+role)
+        renderer.render(paint,loaded,at,anchors,128.0,provider)
+        check(pixels==paint.rgba_bytes()+paint.rgba_bytes(true),"Aura preset JSON pixel parity "+role)
+        check(B.save_bank(role_bank,"user://test_"+role+"_binding.json"),"Save Aura binding "+role)
+        check(B.load_bank("user://test_"+role+"_binding.json").has(role),"Load Aura binding "+role)
+
 func _run() -> void:
     _preview_and_quick()
+    _aura_presets()
     _marker_integration()
     _bindings()
     _fields()

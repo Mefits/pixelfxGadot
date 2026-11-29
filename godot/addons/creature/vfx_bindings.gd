@@ -2,7 +2,7 @@ extends RefCounted
 ## Store validated preset snapshots per animation/combat cue; no disk access at cast time.
 const P=preload("res://addons/pixelfx/composer/preset.gd")
 const PATH="user://creature_vfx_bindings.json"
-const ROLES=["charge","cast","strike","cross","heavy","kick","air_strike","impact","block"]
+const ROLES=["charge","cast","strike","cross","heavy","kick","air_strike","impact","block","aura_charge","aura_cast","aura_hit","aura_block","aura_miss"]
 static func valid(data: Variant) -> bool:
     if not data is Dictionary:return false
     for role in data:

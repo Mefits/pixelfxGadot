@@ -1,0 +1,144 @@
+name: Aura + PixelFX VFX 0.27
+on:
+  push:
+    branches: [experiment/aura-vfx-027]
+    paths:
+      - '.github/workflows/aura-vfx-027.yml'
+      - 'godot/lab/aura_study_003/**'
+      - 'godot/lab/vfx_workshop.gd'
+      - 'godot/lab/impact_landing_095.gd'
+      - 'godot/lab/impact_reactions_092.gd'
+      - 'godot/lab/body_anatomy_068.gd'
+      - 'godot/lab/body_ankle_069.gd'
+      - 'godot/addons/pixelfx/composer/**'
+      - 'godot/addons/pixelfx/native/**'
+      - 'godot/addons/pixelfx/pixelfx.gdextension'
+      - 'godot/addons/creature/vfx_bindings.gd'
+      - 'godot/project.godot'
+      - 'native_cpp/**'
+      - '.gitmodules'
+      - 'godot/tests/aura_vfx_027.gd'
+      - 'godot/tests/aura_study_003.gd'
+      - 'godot/tests/ability_study_001.gd'
+      - 'godot/tests/creature_vfx*.gd'
+      - 'tools/aura_vfx_027_media.py'
+      - 'tools/aura_study_003_media.py'
+      - 'tools/ability_study_001_media.py'
+      - 'docs/AURA_STUDY_003_RU.md'
+      - 'docs/VFX_WORKSHOP.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aura-vfx-027-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  aura-vfx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: native_cpp/godot-cpp
+          key: aura-vfx-027-godot-cpp-e4b7c25-linux
+      - name: Install native, media and graphical test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg xvfb libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libfontconfig1 libxkbcommon0 libx11-6 libxext6 libxrender1 libxrandr2 libxcursor1 libxinerama1 libxi6 libasound2t64 libpulse0
+          python -m pip install --upgrade pip
+          python -m pip install scons Pillow==11.3.0
+      - name: Validate and render original PixelFX reference techniques
+        working-directory: original/pixelfx
+        run: |
+          set -euo pipefail
+          node tools/check.mjs impacts/blunt-hit impacts/impact-frame arcane/spell-charge moves/dash-strike
+          node tools/render.mjs impacts/blunt-hit --zoom 3 --all --mp4
+          node tools/render.mjs impacts/impact-frame --zoom 3 --all --mp4
+          node tools/render.mjs arcane/spell-charge --zoom 3 --all --mp4
+          node tools/act.mjs moves/dash-strike --sheet --zoom 3
+      - name: Existing native raster and Aura fixture oracles
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -ffp-contract=off -fno-fast-math native_cpp/body_tests/test.cpp -o /tmp/body-test
+          /tmp/body-test native_cpp/body_tests/oracle.txt
+          g++ -std=c++17 -O2 -ffp-contract=off native_cpp/body_tests/loft.cpp -o /tmp/loft-test
+          /tmp/loft-test
+          g++ -std=c++17 -O2 -ffp-contract=off -fno-fast-math native_cpp/body_tests/aura002.cpp -o /tmp/aura-test
+          /tmp/aura-test
+      - name: Build existing PixelFX native extension
+        run: python native_cpp/build.py
+      - name: Install Godot 4.4.1 and register the native extension
+        run: |
+          curl -fLsS --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o engine.zip
+          unzip -q engine.zip -d engine
+          chmod +x engine/Godot_v4.4.1-stable_linux.x86_64
+          echo "GODOT=$PWD/engine/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          echo "GODOT_BIN=$PWD/engine/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          mkdir -p godot/.godot aura-regression ability-results aura-vfx-results workshop-results
+          echo res://addons/pixelfx/pixelfx.gdextension > godot/.godot/extension_list.cfg
+      - name: Import project and verify the extension is loadable
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --editor --path godot --import 2>&1 | tee godot-import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' godot-import.log; then exit 1; fi
+          test -s godot/addons/pixelfx/pixelfx.gdextension
+      - name: Run Aura 0.03, Ability 0.26 and Composer regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_test() {
+            local name="$1"; shift
+            timeout 300s "$GODOT" --headless --path godot --audio-driver Dummy "$@" 2>&1 | tee "$name.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR:' "$name.log"; then exit 1; fi
+          }
+          run_test creature-vfx --script res://tests/creature_vfx.gd
+          run_test aura-study-003 --script res://tests/aura_study_003.gd -- "$PWD/aura-regression"
+          grep AURA_STUDY_003 aura-study-003.log
+          run_test ability-study-001 --script res://tests/ability_study_001.gd -- "$PWD/ability-results"
+          grep ABILITY_STUDY_001 ability-study-001.log
+          run_test aura-vfx-027 --script res://tests/aura_vfx_027.gd -- "$PWD/aura-vfx-results"
+          grep AURA_VFX_027 aura-vfx-027.log
+          test -s aura-vfx-results/metrics.json
+      - name: Graphical VFX Workshop acceptance under Xvfb
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+          MESA_GL_VERSION_OVERRIDE: '3.3'
+        run: |
+          set -euo pipefail
+          timeout 180s xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path godot --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/creature_vfx_visual.gd -- "$PWD/workshop-results" 2>&1 | tee vfx-workshop-visual.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' vfx-workshop-visual.log; then exit 1; fi
+          grep 'VFX workshop GL failures: 0' vfx-workshop-visual.log
+          test -s workshop-results/vfx-aura-hit.png
+      - name: Encode Godot captures and verify full GIF/MP4 decoding
+        run: |
+          set -euo pipefail
+          python tools/aura_study_003_media.py aura-regression
+          python tools/ability_study_001_media.py ability-results
+          python tools/aura_vfx_027_media.py aura-vfx-results --reference-root original/pixelfx/records
+          while IFS= read -r -d '' file; do
+            ffmpeg -hide_banner -loglevel error -i "$file" -f null -
+          done < <(find aura-regression ability-results aura-vfx-results original/pixelfx/records -type f \( -name '*.gif' -o -name '*.mp4' \) -print0)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Aura-PixelFX-VFX-027
+          path: |
+            aura-vfx-results/
+            aura-regression/
+            ability-results/
+            workshop-results/
+            *.log
+          if-no-files-found: warn
+          retention-days: 30
