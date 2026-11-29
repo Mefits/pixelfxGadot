@@ -9,6 +9,7 @@
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 
 namespace body_bridge {
 using namespace godot;
@@ -43,9 +44,22 @@ struct Reader {
         return double(v);
     }
     template <size_t N> void tuple(const Dictionary &d, const char *key, std::array<double, N> &out) {
-        Variant v = get(d, key, Variant::ARRAY);
-        if (!error.is_empty())
+        Variant v = d.get(key, Variant());
+        // SpatialBody emits Vector3 triples; retain Array support for legacy producers.
+        if constexpr (N == 3) {
+            if (v.get_type() == Variant::VECTOR3) {
+                Vector3 point = v;
+                out[0] = point.x;
+                out[1] = point.y;
+                out[2] = point.z;
+                return;
+            }
+        }
+        if (v.get_type() != Variant::ARRAY) {
+            if (error.is_empty())
+                error = String("missing or invalid ") + key;
             return;
+        }
         Array a = v;
         if (a.size() != N) {
             error = String("wrong length: ") + key;

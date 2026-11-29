@@ -141,7 +141,11 @@ func crop_bounds(parts:Array,cfg:Dictionary)->Rect2i:
     for p in parts:
         if p.type=="triangle":
             for vertex in [p.a,p.b,p.c]:
-                var at:=Vector2(float(vertex[0]),float(vertex[1]))
+                var at:Vector2
+                if vertex is Vector3:
+                    at=Vector2(vertex.x,vertex.y)
+                else:
+                    at=Vector2(float(vertex[0]),float(vertex[1]))
                 lo=lo.min(at)
                 hi=hi.max(at)
         elif p.type=="ellipsoid":

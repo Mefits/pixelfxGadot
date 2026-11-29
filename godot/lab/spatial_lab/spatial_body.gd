@@ -127,4 +127,5 @@ static func loft(out:Array,part:Dictionary,a:Vector3,b:Vector3,frame:Basis,count
 
 static func triangle(out:Array,part:Dictionary,a:Vector3,b:Vector3,c:Vector3,na:Vector3,nb:Vector3,nc:Vector3)->void:
     if (b-a).cross(c-a).z<=0.00000001:return
-    out.append({"type":"triangle","a":xyz(a),"b":xyz(b),"c":xyz(c),"na":xyz(na),"nb":xyz(nb),"nc":xyz(nc),"part_id":part.part_id,"material_id":part.material_id})
+    # Vector3 is a value type; avoid six heap-backed coordinate arrays per face.
+    out.append({"type":"triangle","a":a,"b":b,"c":c,"na":na,"nb":nb,"nc":nc,"part_id":part.part_id,"material_id":part.material_id})
