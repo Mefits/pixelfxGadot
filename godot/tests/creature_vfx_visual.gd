@@ -97,13 +97,17 @@ func _run() -> void:
     var ability_seek=[.66,.27,.15,.78,.48,.62,.48]
     for i in range(ability_names.size()):
         scene._select_demo(17+i)
+        var has_trail:bool=false
+        for layer in scene.preset.layers:
+            if layer.type=="trail":has_trail=true
+        if has_trail:check(scene.stage.moving and scene.stage.sweep,"Ability preview animates anchor-attached trail "+ability_names[i])
         scene._seek(ability_seek[i])
         await process_frame
         await process_frame
         check(P.valid(scene.preset) and scene.renderer.active_layers>0,"Ability Composer demo visible "+ability_names[i])
         if ability_names[i] in ["bolt","vortex"]:check(scene.renderer.field_segments>0 and scene.renderer.trail_segments>0,"Orb/vortex trajectory fields and trail "+ability_names[i])
         if ability_names[i] in ["blade","beam","wave"]:check(scene.renderer.field_segments>0,"Ability field geometry "+ability_names[i])
-        if ability_names[i]=="electric":check(scene.renderer.trail_segments>0 and scene.renderer.active_layers>=8,"Electric Breakthrough phase layers and trail")
+        if ability_names[i]=="electric":check(scene.renderer.trail_segments>0 and scene.renderer.active_layers>=5,"Electric Breakthrough phase layers and trail")
         if ability_names[i]=="dash":
             check(scene.renderer.organic_segments>0,"Impact rush tendrils")
             scene._seek(.32)

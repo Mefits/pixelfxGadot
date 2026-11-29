@@ -529,13 +529,16 @@ func _select_demo(i: int) -> void:
     preset=P.demo(i)
     preset.name=UI.label(preset.name)
     selected=0
+    stage.sweep=false
+    stage.moving=false
+    for l in preset.layers:
+        if l.type=="trail":
+            stage.moving=true
+            stage.sweep=true
+            break
     if i==5 or i==13:
-        stage.moving=true
-        stage.sweep=true
         time=.5 if i==5 else .34
     else:
-        stage.sweep=false
-        stage.moving=false
         if i==6:time=.7
         if i>=7:time=float(preset.layers[0].duration)*.4
     _refresh()

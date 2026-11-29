@@ -118,12 +118,28 @@ func run()->void:
         check(mirrored.hp==[hit.hp[1],hit.hp[0]],"mirror "+id)
         check(both.max_entities>=2,"concurrent "+id)
         check(not moving.contacts.is_empty(),"moving target resolved "+id)
+        var close_range:Dictionary={}
         if id=="impact_dash":
             var distance:float=0.
             for row in hit.lifecycle:
                 if row[2]=="contact":distance=float(row[4])
             check(distance>0. and distance<=15.001,"bounded dash")
-        metrics[id]={"gap":gap,"probes":probes,"hit":hit,"miss":miss,"block":block,"mirror":mirrored,"moving":moving,"both":both}
+            close_range=trace(id,26.,"hit")
+            var close_distance:float=0.
+            for row in close_range.lifecycle:
+                if row[2]=="contact":close_distance=float(row[4])
+            check(has_result(close_range,"hit") and close_range.contacts.size()==1,"close-range rush hit")
+            # The half-free-lane cap is recomputed each tick. A unilateral
+            # rush can cumulatively consume the full initial free lane.
+            check(close_distance>0. and close_distance<=26.-W.PUSH_GAP+.001,"close-range rush respects ground lane")
+            var both_travel:Array=[-1.,-1.]
+            for row in both.lifecycle:
+                if row[2] in ["contact","expire"] and row.size()>4:
+                    var owner:int=int(row[3])
+                    if owner>=0 and owner<2:both_travel[owner]=float(row[4])
+            var shared_budget:float=maxf(0.,(gap-W.PUSH_GAP)*.5)+.001
+            check(both_travel[0]>=0. and both_travel[1]>=0. and both_travel[0]<=shared_budget and both_travel[1]<=shared_budget,"simultaneous rushes share ground lane")
+        metrics[id]={"gap":gap,"probes":probes,"hit":hit,"miss":miss,"block":block,"mirror":mirrored,"moving":moving,"both":both,"close_range":close_range}
     var interrupted:Dictionary=trace("energy_bolt",26.,"interrupt",false,"",true)
     var observed:bool=false
     for row in interrupted.lifecycle:
