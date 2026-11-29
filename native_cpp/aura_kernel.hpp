@@ -67,7 +67,7 @@ inline void render(const Config& q,uint8_t* frame,const uint8_t* body,const int3
             // Preserve the warm core/knuckle contrast; keep additive halo below
             // the point where the orange silhouette collapses into a white blob.
             l=light(outer,boundary?.16:.06);
-            if(detail[i]!=0)c=shade(edge,.68);
+            if(detail[i]!=0)c=shade(edge,.56);
         }else if(mask[i]){
             c=shade(inner,q.tint+.035*std::sin(q.tick*.15+y*.27));
         }else if(d<=rim){

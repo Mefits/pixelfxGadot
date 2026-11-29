@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Encode, decode-verify and provenance-stamp Aura/PixelFX 0.27 captures.
+"""Encode, decode-verify and provenance-stamp Aura/PixelFX 0.28 captures.
 
 The PNGs are written by Godot itself. FFmpeg is used only for media encoding;
 GIF/MP4 timings are deliberately reported separately from gameplay timings.
@@ -19,9 +19,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageSequence
 
-SCENARIOS = ("hit-base", "hit-integrated", "trade", "block", "miss")
+SCENARIOS = ("hit-base", "hit-integrated", "trade", "block", "miss",
+             "ability-bolt", "ability-blade", "ability-dash", "ability-electric", "ability-beam",
+             "ability-vortex", "ability-wave", "ability-trade")
+MP4_SCENARIOS = {"hit-integrated", "trade", "ability-electric", "ability-trade"}
 FPS = 60
-EXPECTED_FRAMES = 115
+EXPECTED_FRAMES = 180
 SIZE = (792, 360)
 
 
@@ -92,7 +95,7 @@ def decode_mp4(path: Path) -> dict:
 
 
 def make_contact_sheet(frames: list[Path], destination: Path, title: str) -> None:
-    indices = [0, 12, 22, 32, 44, 58, 74, 92, 108, len(frames) - 1]
+    indices = [0, 18, 36, 54, 72, 90, 108, 126, 144, len(frames) - 1]
     indices = [min(max(0, i), len(frames) - 1) for i in indices]
     thumb_size = (396, 180)
     columns, rows = 5, 2
@@ -114,7 +117,7 @@ def make_contact_sheet(frames: list[Path], destination: Path, title: str) -> Non
 
 
 def make_hit_comparison(base_frames: list[Path], integrated_frames: list[Path], destination: Path) -> None:
-    indices = [18, 40, 66, 98]
+    indices = [18, 60, 100, 150]
     thumb_size = (396, 180)
     sheet = Image.new("RGB", (len(indices) * thumb_size[0], 2 * (thumb_size[1] + 24)), "#17232d")
     draw = ImageDraw.Draw(sheet)
@@ -123,7 +126,7 @@ def make_hit_comparison(base_frames: list[Path], integrated_frames: list[Path], 
     except OSError:
         font = ImageFont.load_default()
     for row, frames in enumerate((base_frames, integrated_frames)):
-        label = "AURA 0.03 BASE" if row == 0 else "AURA + PIXELFX 0.27"
+        label = "AURA 0.03 BASE" if row == 0 else "AURA + PIXELFX VFX 0.28"
         for col, frame_index in enumerate(indices):
             with Image.open(frames[frame_index]) as image:
                 thumb = image.convert("RGB")
@@ -132,6 +135,52 @@ def make_hit_comparison(base_frames: list[Path], integrated_frames: list[Path], 
             y = row * (thumb_size[1] + 24)
             sheet.paste(thumb, (x, y + 24))
             draw.text((x + 6, y + 5), f"{label} · {frame_index / FPS:.2f}s", fill="#f3d5a3", font=font)
+    sheet.save(destination, optimize=True)
+
+
+def make_ability_phase_sheet(frame_sets: dict[str, list[Path]], metrics: dict, destination: Path) -> None:
+    attacks = (
+        ("ability-bolt", "ability_bolt", "EMBER BOLT"),
+        ("ability-blade", "ability_blade", "CRESCENT RIFT"),
+        ("ability-dash", "ability_dash", "IMPACT RUSH"),
+        ("ability-electric", "ability_electric", "ELECTRIC BREAKTHROUGH"),
+        ("ability-beam", "ability_beam", "SOLAR BEAM LANCE"),
+        ("ability-vortex", "ability_vortex", "VORTEX COMET"),
+        ("ability-wave", "ability_wave", "FAULTLINE BREAKER"),
+    )
+    phases = ("CHARGE", "RELEASE", "CONTACT", "RECOVERY")
+    thumb_size = (198, 90)
+    cell_height = thumb_size[1] + 24
+    sheet = Image.new("RGB", (4 * thumb_size[0], len(attacks) * cell_height), "#17232d")
+    draw = ImageDraw.Draw(sheet)
+    try:
+        font = ImageFont.truetype("DejaVuSans.ttf", 11)
+    except OSError:
+        font = ImageFont.load_default()
+    scenarios = metrics.get("scenarios", {})
+    for row, (capture, metric_key, title) in enumerate(attacks):
+        frames = frame_sets[capture]
+        record = scenarios.get(metric_key, {})
+        ticks = record.get("ability_phase_ticks", {})
+        start = 12
+        event_tick = int(record.get("ability_event_tick", -1))
+        completed = record.get("reaction_recovery_completed_tick_by_slot", [-1, -1])
+        recovered_at = int(completed[1]) if len(completed) > 1 else -1
+        indices = (
+            start,
+            start + max(0, int(ticks.get("charge_end", 1)) - 1),
+            event_tick if event_tick >= 0 else start + max(0, int(ticks.get("contact_end", 1)) - 1),
+            recovered_at - 1 if recovered_at >= 0 else start + max(0, int(ticks.get("recovery_end", 1)) - 1),
+        )
+        for col, (phase, frame_index) in enumerate(zip(phases, indices)):
+            frame_index = min(max(0, frame_index), len(frames) - 1)
+            with Image.open(frames[frame_index]) as image:
+                thumb = image.convert("RGB")
+                thumb.thumbnail(thumb_size, Image.Resampling.LANCZOS)
+            x = col * thumb_size[0]
+            y = row * cell_height
+            sheet.paste(thumb, (x, y + 22))
+            draw.text((x + 4, y + 5), f"{title} · {phase} · {frame_index / FPS:.2f}s", fill="#f3d5a3", font=font)
     sheet.save(destination, optimize=True)
 
 
@@ -200,7 +249,8 @@ def main() -> int:
                     raise RuntimeError(f"{path.name}: expected {SIZE}, found {image.size}")
         frame_sets[scenario] = frames
         media[scenario] = {"godot_png_frames": len(frames), "png_dimensions": list(SIZE), "encodes": {}}
-        for kind in ("gif", "mp4"):
+        kinds = ("gif", "mp4") if scenario in MP4_SCENARIOS else ("gif",)
+        for kind in kinds:
             for half, label in ((False, "1x"), (True, "0.5x")):
                 output = media_dir / f"{scenario}-{label}.{kind}"
                 encode_ms = encode_sequence(capture_dir, f"{scenario}-%03d.png", output, kind, half)
@@ -225,6 +275,11 @@ def main() -> int:
     comparison = media_dir / "hit-ab-compare.png"
     make_hit_comparison(frame_sets["hit-base"], frame_sets["hit-integrated"], comparison)
     all_outputs.append(comparison)
+    metrics_path = capture_dir / "metrics.json"
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else {}
+    ability_sheet = media_dir / "ability-archetypes-phases.png"
+    make_ability_phase_sheet(frame_sets, metrics, ability_sheet)
+    all_outputs.append(ability_sheet)
     references = copy_references(args.reference_root, media_dir / "original-pixelfx-references")
     if args.reference_root is not None and len(references) != 4:
         raise RuntimeError(f"Expected four rendered original PixelFX references, found {len(references)}")
@@ -269,7 +324,7 @@ def main() -> int:
     all_outputs.append(media_dir / "media_metrics.json")
 
     provenance = {
-        "milestone": "Aura + PixelFX VFX 0.27",
+        "milestone": "Aura + PixelFX VFX 0.28",
         "git_sha": os.environ.get("GITHUB_SHA", "local-unset"),
         "original_pixelfx_commit": original_sha,
         "run_id": os.environ.get("GITHUB_RUN_ID", "local-unset"),
@@ -288,9 +343,7 @@ def main() -> int:
     }
     (media_dir / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
 
-    metrics_path = capture_dir / "metrics.json"
     if metrics_path.exists():
-        metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
         metrics["media"] = media_metrics
         metrics["provenance"] = {"git_sha": provenance["git_sha"], "run_id": provenance["run_id"],
                                  "godot": godot_version, "native_extensions": native_extensions}

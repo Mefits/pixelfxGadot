@@ -20,7 +20,11 @@ var vfx_enabled:bool=false
 var reaction_enabled:bool=false
 var reaction_us:int=0
 var vfx_us:int=0
+var pixel_fx_draw_us:int=0
 var composite_us:int=0
+var ability_update_us:int=0
+var ability_vfx_us:int=0
+var ability_tracks_rendered:int=0
 var floor_clean:bool=true
 var reaction_floor_gap:Array=[-1,-1]
 
@@ -46,15 +50,19 @@ func reset()->void:
     vfx_event_count=0
     reaction_us=0
     vfx_us=0
+    pixel_fx_draw_us=0
     composite_us=0
+    ability_update_us=0
+    ability_vfx_us=0
+    ability_tracks_rendered=0
     floor_clean=true
 
 func save_presentation()->PackedByteArray:
-    return var_to_bytes({"version":1,"mode":mode,"owner":owner,"vfx_enabled":vfx_enabled,"reaction_enabled":reaction_enabled,"primed":primed.duplicate(true),"last_root_x":last_root_x.duplicate(true),"vx":vx.duplicate(true),"presenter":presenter.save()})
+    return var_to_bytes({"version":3,"mode":mode,"owner":owner,"vfx_enabled":vfx_enabled,"reaction_enabled":reaction_enabled,"primed":primed.duplicate(true),"last_root_x":last_root_x.duplicate(true),"vx":vx.duplicate(true),"presenter":presenter.save()})
 
 func restore_presentation(bytes:PackedByteArray)->void:
     var data:Dictionary=bytes_to_var(bytes)
-    assert(int(data.get("version",-1))==1)
+    assert(int(data.get("version",-1))==3)
     mode=int(data.mode)
     owner=int(data.owner)
     vfx_enabled=bool(data.vfx_enabled)
@@ -71,6 +79,7 @@ func render(w)->Image:
     var update_started:int=Time.get_ticks_usec()
     presenter.update(w,reaction_enabled)
     reaction_us=Time.get_ticks_usec()-update_started
+    ability_update_us=presenter.ability_update_us
     var started:int=Time.get_ticks_usec()
     var out:=Image.create(Aura.WIDTH*SCALE,Aura.HEIGHT*SCALE,false,Image.FORMAT_RGBA8)
     out.fill(Color("#24313d"))
@@ -104,13 +113,12 @@ func render(w)->Image:
         var pos:=Vector2i(ORIGIN_X+roundi(w.root_x(i)*SCALE)-ox,FLOOR-219+roundi(float(w.actors[i].y)*SCALE))
         # Match the silhouette's support to the actual authoritative height.
         # Keep X and gameplay flight unchanged; no second root trajectory.
-        if not reaction.is_empty():
+        if not reaction.is_empty() and reaction.phase in ["CONTACT","FALL","DOWN","RECOVER"] and float(w.actors[i].y)==0.0:
             var used:Rect2i=im.get_used_rect()
             if used.has_area():
-                var align:float=smoothstep(0.0,9.0,float(reaction.age))
+                var align:float=1.0-smoothstep(0.0,12.0,float(reaction.get("recovery_age",0))) if reaction.phase=="RECOVER" else smoothstep(0.0,9.0,float(reaction.age))
                 pos.y+=roundi(float(219-used.end.y)*align)
-                if float(w.actors[i].y)==0.0 and reaction.phase in ["CONTACT","FALL","DOWN"]:
-                    reaction_floor_gap[i]=absi(FLOOR-(pos.y+used.end.y))
+                reaction_floor_gap[i]=absi(FLOOR-(pos.y+used.end.y))
         out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)
         source_images[i]=im
         source_positions[i]=pos
@@ -169,11 +177,17 @@ func render(w)->Image:
                 aura_probe_us+=Time.get_ticks_usec()-probe_started
     aura_us=native_aura_us+aura_geometry_us
     vfx_us=0
+    pixel_fx_draw_us=0
     composite_us=0
+    ability_vfx_us=0
+    ability_tracks_rendered=0
     vfx_event_count=0
     if vfx_enabled:
         out=presenter.render_vfx(w,out,offset)
         vfx_us=presenter.vfx_us
+        pixel_fx_draw_us=presenter.pixel_fx_draw_us
         composite_us=presenter.composite_us
         vfx_event_count=presenter.vfx_event_count
+        ability_vfx_us=presenter.ability_vfx_us
+        ability_tracks_rendered=presenter.ability_tracks_rendered
     return out

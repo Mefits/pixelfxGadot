@@ -113,7 +113,7 @@ func _ready() -> void:
     left.size=Vector2(172,475)
     add_child(left)
     _label(left,"ПРЕСЕТЫ")
-    var demos=_option(left,["Электроразряд","Кислота","Удар когтем","Вспышка огня","Поток энергии","Электрический шлейф","Живая ткань","Ударная волна","Энергетический луч","Вихрь","Энергетическая сфера","Разлом","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах"],_select_demo)
+    var demos=_option(left,["Электроразряд","Кислота","Удар когтем","Вспышка огня","Поток энергии","Электрический шлейф","Живая ткань","Ударная волна","Энергетический луч","Вихрь","Энергетическая сфера","Разлом","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах","Способность: Ember Bolt","Способность: Crescent Rift","Способность: Impact Rush","Способность: Electric Breakthrough","Способность: Solar Beam Lance","Способность: Vortex Comet","Способность: Faultline Breaker","Контакт: Ember Bolt","Контакт: Crescent Rift","Контакт: Impact Rush","Контакт: Electric Breakthrough","Контакт: Solar Beam Lance","Контакт: Vortex Comet","Контакт: Faultline Breaker"],_select_demo)
     demos.fit_to_longest_item=false
     demos.clip_text=true
     preset.name=UI.label(preset.name)
@@ -228,7 +228,7 @@ func _ready() -> void:
     var combat_page: VBoxContainer=_inspector_page("Бой")
     _label(combat_page,"ЭФФЕКТ ДЛЯ СОБЫТИЯ")
     binding_bank=BINDINGS.load_bank()
-    binding_role=_option(combat_page,["Заряд","Магия","Удар","Удар другой рукой","Тяжёлый удар","Удар ногой","Удар в воздухе","Попадание","Блок","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах"],func(_i:int):_binding_sync())
+    binding_role=_option(combat_page,["Заряд","Магия","Удар","Удар другой рукой","Тяжёлый удар","Удар ногой","Удар в воздухе","Попадание","Блок","Aura: заряд","Aura: траектория","Aura: попадание","Aura: блок","Aura: промах","Ability: Ember Bolt","Ability: Crescent Rift","Ability: Impact Rush","Ability: Electric Breakthrough","Ability: Solar Beam Lance","Ability: Vortex Comet","Ability: Faultline Breaker","Ability Hit: Ember Bolt","Ability Hit: Crescent Rift","Ability Hit: Impact Rush","Ability Hit: Electric Breakthrough","Ability Hit: Solar Beam Lance","Ability Hit: Vortex Comet","Ability Hit: Faultline Breaker"],func(_i:int):_binding_sync())
     binding_role.fit_to_longest_item=false
     binding_role.clip_text=true
     _button(combat_page,"Назначить текущий",_bind_current)

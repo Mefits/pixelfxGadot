@@ -1,11 +1,14 @@
 extends "res://lab/ability_study_001/world.gd"
 const Fist=preload("fist_geometry.gd")
+const Profiles=preload("res://lab/ability_study_001/profiles.gd")
 const ATTACK:String="avatar_fist"
 var timing:int=1
 var casts:Array=[{},{}]
 var cast_serial:int=1
+var aura_geometry_update_us:int=0
 var fist_events:Array=[]
 var impulses:Array=[]
+var ability_phase_cache:Dictionary={}
 
 func _init(gap:float=52.,variant:int=1,stop_enabled:bool=true):
     super(gap,stop_enabled,2,true)
@@ -17,6 +20,10 @@ func _init(gap:float=52.,variant:int=1,stop_enabled:bool=true):
     # A non-strike marker retains the original transition deadline.
     clip.markers={int(p.peak)-1:[{"kind":"phase","anchor":"hand_far"}]}
     bank[ATTACK]=clip
+
+func step(left:Dictionary,right:Dictionary)->void:
+    aura_geometry_update_us=0
+    super.step(left,right)
 
 func rule_for(action:String)->Dictionary:
     if action==ATTACK:return {"damage":Fist.DAMAGE,"hitstun":48,"blockstun":12,"freeze":Fist.TIMINGS[timing].freeze}
@@ -37,13 +44,30 @@ func motion_command(slot:int,action:String,command:Dictionary)->Dictionary:
         command.travel_limit=0.
     return command
 
-func geom(slot:int,g:float)->Dictionary:
-    return Fist.sample(point(slot,"elbow_far"),tip(slot,"hand_far"),facing(slot),g)
+func geom(slot:int,g:float,anchor:String="hand_far")->Dictionary:
+    var elbow:String="elbow_near" if anchor=="hand_near" else "elbow_far"
+    return Fist.sample(point(slot,elbow),tip(slot,anchor),facing(slot),g)
+
+func ability_hand_growth(action:String,age:int)->float:
+    var profile:Dictionary=Profiles.DATA[action]
+    var ticks:Dictionary=ability_phase_cache.get(action,{})
+    if ticks.is_empty():
+        ticks=Profiles.phase_ticks(action)
+        ability_phase_cache[action]=ticks
+    var release:int=int(profile.motion.release)
+    if action in ["energy_bolt","vortex_orb","ground_breaker"]:
+        return smoothstep(0.0,float(maxi(1,release)),float(age))*(1.0-.92*smoothstep(float(release),float(release+10),float(age)))
+    var charge_end:int=int(ticks.charge_end)
+    var contact_end:int=int(ticks.contact_end)
+    if age<=charge_end:return smoothstep(0.0,float(maxi(1,charge_end)),float(age))
+    if age<=contact_end:return 1.0
+    return 1.0-smoothstep(float(contact_end),float(contact_end+10),float(age))
 
 func started(slot:int,previous_action:String,next:String,cancelled:bool,old_remaining:int)->void:
     super.started(slot,previous_action,next,cancelled,old_remaining)
-    if next!=ATTACK:return
-    casts[slot]={"id":cast_serial,"result":"","geometry":geom(slot,0.),"impact_age":-1,"locked":{}}
+    if next!=ATTACK and not Profiles.has_action(next):return
+    var anchor:String="hand_far" if next==ATTACK else String(Profiles.DATA[next].motion.anchor)
+    casts[slot]={"id":cast_serial,"result":"","geometry":geom(slot,0.,anchor),"impact_age":-1,"locked":{},"attack":next,"ability":next!=ATTACK}
     cast_serial+=1
 
 func interrupted(slot:int)->void:
@@ -56,10 +80,33 @@ func completed(slot:int)->void:
 
 func collect_contacts(pending:Array,old_centers:Array,old_tips:Array,blocking:Array,actions:Array)->void:
     super.collect_contacts(pending,old_centers,old_tips,blocking,actions)
+    var aura_started:int=Time.get_ticks_usec()
     var p:Dictionary=Fist.TIMINGS[timing]
     for i in 2:
-        if casts[i].is_empty() or actions[i]!=ATTACK:continue
+        if casts[i].is_empty():continue
         var c:Dictionary=casts[i]
+        if actions[i]!=ATTACK and Profiles.has_action(actions[i]):
+            var ability:String=String(actions[i])
+            var ability_age:int=players[i].age
+            var ability_anchor:String=String(Profiles.DATA[ability].motion.anchor)
+            var ability_pose:Dictionary=geom(i,ability_hand_growth(ability,ability_age),ability_anchor)
+            if not c.locked.is_empty():
+                var retract:float=1.0-smoothstep(0.0,10.0,float(ability_age-int(c.impact_age)))
+                ability_pose.g=float(c.locked.g)*retract
+                ability_pose.radius=float(c.locked.radius)*retract
+                ability_pose.axis=c.locked.axis
+                ability_pose.center=Vector2(ability_pose.wrist)+(Vector2(c.locked.center)-Vector2(c.locked.wrist))*retract
+                c.geometry=ability_pose
+                continue
+            c.geometry=ability_pose
+            for event in pending:
+                if int(event.get("attacker",-1))!=i or String(event.get("attack",""))!=ability:continue
+                c.result=String(event.get("result",""))
+                if c.result in ["hit","block","parry"]:
+                    c.impact_age=ability_age
+                    c.locked=ability_pose.duplicate(true)
+            continue
+        if actions[i]!=ATTACK:continue
         var age:int=players[i].age
         var prev:Dictionary=c.geometry
         var g:float=Fist.growth(age,p)
@@ -108,6 +155,7 @@ func collect_contacts(pending:Array,old_centers:Array,old_tips:Array,blocking:Ar
         c.geometry=next
         fist_events.append(ev.duplicate(true))
         pending.append(ev)
+    aura_geometry_update_us=Time.get_ticks_usec()-aura_started
 
 func after_resolve(ev:Dictionary)->void:
     super.after_resolve(ev)
@@ -121,11 +169,11 @@ func after_resolve(ev:Dictionary)->void:
     impulses.append({"tick":tick,"slot":ev.target,"vx":-facing(ev.target)*float(s.push_v),"vy":s.vy,"point":ev.point})
 
 func save()->PackedByteArray:
-    return var_to_bytes([3,super.save(),timing,casts,cast_serial,fist_events,impulses])
+    return var_to_bytes([4,super.save(),timing,casts,cast_serial,fist_events,impulses])
 
 func restore(bytes:PackedByteArray)->void:
     var s:Array=bytes_to_var(bytes)
-    assert(s[0]==3 and s[2]==timing)
+    assert(s[0]==4 and s[2]==timing)
     super.restore(s[1])
     casts=s[3]
     cast_serial=s[4]

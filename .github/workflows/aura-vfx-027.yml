@@ -1,11 +1,15 @@
-name: Aura + PixelFX VFX 0.27
+name: Aura + PixelFX VFX 0.28
 on:
   push:
     branches: [experiment/aura-vfx-027]
     paths:
       - '.github/workflows/aura-vfx-027.yml'
       - 'godot/lab/aura_study_003/**'
+      - 'godot/lab/ability_study_001/**'
+      - 'godot/lab/hybrid091/motion.gd'
       - 'godot/lab/vfx_workshop.gd'
+      - 'godot/lab/vfx_stage.gd'
+      - 'godot/lab/main.gd'
       - 'godot/lab/impact_landing_095.gd'
       - 'godot/lab/impact_reactions_092.gd'
       - 'godot/lab/body_anatomy_068.gd'
@@ -14,6 +18,9 @@ on:
       - 'godot/addons/pixelfx/native/**'
       - 'godot/addons/pixelfx/pixelfx.gdextension'
       - 'godot/addons/creature/vfx_bindings.gd'
+      - 'godot/addons/creature/catalog.gd'
+      - 'godot/addons/creature/ability.gd'
+      - 'godot/addons/creature/clips.gd'
       - 'godot/project.godot'
       - 'native_cpp/**'
       - '.gitmodules'
@@ -25,12 +32,13 @@ on:
       - 'tools/aura_study_003_media.py'
       - 'tools/ability_study_001_media.py'
       - 'docs/AURA_STUDY_003_RU.md'
+      - 'docs/ABILITY_STUDY_001_RU.md'
       - 'docs/VFX_WORKSHOP.md'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: aura-vfx-027-${{ github.ref }}
+  group: aura-vfx-028-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   aura-vfx:
@@ -49,7 +57,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: native_cpp/godot-cpp
-          key: aura-vfx-027-godot-cpp-e4b7c25-linux
+          key: aura-vfx-028-godot-cpp-e4b7c25-linux
       - name: Install native, media and graphical test dependencies
         run: |
           sudo apt-get update -qq
@@ -98,7 +106,7 @@ jobs:
           set -euo pipefail
           run_test() {
             local name="$1"; shift
-            timeout 300s "$GODOT" --headless --path godot --audio-driver Dummy "$@" 2>&1 | tee "$name.log"
+            timeout 900s "$GODOT" --headless --path godot --audio-driver Dummy "$@" 2>&1 | tee "$name.log"
             if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR:' "$name.log"; then exit 1; fi
           }
           run_test creature-vfx --script res://tests/creature_vfx.gd
@@ -106,9 +114,11 @@ jobs:
           grep AURA_STUDY_003 aura-study-003.log
           run_test ability-study-001 --script res://tests/ability_study_001.gd -- "$PWD/ability-results"
           grep ABILITY_STUDY_001 ability-study-001.log
-          run_test aura-vfx-027 --script res://tests/aura_vfx_027.gd -- "$PWD/aura-vfx-results"
-          grep AURA_VFX_027 aura-vfx-027.log
+          run_test aura-vfx-028 --script res://tests/aura_vfx_027.gd -- "$PWD/aura-vfx-results"
+          grep AURA_VFX_028 aura-vfx-028.log
           test -s aura-vfx-results/metrics.json
+          test -s aura-vfx-results/ability-electric-000.png
+          test -s aura-vfx-results/ability-dash-000.png
       - name: Graphical VFX Workshop acceptance under Xvfb
         shell: bash
         env:
@@ -117,23 +127,26 @@ jobs:
           MESA_GL_VERSION_OVERRIDE: '3.3'
         run: |
           set -euo pipefail
-          timeout 180s xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path godot --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/creature_vfx_visual.gd -- "$PWD/workshop-results" 2>&1 | tee vfx-workshop-visual.log
+          timeout 240s xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path godot --resolution 960x540 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/creature_vfx_visual.gd -- "$PWD/workshop-results" 2>&1 | tee vfx-workshop-visual.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' vfx-workshop-visual.log; then exit 1; fi
           grep 'VFX workshop GL failures: 0' vfx-workshop-visual.log
           test -s workshop-results/vfx-aura-hit.png
+          test -s workshop-results/vfx-ability-dash.png
+          test -s workshop-results/vfx-ability-electric.png
       - name: Encode Godot captures and verify full GIF/MP4 decoding
         run: |
           set -euo pipefail
           python tools/aura_study_003_media.py aura-regression
           python tools/ability_study_001_media.py ability-results
           python tools/aura_vfx_027_media.py aura-vfx-results --reference-root original/pixelfx/records
+          test -s aura-vfx-results/media/ability-archetypes-phases.png
           while IFS= read -r -d '' file; do
             ffmpeg -hide_banner -loglevel error -i "$file" -f null -
           done < <(find aura-regression ability-results aura-vfx-results original/pixelfx/records -type f \( -name '*.gif' -o -name '*.mp4' \) -print0)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Aura-PixelFX-VFX-027
+          name: Aura-PixelFX-VFX-028
           path: |
             aura-vfx-results/
             aura-regression/

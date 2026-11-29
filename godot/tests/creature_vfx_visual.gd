@@ -93,6 +93,33 @@ func _run() -> void:
         if i==2:check(scene.renderer.field_segments>0 and scene.renderer.organic_segments>0,"Aura impact field and arcs")
         await RenderingServer.frame_post_draw
         check(root.get_texture().get_image().save_png(dir.path_join("vfx-aura-"+aura_names[i]+".png"))==OK,"Capture Aura demo "+P.AURA_ROLES[i])
+    var ability_names=["bolt","blade","dash","electric","beam","vortex","wave"]
+    var ability_seek=[.66,.27,.15,.78,.48,.62,.48]
+    for i in range(ability_names.size()):
+        scene._select_demo(17+i)
+        scene._seek(ability_seek[i])
+        await process_frame
+        await process_frame
+        check(P.valid(scene.preset) and scene.renderer.active_layers>0,"Ability Composer demo visible "+ability_names[i])
+        if ability_names[i] in ["bolt","vortex"]:check(scene.renderer.field_segments>0 and scene.renderer.trail_segments>0,"Orb/vortex trajectory fields and trail "+ability_names[i])
+        if ability_names[i] in ["blade","beam","wave"]:check(scene.renderer.field_segments>0,"Ability field geometry "+ability_names[i])
+        if ability_names[i]=="electric":check(scene.renderer.trail_segments>0 and scene.renderer.active_layers>=8,"Electric Breakthrough phase layers and trail")
+        if ability_names[i]=="dash":
+            check(scene.renderer.organic_segments>0,"Impact rush tendrils")
+            scene._seek(.32)
+            await process_frame
+            await process_frame
+            check(scene.renderer.trail_segments>0,"Impact rush motion trail")
+        await RenderingServer.frame_post_draw
+        check(root.get_texture().get_image().save_png(dir.path_join("vfx-ability-"+ability_names[i]+".png"))==OK,"Capture ability preset "+ability_names[i])
+    for i in range(7):
+        scene._select_demo(24+i)
+        scene._seek(.04)
+        await process_frame
+        await process_frame
+        check(P.valid(scene.preset) and scene.renderer.active_layers>0,"Ability impact Composer preset visible "+ability_names[i])
+        await RenderingServer.frame_post_draw
+        check(root.get_texture().get_image().save_png(dir.path_join("vfx-ability-hit-"+ability_names[i]+".png"))==OK,"Capture ability impact "+ability_names[i])
     var aura_role_index:int=B.ROLES.find("aura_hit")
     scene.binding_role.select(aura_role_index)
     scene.preset=P.aura_demo("aura_hit")
@@ -102,6 +129,15 @@ func _run() -> void:
     check(scene.preset.name=="Aura Confirmed Impact","Load bound Aura impact preset")
     scene._unbind_current()
     check(not scene.binding_bank.has("aura_hit"),"Unbind Aura impact event role")
+    var ability_hit_role:int=B.ROLES.find("ability_hit_electric")
+    scene.binding_role.select(ability_hit_role)
+    scene.preset=P.ability_demo("electric",true)
+    scene._bind_current()
+    check(scene.binding_bank.has("ability_hit_electric"),"Bind Electric Breakthrough contact role")
+    scene._load_bound()
+    check(scene.preset.name=="Electric Breakthrough · Contact","Load bound ability contact preset")
+    scene._unbind_current()
+    check(not scene.binding_bank.has("ability_hit_electric"),"Unbind ability contact role")
     scene._select_demo(0)
     scene._seek(.3)
     await process_frame

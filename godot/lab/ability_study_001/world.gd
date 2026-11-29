@@ -6,13 +6,15 @@ var next_entity:int=1
 var previous_elbows:Array=[]
 var previous_travel:Array=[]
 var ability_enabled:bool=true
+var ability_contact_us:int=0
 
 func _init(gap:float=30.,stop_enabled:bool=true,profile:int=2,enabled:bool=true):
     super(gap,stop_enabled,profile)
     ability_enabled=enabled
     for id in Profiles.DATA:
         var p:Dictionary=Profiles.DATA[id]
-        var clip:Dictionary=retime(bank[p.motion.clip],p.motion.release,p.motion.length)
+        var clip:Dictionary=Profiles.compile_clip(id)
+        if clip.is_empty():clip=retime(bank[p.motion.get("clip","cross")],p.motion.release,p.motion.length)
         # Contact collection belongs to world, not the motion marker itself.
         clip.markers={}
         bank[id]=clip
@@ -32,7 +34,8 @@ func can_cancel(slot:int)->bool:
 func started(slot:int,previous_action:String,next:String,cancelled:bool,old_remaining:int)->void:
     super.started(slot,previous_action,next,cancelled,old_remaining)
     if not Profiles.has_action(next):return
-    var e:Dictionary={"id":next_entity,"owner":slot,"attack":next,"age":0,"detached":false,"spent":false,"p":tip(slot,Profiles.DATA[next].motion.anchor),"travel":0.,"dash_travel":0.}
+    var initial:Vector2=tip(slot,Profiles.DATA[next].motion.anchor)
+    var e:Dictionary={"id":next_entity,"owner":slot,"attack":next,"age":0,"detached":false,"spent":false,"p":initial,"origin":initial,"travel":0.,"dash_travel":0.}
     next_entity+=1
     entities.append(e)
     lifecycle.append([tick,e.id,"start",slot])
@@ -45,6 +48,7 @@ func interrupted(slot:int)->void:
             lifecycle.append([tick,e.id,"interrupt",slot])
 
 func step(left:Dictionary,right:Dictionary)->void:
+    ability_contact_us=0
     previous_elbows=[{"hand_near":point(0,"elbow_near"),"hand_far":point(0,"elbow_far")},{"hand_near":point(1,"elbow_near"),"hand_far":point(1,"elbow_far")}]
     previous_travel=[players[0].gait.travel,players[1].gait.travel]
     super.step(left,right)
@@ -74,11 +78,14 @@ static func blade_end(hand:Vector2,elbow:Vector2,sign_x:float,length:float)->Vec
 func contact_event(e:Dictionary,point_at:Vector2,distance:float,hit:bool,blocking:bool)->Dictionary:
     var i:int=e.owner
     var result:String=("block" if blocking else "hit") if hit else "miss"
-    var ev:Dictionary={"id":"ability:%d:0"%int(e.id),"tick":tick,"attacker":i,"target":1-i,"attack":e.attack,"result":result,"anchor":Profiles.DATA[e.attack].motion.anchor,"point":point_at,"distance":distance,"entity":e.id}
+    var normal:Vector2=(center(1-i)-point_at).normalized()
+    if normal.length_squared()<.0001:normal=Vector2(facing(i),0.)
+    var ev:Dictionary={"id":"ability:%d:0"%int(e.id),"tick":tick,"attacker":i,"target":1-i,"attack":e.attack,"result":result,"anchor":Profiles.DATA[e.attack].motion.anchor,"point":point_at,"distance":distance,"entity":e.id,"normal":normal}
     # Reuse 005's classification (parry/escape) and the one resolver.
     return marker_event(ev,Vector2.ZERO,Vector2.ZERO,blocking,"strike")
 
 func collect_contacts(pending:Array,old_centers:Array,old_tips:Array,blocking:Array,actions:Array)->void:
+    var started:int=Time.get_ticks_usec()
     var keep:Array=[]
     for e in entities:
         var i:int=e.owner
@@ -102,18 +109,45 @@ func collect_contacts(pending:Array,old_centers:Array,old_tips:Array,blocking:Ar
             if not e.detached and e.age>=g.first:
                 e.detached=true
                 e.p=hand
+                e.origin=hand
                 e.flight=0
                 lifecycle.append([tick,e.id,"release",i,hand])
             if e.detached:
                 var old:Vector2=e.p
                 var delta:float=0. if e.flight==0 else minf(float(g.speed),maxf(0.,float(g.range)-float(e.travel)))
-                var next:Vector2=old+Vector2(facing(i)*delta,0.)
+                var next_travel:float=minf(float(g.range),float(e.travel)+delta)
+                var progress:float=next_travel/maxf(1.,float(g.range))
+                var arc_y:float=-float(g.get("arc_height",0.))*sin(PI*progress) if String(g.get("trajectory","linear"))=="arc" else 0.
+                var next:Vector2=Vector2(float(e.origin.x)+facing(i)*next_travel,float(e.origin.y)+arc_y)
                 distance=(old-center(j)).length() if e.flight==0 else near_segment(old-Vector2(old_centers[j]),next-center(j))
                 e.p=next
-                e.travel+=delta
+                e.travel=next_travel
                 e.flight+=1
                 at=next
                 expired=e.travel>=g.range or e.flight>=p.lifecycle.life
+        elif g.kind=="wave":
+            if not e.detached and e.age>=g.first:
+                e.detached=true
+                e.origin=Vector2(root_x(i),0.)
+                e.p=e.origin+Vector2(facing(i)*4.,0.)
+                e.travel=4.
+                e.flight=0
+                lifecycle.append([tick,e.id,"release",i,e.p])
+            if e.detached:
+                var delta:float=0. if e.flight==0 else minf(float(g.speed),maxf(0.,float(g.range)-float(e.travel)))
+                e.travel+=delta
+                e.p=Vector2(float(e.origin.x)+facing(i)*e.travel,0.)
+                e.flight+=1
+                at=e.p
+            distance=absf(float(e.p.x)-root_x(j)) if not airborne(j) else 1000000000.0
+                expired=e.travel>=g.range or e.flight>=p.lifecycle.life
+        elif g.kind=="beam":
+            e.p=hand
+            if e.age>=g.first and e.age<=g.last:
+                var endpoint:Vector2=hand+Vector2(facing(i)*float(g.length),0.)
+                at=Geometry2D.get_closest_point_to_segment(center(j),hand,endpoint)
+                distance=at.distance_to(center(j))
+                expired=e.age>=g.last
         elif e.age>=g.first and e.age<=g.last:
             if g.kind=="blade":
                 var old_end:Vector2=blade_end(old_hand,previous_elbows[i][p.motion.anchor],facing(i),g.length)
@@ -140,18 +174,23 @@ func collect_contacts(pending:Array,old_centers:Array,old_tips:Array,blocking:Ar
             continue
         keep.append(e)
     entities=keep
+    ability_contact_us=Time.get_ticks_usec()-started
 
 func after_resolve(ev:Dictionary)->void:
     super.after_resolve(ev)
     if Profiles.has_action(ev.attack) and ev.result=="hit":
-        actors[ev.target].push_v=maxf(float(actors[ev.target].push_v),float(Profiles.DATA[ev.attack].impact.push))
+        var target:Dictionary=actors[ev.target]
+        var impact:Dictionary=Profiles.DATA[ev.attack].impact
+        target.push_v=maxf(float(target.push_v),float(impact.push))
+        var launch:float=float(impact.get("launch",0.))
+        if launch<0. and float(target.y)==0. and float(target.vy)==0.:target.vy=launch
 
 func save()->PackedByteArray:
-    return var_to_bytes([1,super.save(),entities,lifecycle,next_entity,ability_enabled])
+    return var_to_bytes([2,super.save(),entities,lifecycle,next_entity,ability_enabled])
 
 func restore(bytes:PackedByteArray)->void:
     var s:Array=bytes_to_var(bytes)
-    assert(s[0]==1 and s[5]==ability_enabled)
+    assert(s[0]==2 and s[5]==ability_enabled)
     super.restore(s[1])
     entities=s[2]
     lifecycle=s[3]
