@@ -21,7 +21,7 @@ func _check(ok: bool,label: String) -> void:
 		push_error("Native lifecycle contract: "+label)
 		failures+=1
 
-func _new(c,id: String,seed_value: int,x: float=256.0):
+func _new(c,id: String,seed_value: int,x: float=256.0) -> Variant:
 	return REGISTRY.create(c,id,{"seed":seed_value,"x":x,"y":320.0})
 
 func _render(c,effects: Array,p) -> void:

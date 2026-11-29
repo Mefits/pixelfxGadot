@@ -38,7 +38,7 @@ static func metadata(effect_id: String) -> Dictionary:
 
 ## Returns null for an unknown ID or invalid Composer. All registered modules
 ## expose META and a Dictionary options constructor; Composer supplies _batch.
-static func create(composer, effect_id: String, options: Dictionary={}) -> RefCounted:
+static func create(composer, effect_id: String, options: Dictionary={}) -> Variant:
 	if not MODULES.has(effect_id):
 		push_error("Unknown Native effect ID: "+effect_id)
 		return null
