@@ -3,6 +3,7 @@ extends Node2D
 const SURFACE=preload("res://addons/pixelfx/native/surface.gd")
 const REGISTRY=preload("res://addons/pixelfx/native/registry.gd")
 const COMPOSER=preload("res://addons/pixelfx/native/composer.gd")
+const UI=preload("res://lab/ui_ru.gd")
 var composer=COMPOSER.new()
 var effect_ids: PackedStringArray=REGISTRY.ids()
 var selected: String="impacts/crit-hit"
@@ -12,6 +13,7 @@ var surface
 var fx
 var label: Label
 var help: Label
+var picker: OptionButton
 var cpp: bool=true
 var mirrored: bool=false
 var bright: bool=false
@@ -39,7 +41,7 @@ func _ready() -> void:
 	label=Label.new()
 	label.position=Vector2(24,106)
 	layer.add_child(label)
-	var picker:=OptionButton.new()
+	picker=OptionButton.new()
 	picker.position=Vector2(510,14)
 	picker.size=Vector2(420,36)
 	for id in effect_ids:
@@ -54,6 +56,7 @@ func _ready() -> void:
 func _select_effect(index: int) -> void:
 	selected=effect_ids[index]
 	_create_fx()
+	picker.release_focus()
 
 func _create_fx() -> void:
 	meta=REGISTRY.metadata(selected)
@@ -74,12 +77,12 @@ func _draw() -> void:
 	if meta.is_empty():
 		return
 	var floor_y: float=surface.position.y+float(meta["origin"].y)*surface.scale.y
-	draw_rect(Rect2(120,floor_y,720,540-floor_y),Color("#c8c7bb") if bright else Color("#151e2b"))
-	draw_line(Vector2(120,floor_y),Vector2(840,floor_y),Color("#6a7180") if bright else Color("#45566c"),2.0)
+	draw_rect(Rect2(40,floor_y,880,540-floor_y),Color("#c8c7bb") if bright else Color("#151e2b"))
+	draw_line(Vector2(40,floor_y),Vector2(920,floor_y),Color("#6a7180") if bright else Color("#45566c"),2.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
+		match UI.physical_key(event):
 			KEY_ESCAPE:
 				get_tree().change_scene_to_file("res://lab/main.tscn")
 			KEY_SPACE,KEY_R:
@@ -116,6 +119,8 @@ func _process(delta: float) -> void:
 		samples.sort()
 		var n: int=samples.size()
 		var p95: float=samples[clampi(int(ceil(n*0.95))-1,0,n-1)] if n>0 else 0.0
-		label.text="%s | p95 %.2f ms | %.2f / %.2f s | seed %d | %s" % ["C++ batch" if cpp else "GDScript",p95,fx.time,float(meta["duration"]),fx.options.get("seed",3),"PLAYING" if playing and not paused else "HOLD"]
+		var duration: float=float(meta["duration"])
+		var elapsed: float=fmod(fx.time,duration) if meta.get("loop",false) else minf(fx.time,duration)
+		label.text="%s | p95 %.2f ms | %.2f / %.2f s | seed %d | %s" % ["C++ batch" if cpp else "GDScript",p95,elapsed,duration,fx.options.get("seed",3),"PLAYING" if playing and not paused else "HOLD"]
 		samples.clear()
 		clock=0.0

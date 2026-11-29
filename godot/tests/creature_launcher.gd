@@ -157,6 +157,51 @@ func _run() -> void:
     await process_frame
     await process_frame
     check(current_scene.scene_file_path=="res://lab/main.tscn","QA Back returns to main menu")
+    var native_key:=InputEventKey.new()
+    native_key.physical_keycode=KEY_D
+    native_key.pressed=true
+    current_scene._unhandled_input(native_key)
+    await process_frame
+    await process_frame
+    check(current_scene.scene_file_path=="res://lab/crit_hit.tscn","D opens Native PixelFX")
+    if current_scene.scene_file_path=="res://lab/crit_hit.tscn":
+        var native=current_scene
+        check(native.effect_ids.size()==7 and native.picker.item_count==7,"All seven Native effects exposed")
+        check(native.cpp,"Native preview uses integrated C++ backend")
+        for i in range(native.effect_ids.size()):
+            native.picker.select(i)
+            native.picker.item_selected.emit(i)
+            native.paused=true
+            native.fx.update(float(native.meta["duration"])*0.25)
+            native._process(0.0)
+            var painter=native.surface.painter
+            var size:Vector2i=native.meta["size"]
+            check(native.selected==native.effect_ids[i] and painter.width==size.x and painter.height==size.y,"Native selection/resizing "+native.selected)
+            var visible:bool=false
+            for pixel in painter.color:
+                if pixel!=0:visible=true;break
+            if not visible:
+                for pixel in painter.light:
+                    if pixel!=0:visible=true;break
+            check(visible,"Native effect draws actual pixels "+native.selected)
+            await RenderingServer.frame_post_draw
+            check(root.get_texture().get_image().save_png(dir.path_join("native-"+native.selected.replace("/","-")+".png"))==OK,"Native preview capture "+native.selected)
+        var backend_key:=InputEventKey.new()
+        backend_key.physical_keycode=KEY_A
+        backend_key.pressed=true
+        native._unhandled_input(backend_key)
+        check(not native.cpp,"Native backend can select scalar")
+        native._unhandled_input(backend_key)
+        check(native.cpp,"Native backend can restore C++")
+        var escape_key:=InputEventKey.new()
+        escape_key.physical_keycode=KEY_ESCAPE
+        escape_key.pressed=true
+        native._unhandled_input(escape_key)
+    else:
+        change_scene_to_file("res://lab/main.tscn")
+    await process_frame
+    await process_frame
+    check(current_scene.scene_file_path=="res://lab/main.tscn","Native Escape returns to main menu")
     var atlas_key:=InputEventKey.new()
     atlas_key.physical_keycode=KEY_A
     atlas_key.pressed=true
