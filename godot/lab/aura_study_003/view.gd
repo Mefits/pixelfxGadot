@@ -13,13 +13,16 @@ var aura_render_count:int=0
 var native_aura_us:int=0
 var aura_geometry_us:int=0
 var aura_probe_us:int=0
+var aura_light_peak:int=0
 var diagnostics_enabled:bool=false
 var vfx_event_count:int=0
 var vfx_enabled:bool=false
 var reaction_enabled:bool=false
 var reaction_us:int=0
 var vfx_us:int=0
+var composite_us:int=0
 var floor_clean:bool=true
+var reaction_floor_gap:Array=[-1,-1]
 
 func _init():
     super()
@@ -38,10 +41,12 @@ func reset()->void:
     native_aura_us=0
     aura_geometry_us=0
     aura_probe_us=0
+    aura_light_peak=0
     diagnostics_enabled=false
     vfx_event_count=0
     reaction_us=0
     vfx_us=0
+    composite_us=0
     floor_clean=true
 
 func save_presentation()->PackedByteArray:
@@ -72,13 +77,15 @@ func render(w)->Image:
     out.fill_rect(Rect2i(0,FLOOR,out.get_width(),2),Color("#83949c"))
     var source_images:Array=[null,null]
     var source_positions:Array=[Vector2i.ZERO,Vector2i.ZERO]
+    reaction_floor_gap=[-1,-1]
     for i in 2:
         var p=w.players[i]
         var rig=p.rig
         var angles:Dictionary=p.final_pose.angles
         var head_rotation:float=p.rig.rotations.head
+        var reaction:Dictionary={}
         if reaction_enabled:
-            var reaction:Dictionary=presenter.reaction_for(i,p.final_pose)
+            reaction=presenter.reaction_for(i,p.final_pose)
             if not reaction.is_empty():
                 rig=reaction.rig
                 angles=reaction.pose.angles
@@ -95,6 +102,15 @@ func render(w)->Image:
             im.flip_x()
             ox=239
         var pos:=Vector2i(ORIGIN_X+roundi(w.root_x(i)*SCALE)-ox,FLOOR-219+roundi(float(w.actors[i].y)*SCALE))
+        # Match the silhouette's support to the actual authoritative height.
+        # Keep X and gameplay flight unchanged; no second root trajectory.
+        if not reaction.is_empty():
+            var used:Rect2i=im.get_used_rect()
+            if used.has_area():
+                var align:float=smoothstep(0.0,9.0,float(reaction.age))
+                pos.y+=roundi(float(219-used.end.y)*align)
+                if float(w.actors[i].y)==0.0 and reaction.phase in ["CONTACT","FALL","DOWN"]:
+                    reaction_floor_gap[i]=absi(FLOOR-(pos.y+used.end.y))
         out.blend_rect(im,Rect2i(0,0,im.get_width(),im.get_height()),pos)
         source_images[i]=im
         source_positions[i]=pos
@@ -105,6 +121,7 @@ func render(w)->Image:
     native_aura_us=0
     aura_geometry_us=0
     aura_probe_us=0
+    aura_light_peak=0
     var offset:=Vector2(float(ORIGIN_X)/SCALE,float(FLOOR)/SCALE)
     if mode>0:
         if native_aura==null:return null
@@ -140,7 +157,10 @@ func render(w)->Image:
                 for y in Aura.HEIGHT:
                     for x in Aura.WIDTH:
                         var at:int=y*Aura.WIDTH+x
-                        if ink[at]!=0 or light[at]!=0:
+                        var light_value:int=light[at]
+                        if light_value!=0:
+                            aura_light_peak=maxi(aura_light_peak,maxi(int(light_value&255),maxi(int((light_value>>8)&255),int((light_value>>16)&255))))
+                        if ink[at]!=0 or light_value!=0:
                             count+=1
                             if y>=int(FLOOR/SCALE):floor_clean=false
                 var hand_count:int=hand_fx.seed.color.size()-hand_fx.seed.color.count(0)
@@ -149,9 +169,11 @@ func render(w)->Image:
                 aura_probe_us+=Time.get_ticks_usec()-probe_started
     aura_us=native_aura_us+aura_geometry_us
     vfx_us=0
+    composite_us=0
     vfx_event_count=0
     if vfx_enabled:
         out=presenter.render_vfx(w,out,offset)
         vfx_us=presenter.vfx_us
+        composite_us=presenter.composite_us
         vfx_event_count=presenter.vfx_event_count
     return out

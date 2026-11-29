@@ -19,6 +19,8 @@ const RECOVERY_END:int=60
 
 var renderer=R.new()
 var painter
+var compositor
+var composite_us:int=0
 var bank:Dictionary={}
 var casts:Array=[{},{}]
 var reactions:Array=[{},{}]
@@ -39,6 +41,9 @@ var field_segments:int=0
 func _init()->void:
     painter=PAINT.new(Aura.WIDTH,Aura.HEIGHT)
     accelerated=renderer.enable_acceleration(true)
+    if ClassDB.class_exists("PixelFXRaster"):
+        var candidate=ClassDB.instantiate("PixelFXRaster")
+        if candidate!=null and candidate.has_method("add_light_scaled"):compositor=candidate
     var saved:Dictionary=BINDINGS.load_bank()
     for role in P.AURA_ROLES:
         var fallback:Dictionary=P.aura_demo(role)
@@ -53,6 +58,7 @@ func reset()->void:
     last_tick=-1
     update_us=0
     vfx_us=0
+    composite_us=0
     active_casts=0
     vfx_event_count=0
     active_layers=0
@@ -242,11 +248,48 @@ func _draw_preset(preset:Dictionary,time:float,anchors:Dictionary,provider:Calla
     organic_segments+=renderer.organic_segments
     field_segments+=renderer.field_segments
 
+## Prepare one confirmed event without mutating its saved preset or source event.
+## Simultaneous hits receive opposite, normal-aligned visual centers and narrower
+## directional layers so two contacts remain legible instead of collapsing together.
+func event_visual(event:Dictionary,preset:Dictionary,simultaneous_hits:int,offset:Vector2)->Dictionary:
+    var seeded:Dictionary=preset.duplicate(true)
+    seeded.seed=RNG.hash32([int(preset.seed),int(event.get("tick",0)),int(event.get("attacker",0)),int(event.get("target",0))])&0x7fffffff
+    var normal:Vector2=Vector2(event.get("normal",Vector2.RIGHT))
+    if normal.length_squared()<.0001:normal=Vector2.RIGHT
+    else:normal=normal.normalized()
+    var point:Vector2=Vector2(event.get("point",Vector2.ZERO))
+    var confirmed_hit:String=String(event.get("result",""))
+    for layer in seeded.layers:
+        if layer.type in ["sparks","slash","shockwave","tendril"]:
+            layer.angle=wrapf(float(layer.angle)+rad_to_deg(normal.angle()),-180.0,180.0)
+    if confirmed_hit=="hit" and simultaneous_hits>1:
+        point+=normal*5.0
+        for layer in seeded.layers:
+            layer.glow*=.82
+            match layer.type:
+                "glow":
+                    layer.size*=.82
+                    layer.end_size*=.82
+                "shockwave":
+                    layer.size*=.78
+                    layer.end_size*=.78
+                    layer.field.aspect=maxf(.35,float(layer.field.aspect)*.85)
+                "sparks":layer.spread=minf(float(layer.spread),150.0)
+                "tendril":layer.spread=minf(float(layer.spread),70.0)
+    return {"preset":seeded,"point":point+offset,"normal":normal}
+
 func _composite(out:Image)->Image:
     var rgba:=Image.create_from_data(Aura.WIDTH,Aura.HEIGHT,false,Image.FORMAT_RGBA8,painter.rgba_bytes())
     rgba.resize(out.get_width(),out.get_height(),Image.INTERPOLATE_NEAREST)
     out.blend_rect(rgba,Rect2i(0,0,out.get_width(),out.get_height()),Vector2i.ZERO)
     var pixels:PackedByteArray=out.get_data()
+    if compositor!=null:
+        var composed:PackedByteArray=compositor.add_light_scaled(pixels,painter.light,Aura.WIDTH,Aura.HEIGHT,SCALE)
+        if composed.size()==pixels.size():
+            return Image.create_from_data(out.get_width(),out.get_height(),false,Image.FORMAT_RGBA8,composed)
+    return _add_light_scalar(out,pixels)
+
+func _add_light_scalar(out:Image,pixels:PackedByteArray)->Image:
     var width:int=out.get_width()
     for index in painter.light.size():
         var value:int=painter.light[index]
@@ -268,6 +311,7 @@ func _composite(out:Image)->Image:
 
 func render_vfx(world,out:Image,offset:Vector2)->Image:
     var started:int=Time.get_ticks_usec()
+    composite_us=0
     painter.clear()
     active_casts=0
     vfx_event_count=0
@@ -286,10 +330,24 @@ func render_vfx(world,out:Image,offset:Vector2)->Image:
         var provider:Callable=func(name:String,t:float)->Vector2:
             return _sample(state,t,offset)
         if bool(state.active):active_casts+=1
-        if time<P.duration(bank.aura_charge):_draw_preset(bank.aura_charge,time,anchors,provider)
-        if time<P.duration(bank.aura_cast):_draw_preset(bank.aura_cast,time,anchors,provider)
+        if bool(state.active) and time<P.duration(bank.aura_charge):_draw_preset(bank.aura_charge,time,anchors,provider)
+        if time<P.duration(bank.aura_cast):
+            var cast_preset:Dictionary=bank.aura_cast
+            if not bool(state.active):
+                cast_preset=cast_preset.duplicate(true)
+                for layer in cast_preset.layers:
+                    if layer.type=="trail":
+                        layer.duration=maxf(.05,minf(float(layer.duration),float(state.last_age)/60.0-float(layer.start)))
+                    else:layer.enabled=false
+            _draw_preset(cast_preset,time,anchors,provider)
     var ids:Array=active_events.keys()
     ids.sort()
+    var hit_counts:Dictionary={}
+    for event_id in ids:
+        var hit_event:Dictionary=active_events[event_id].event
+        if String(hit_event.get("result",""))!="hit":continue
+        var event_tick:int=int(hit_event.get("tick",0))
+        hit_counts[event_tick]=int(hit_counts.get(event_tick,0))+1
     for event_id in ids:
         var state:Dictionary=active_events[event_id]
         var role:String=String(state.role)
@@ -297,13 +355,15 @@ func render_vfx(world,out:Image,offset:Vector2)->Image:
         var age:float=float(_event_age(world,state))/60.0
         if age>=P.duration(preset):continue
         var event:Dictionary=state.event
-        var point:Vector2=Vector2(event.get("point",Vector2.ZERO))+offset
+        var visual:Dictionary=event_visual(event,preset,int(hit_counts.get(int(event.get("tick",0)),0)),offset)
+        var point:Vector2=visual.point
         var anchors:Dictionary={"origin":point,"hand":point,"target":point}
-        var seeded:Dictionary=preset.duplicate(true)
-        seeded.seed=RNG.hash32([int(preset.seed),int(event.get("tick",0)),int(event.get("attacker",0)),int(event.get("target",0))])
-        _draw_preset(seeded,age,anchors,Callable())
+        _draw_preset(visual.preset,age,anchors,Callable())
         vfx_event_count+=1
-    if active_layers>0:out=_composite(out)
+    if active_layers>0:
+        var composite_started:int=Time.get_ticks_usec()
+        out=_composite(out)
+        composite_us=Time.get_ticks_usec()-composite_started
     vfx_us=Time.get_ticks_usec()-started
     return out
 

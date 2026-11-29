@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
 #include <cstring>
 using namespace godot;
@@ -20,9 +21,27 @@ class PixelFXRaster : public RefCounted {
 protected:
     static void _bind_methods() {
         ClassDB::bind_method(D_METHOD("render_batch","color","light","config","commands"), &PixelFXRaster::render_batch);
+        ClassDB::bind_method(D_METHOD("add_light_scaled","frame","light","width","height","scale"), &PixelFXRaster::add_light_scaled);
         ClassDB::bind_method(D_METHOD("render_bolt","color","light","config","paths","palette","power","scale","options","crackle"), &PixelFXRaster::render_bolt);
     }
 public:
+    // Saturating additive light over an already composited RGBA8 frame.
+    // Same operation as the scalar Aura presenter; no changes to Painter.
+    PackedByteArray add_light_scaled(PackedByteArray frame, PackedInt32Array light, int w, int h, int s) {
+        if(w<1||w>4096||h<1||h>4096||s<1||s>4||
+           light.size()!=int64_t(w)*h||frame.size()!=int64_t(w)*h*s*s*4)return PackedByteArray();
+        auto *dst=frame.ptrw(); const auto *src=light.ptr(); const int fw=w*s;
+        for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+            const uint32_t c=uint32_t(src[y*w+x]);
+            if((c&0xffffffu)==0)continue;
+            for(int dy=0;dy<s;++dy)for(int dx=0;dx<s;++dx){
+                auto *p=dst+((y*s+dy)*fw+x*s+dx)*4;
+                for(int k=0;k<3;++k)p[k]=uint8_t(std::min(255,int(p[k])+int((c>>(k*8))&255u)));
+                p[3]=255;
+            }
+        }
+        return frame;
+    }
     Array render_batch(PackedInt32Array color,PackedInt32Array light,PackedFloat64Array cfg,PackedFloat64Array cmd){
         if(cfg.size()!=11||cmd.size()%8!=0||cmd.size()>8*131072)return Array();
         for(int i=0;i<cfg.size();++i)if(!std::isfinite(cfg[i])||std::abs(cfg[i])>100000)return Array();

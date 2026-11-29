@@ -64,7 +64,9 @@ inline void render(const Config& q,uint8_t* frame,const uint8_t* body,const int3
             bool boundary=x==0||x==w-1||y==0||y==floor-1;
             if(!boundary)boundary=seed[i-1]==0||seed[i+1]==0||seed[i-w]==0||seed[i+w]==0;
             c=shade(boundary?edge:inner,boundary?.78:clamp(.49+.065*wave));
-            l=light(outer,boundary?.25:.095);
+            // Preserve the warm core/knuckle contrast; keep additive halo below
+            // the point where the orange silhouette collapses into a white blob.
+            l=light(outer,boundary?.16:.06);
             if(detail[i]!=0)c=shade(edge,.68);
         }else if(mask[i]){
             c=shade(inner,q.tint+.035*std::sin(q.tick*.15+y*.27));
@@ -72,9 +74,9 @@ inline void render(const Config& q,uint8_t* frame,const uint8_t* body,const int3
             double e=smooth(std::max(0.,rim-1.3),rim+.1,d);
             double core=.25+.07*std::sin(y*.32-q.tick*.17+x*.18);
             c=shade(e>.55?edge:inner,clamp(core+(.64-core)*e,.08,.72));
-            l=light(outer,.13+.15*e);
+            l=light(outer,.09+.10*e);
         }else if(d<rim+3.5){
-            double f=1.-(d-rim)/3.5;l=light(outer,.18*f*f);
+            double f=1.-(d-rim)/3.5;l=light(outer,.11*f*f);
         }
         color[i]=int32_t(c);lights[i]=int32_t(l);
         if(!c&&!l)continue;
