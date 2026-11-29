@@ -5,6 +5,7 @@ const Depth=preload("res://lab/arm_depth_090.gd")
 const Hand=preload("res://lab/aura_study_003/hand.gd")
 const Aura=preload("res://lab/aura_study_001/aura.gd")
 const Painter=preload("res://addons/pixelfx/native/painter.gd")
+const Composite=preload("res://addons/pixelfx/native/image_composite.gd")
 const Profiles=preload("res://lab/ability_study_001/profiles.gd")
 const Drive=preload("res://lab/motion_stylization/acceleration_signal.gd")
 const Shape=preload("res://lab/motion_stylization/directional_shape.gd")
@@ -193,7 +194,7 @@ func render_fighter_aura(out:Image,w,slot:int,body_image:Image,body_pos:Vector2i
     var geometry:Dictionary=ability.get("geometry",{})
     var impact_events:Array=ability.get("events",[])
     var hand=hands[slot]
-    hand.build_geometry(geometry,offset())
+    hand.build_geometry(geometry,offset(),not include_impact)
     # Combat records the event at the pre-increment tick; the first presented
     # frame is therefore world.tick - 1. Keep the six-tick Aura cue deterministic.
     if include_impact:hand.build_impact(impact_events,offset(),w.tick-1)
@@ -273,8 +274,7 @@ func spatial_image(config:Dictionary,parts:Array,slot:int)->Image:
 func composite_ink(out:Image,drew:bool)->void:
     if not drew:return
     var rgb:=Image.create_from_data(art_width,art_height,false,Image.FORMAT_RGBA8,ink.rgba_bytes())
-    rgb.resize(WIDTH,canvas_height,Image.INTERPOLATE_NEAREST)
-    out.blend_rect(rgb,Rect2i(0,0,WIDTH,canvas_height),Vector2i.ZERO)
+    Composite.blend_scaled(out,rgb,density)
 
 func render(w,update_camera:bool=true)->Image:
     if character_view!=null:character_view.reset_render_path_counters()

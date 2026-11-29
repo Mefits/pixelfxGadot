@@ -11,6 +11,7 @@ func _run() -> void:
     if cpp and not fx.enable_acceleration():
         quit(1)
         return
+    fx.batch.defer_finish=true
     var p=P.new(FX.SIZE.x,FX.SIZE.y)
     p.place(FX.PIVOT.x,FX.PIVOT.y)
     var golden:=FileAccess.get_file_as_bytes("res://tests/fixtures/ball.bin")
@@ -24,6 +25,7 @@ func _run() -> void:
         var start: int=Time.get_ticks_usec()
         p.clear()
         fx.draw(p,float(i)/30.0)
+        fx.batch.flush()
         times.append((Time.get_ticks_usec()-start)/1000.0)
         var ca: PackedByteArray=p.rgba_bytes()
         var li: PackedByteArray=p.rgba_bytes(true)

@@ -661,6 +661,36 @@ func poly(pts: Array,c: Variant,a: Variant=1.0) -> void:
         y0=minf(y0,q[1])
         x1=maxf(x1,q[0])
         y1=maxf(y1,q[1])
+    # Constant-color polygons (notably Aura hand masks) do not need a
+    # per-pixel Callable, argument arrays or repeated Variant point unpacking.
+    # Keep the exact same sample centers and crossing arithmetic.
+    var numeric_color:bool=typeof(c)==TYPE_INT or typeof(c)==TYPE_FLOAT
+    var numeric_alpha:bool=typeof(a)==TYPE_INT or typeof(a)==TYPE_FLOAT
+    if numeric_color and numeric_alpha:
+        var xs:=PackedFloat64Array()
+        var ys:=PackedFloat64Array()
+        for q in pts:
+            xs.append(float(q[0]))
+            ys.append(float(q[1]))
+        var box:Rect2i=_bounds(x0,y0,x1,y1)
+        var color_value:int=int(c)
+        var alpha_value:float=float(a)
+        for sy in range(box.position.y,box.end.y):
+            for sx in range(box.position.x,box.end.x):
+                var x:float=from_x(sx+0.5,sy+0.5)
+                var y:float=from_y(sx+0.5,sy+0.5)
+                var inside:bool=false
+                var j:int=xs.size()-1
+                for i in range(xs.size()):
+                    var xi:float=xs[i]
+                    var yi:float=ys[i]
+                    var xj:float=xs[j]
+                    var yj:float=ys[j]
+                    if (yi>y)!=(yj>y) and x<((xj-xi)*(y-yi))/(yj-yi)+xi:
+                        inside=not inside
+                    j=i
+                if inside:put(sx,sy,color_value,alpha_value)
+        return
     each(x0,y0,x1,y1,func(x: float,y: float,sx: int,sy: int):
         var inside: bool=false
         var j: int=pts.size()-1

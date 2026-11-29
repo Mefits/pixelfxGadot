@@ -4,6 +4,7 @@ const Entry=preload("res://lab/spatial_lab/spatial_motion_entry.gd")
 const Body=preload("res://lab/character_lab/body.gd")
 const P=preload("res://lab/character_lab/profile.gd")
 const S=preload("sockets.gd")
+static var _property_names_by_script:Dictionary={}
 var body=Body.new()
 var lifted:Array=[FK.new(),FK.new()]
 var combat_keys:Array=[PackedByteArray(),PackedByteArray()]
@@ -90,15 +91,19 @@ func combat(w,slot:int,profile:Dictionary,pose_override:Dictionary={})->Dictiona
     var solved=lifted[slot]
     if spatial:Entry.write_exact(solved,sample)
     else:solved.lift_legacy(art,0)
-    var world_points:Dictionary={}
-    for id in solved.ids_in_order():
+    var ids:Array[String]=solved.ids_in_order()
+    var facing:float=w.facing(slot)
+    var world_points:=PackedVector2Array()
+    world_points.resize(ids.size())
+    for i in ids.size():
+        var id:String=ids[i]
         var at:Vector2=w.point(slot,id)
         if reaction_override:
             var base_local:Vector2=p.rig.point(id)
             var reaction_local:Vector2=solved.point(id)
             var delta:Vector2=reaction_local-base_local
-            at+=Vector2(delta.x*w.facing(slot),delta.y)
-        world_points[id]=at
+            at+=Vector2(delta.x*facing,delta.y)
+        world_points[i]=at
     var cast_anchor:String="hand_far"
     if has_property(w,"casts"):
         var cast_list:Array=w.get("casts")
@@ -107,17 +112,18 @@ func combat(w,slot:int,profile:Dictionary,pose_override:Dictionary={})->Dictiona
     var marker:Vector2=w.tip(slot,cast_anchor)
     # Exact presentation cache, bounded to two actors. Never keyed by tick
     # alone: corrected rollback poses must invalidate it.
-    var key:PackedByteArray=var_to_bytes([art,world_points,spatial,down,sample,w.facing(slot),marker,cast_anchor,profile])
+    var key:PackedByteArray=var_to_bytes([art,world_points,spatial,down,sample,facing,marker,cast_anchor,profile])
     if key==combat_keys[slot] and not combat_frames[slot].is_empty():
         cache_hits[slot]+=1
         bridge_us_by_slot[slot]+=Time.get_ticks_usec()-bridge_stamp
         return combat_frames[slot]
     cache_misses[slot]+=1
-    var yaw:int=0 if w.facing(slot)>0. else FK.TURN/2
+    var yaw:int=0 if facing>0. else FK.TURN/2
     var turn:Basis=FK.yaw_basis(yaw)
     solved.yaw_units+=yaw
-    for id in solved.ids_in_order():
-        var at:Vector2=world_points[id]
+    for i in ids.size():
+        var id:String=ids[i]
+        var at:Vector2=world_points[i]
         var q:Vector3=turn*solved.point3(id)
         solved.joint_xyz[id]=Vector3(at.x,at.y,q.z)
         solved.points[id]=at
@@ -206,6 +212,13 @@ static func recent_impact_events(w,slot:int)->Array:
     return result
 
 static func has_property(object:Object,property_name:String)->bool:
-    for property in object.get_property_list():
-        if str(property.get("name",""))==property_name:return true
-    return false
+    if object==null:return false
+    var script:Script=object.get_script()
+    var cache_key:String=object.get_class()
+    if script!=null:cache_key=str(script.get_instance_id())
+    if not _property_names_by_script.has(cache_key):
+        var names:Dictionary={}
+        for property in object.get_property_list():
+            names[str(property.get("name",""))]=true
+        _property_names_by_script[cache_key]=names
+    return bool(_property_names_by_script[cache_key].get(property_name,false))

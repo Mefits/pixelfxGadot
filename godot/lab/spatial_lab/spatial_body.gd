@@ -1,11 +1,12 @@
 extends RefCounted
-## Spatial Lab 0.02: experimental closed 3D surfaces on existing native
-## PixelFX triangles + ellipsoid. Never change the accepted 2D body path.
+## Spatial Lab 0.02: experimental closed 3D surfaces on the native PixelFX
+## raster. The GDScript triangle tessellator remains the exact reference path.
 const Body=preload("res://lab/body_ankle_069.gd")
 const FK=preload("res://lab/spatial_lab/spatial_fk.gd")
 const SIDES:int=6
 var body=Body.new(2)
 var reference=Body.make_rig()
+var native_spatial_loft_enabled:bool=false
 
 static func xyz(v:Vector3)->Array:
     return [v.x,v.y,v.z]
@@ -17,9 +18,9 @@ static func materials(parts:Array)->void:
 # Canonical shape rows from the actual 069 adapter; discard old cosmetic
 # depth lanes, distal shear and section Z biases. 2D pose only supplies art
 # profile, never the spatial endpoints.
-func make(r,pose:Dictionary)->Array:
+func make(r,pose:Dictionary,native_spatial_loft:Variant=null)->Array:
     assert(r.spatial_enabled)
-    return make_from_rows(r,pose,shape_rows(pose))
+    return make_from_rows(r,pose,shape_rows(pose),1.,1.,native_spatial_loft)
 
 func shape_rows(pose:Dictionary)->Array:
     reference.evaluate(pose)
@@ -28,16 +29,17 @@ func shape_rows(pose:Dictionary)->Array:
     materials(profiles)
     return profiles
 
-func make_from_rows(r,pose:Dictionary,profiles:Array,hand_scale:float=1.,foot_scale:float=1.)->Array:
+func make_from_rows(r,pose:Dictionary,profiles:Array,hand_scale:float=1.,foot_scale:float=1.,native_spatial_loft:Variant=null)->Array:
     assert(r.spatial_enabled)
+    var use_native:bool=native_spatial_loft_enabled if native_spatial_loft==null else bool(native_spatial_loft)
     var angles:Dictionary=pose.get("angles",{})
     var out:Array=[]
     var hips:Vector3=r.point3("hips")
     var chest:Vector3=r.point3("chest")
     var head:Vector3=r.point3("head")
     var up:Vector3=(chest-hips).normalized()
-    loft(out,profiles[0],hips,chest,r.joint_basis.hips,5)
-    loft(out,profiles[1],chest,head,r.joint_basis.chest,4)
+    append_loft(out,profiles[0],hips,chest,r.joint_basis.hips,5,use_native)
+    append_loft(out,profiles[1],chest,head,r.joint_basis.chest,4,use_native)
     for k in 2:
         var side:String=["far","near"][k]
         var shoulder:Vector3=r.point3("shoulder_"+side)
@@ -53,18 +55,18 @@ func make_from_rows(r,pose:Dictionary,profiles:Array,hand_scale:float=1.,foot_sc
         var hip_anchor:Vector3=hips.lerp(chest,.15)
         if hip_anchor.distance_to(hip_proxy)<.2:hip_anchor+=up
         var i:int=2+k*6
-        loft(out,profiles[i],anchor,shoulder_proxy,r.joint_basis.chest,3)
-        loft(out,profiles[i+1],shoulder_proxy,elbow,r.joint_basis["shoulder_"+side],4)
-        loft(out,profiles[i+2],elbow,hand,r.joint_basis["elbow_"+side],4)
-        loft(out,profiles[i+3],hip_anchor,hip_proxy,r.joint_basis.hips,3)
-        loft(out,profiles[i+4],hip_proxy,knee,r.joint_basis["thigh_"+side],4)
-        loft(out,profiles[i+5],knee,foot,r.joint_basis["knee_"+side],4)
-        loft(out,profiles[14+2*k],hand,hand+(hand-elbow).normalized()*(2.55*hand_scale),r.joint_basis["hand_"+side],4)
+        append_loft(out,profiles[i],anchor,shoulder_proxy,r.joint_basis.chest,3,use_native)
+        append_loft(out,profiles[i+1],shoulder_proxy,elbow,r.joint_basis["shoulder_"+side],4,use_native)
+        append_loft(out,profiles[i+2],elbow,hand,r.joint_basis["elbow_"+side],4,use_native)
+        append_loft(out,profiles[i+3],hip_anchor,hip_proxy,r.joint_basis.hips,3,use_native)
+        append_loft(out,profiles[i+4],hip_proxy,knee,r.joint_basis["thigh_"+side],4,use_native)
+        append_loft(out,profiles[i+5],knee,foot,r.joint_basis["knee_"+side],4,use_native)
+        append_loft(out,profiles[14+2*k],hand,hand+(hand-elbow).normalized()*(2.55*hand_scale),r.joint_basis["hand_"+side],4,use_native)
         # Legacy foot_pitch is world planar pitch, not local ankle flexion.
         # Rotate its sole with body yaw; individual foot IK/orientation is 0.03+.
         var sole:Basis=FK.yaw_basis(r.yaw_units)*Basis(Vector3.BACK,deg_to_rad(float(angles.get("foot_pitch_"+side,0.))))
         if r.foot_basis_override.has(side):sole=r.foot_basis_override[side]
-        loft(out,profiles[15+2*k],foot+sole*Vector3(-1.65,-.30,0)*foot_scale,foot+sole*Vector3(3.75,-.30,0)*foot_scale,sole,4)
+        append_loft(out,profiles[15+2*k],foot+sole*Vector3(-1.65,-.30,0)*foot_scale,foot+sole*Vector3(3.75,-.30,0)*foot_scale,sole,4,use_native)
     var p:Dictionary=profiles[18].duplicate(true)
     p.center=xyz(head.lerp(chest,.20))
     var hb:Basis=r.joint_basis.head
@@ -129,3 +131,25 @@ static func triangle(out:Array,part:Dictionary,a:Vector3,b:Vector3,c:Vector3,na:
     if (b-a).cross(c-a).z<=0.00000001:return
     # Vector3 is a value type; avoid six heap-backed coordinate arrays per face.
     out.append({"type":"triangle","a":a,"b":b,"c":c,"na":na,"nb":nb,"nc":nc,"part_id":part.part_id,"material_id":part.material_id})
+
+static func append_loft(out:Array,part:Dictionary,a:Vector3,b:Vector3,frame:Basis,count:int,native:bool)->void:
+    if native:
+        spatial_loft(out,part,a,b,frame,count)
+    else:
+        loft(out,part,a,b,frame,count)
+
+## Compact descriptor for the C++ six-sided 3D tessellator. Keep `loft()`
+## above as the GDScript reference and for optional appearance/wings meshes.
+static func spatial_loft(out:Array,part:Dictionary,a:Vector3,b:Vector3,frame:Basis,count:int=4)->void:
+    var rows:Array=part.sections
+    out.append({
+        "type":"spatial_loft",
+        "a":a,
+        "b":b,
+        "basis":[frame.x.x,frame.y.x,frame.z.x,frame.x.y,frame.y.y,frame.z.y,frame.x.z,frame.y.z,frame.z.z],
+        "profile":float(part.profile),
+        "sections":rows,
+        "count":mini(count,rows.size()),
+        "part_id":int(part.part_id),
+        "material_id":int(part.material_id)
+    })

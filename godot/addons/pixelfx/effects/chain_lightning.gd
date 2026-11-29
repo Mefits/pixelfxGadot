@@ -150,6 +150,7 @@ func draw(p,_tt: float) -> void:
         d.circle(HAND[0],HAND[1],r*.5,WHITE)
         d.glow(HAND[0],HAND[1],18,c[4],.6*kh)
         batch.finish()
+        batch.flush() # Commit the hand core before direct Lightning strokes.
         if t>WIND*.5:
             var r2=M.rng_for([seed_value,5,f])
             var a: float=r2.between(0,TAU)
@@ -169,6 +170,7 @@ func draw(p,_tt: float) -> void:
             d.circle(h[0],h[1],2,WHITE)
             d.glow(h[0],h[1],16,c[5],.7)
             batch.finish()
+            batch.flush() # Keep the hop flash behind the following bolt.
         var k: float=level(i,t)
         if k>0:
             lightning.stroke(p,shape(i,f2),k,c,.75)
@@ -193,6 +195,7 @@ func draw(p,_tt: float) -> void:
             d.glow(x,y,26,c[4],.6*k)
             d.glow(x,y,8,c[6],.5*k)
         batch.finish()
+        batch.flush() # The following crackle/ground arcs write directly to Painter.
         if k>.05:
             var r2=M.rng_for([seed_value,11,i,f])
             for j in range(2 if t-on(i)<.12 else 1):
@@ -208,6 +211,7 @@ func draw(p,_tt: float) -> void:
                 d.glow(gx,-1,12,c[5],.5*k)
                 d.px(gx,-1,WHITE)
                 batch.finish()
+                batch.flush() # Commit the ground flash before the next hop's direct stroke.
     var d=batch.begin(p)
     ps.draw(d,"front")
     hot.draw(d,"front")

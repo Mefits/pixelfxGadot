@@ -71,7 +71,7 @@ func _streams() -> void:
         visits.append(t)
         return Vector2(80+t*20,80)
     renderer.render(paint,p,.76,{},128,provider)
-    check(visits.has(.25) and visits.has(.5) and visits.has(.75),"World particles use birth anchors")
+    check(visits==[.25,.5,.75],"World particles use only birth anchors")
     visits.clear()
     l.follow=true
     renderer.render(paint,p,.76,{},128,provider)
@@ -101,6 +101,80 @@ func _streams() -> void:
     invalid.layers[0].type="ring"
     check(not P.valid(invalid),"Reject emitter on non-particle primitive")
     check(P.valid(P.demo(4)),"Stream demo valid")
+
+func _smoke_stream_regression() -> void:
+    var digest:=HashingContext.new()
+    digest.start(HashingContext.HASH_SHA256)
+    var renderer=R.new()
+    var paint=PAINT.new(240,160)
+    var visits:Array=[]
+    var provider:Callable=func(_name:String,t:float)->Vector2:
+        visits.append(t)
+        return Vector2(80+t*20,80+t*8)
+    for follow in [false,true]:
+        for mode in ["zero_int","zero_float","constant","curve","override"]:
+            var l:Dictionary=P.layer("smoke")
+            l.start=.125
+            l.duration=1.0
+            l.follow=follow
+            l.emitter={"rate":4.0,"life":.6,"life_jitter":0.0,"shape":"disc","radius":2.0}
+            l.glow=0 if mode=="zero_int" else (0.5 if mode in ["constant","override"] else 0.0)
+            if mode=="curve":l.curves={"glow":[[0.0,0.0],[.5,.8],[1.0,.1]]}
+            if mode=="override":l.curves={"glow":[[0.0,0.0],[1.0,0.0]]}
+            var preset:Dictionary={"schema":1,"name":"Smoke regression","seed":19,"layers":[l]}
+            check(P.valid(preset),"Smoke preset valid")
+            for spec in [[0.0,1],[.24,1],[.51,3],[.76,3],[1.36,0]]:
+                visits.clear()
+                var age:float=float(spec[0])
+                renderer.render(paint,preset,age+float(l.start),{},128,provider)
+                check(renderer.particles==int(spec[1]),"Smoke particle count "+mode+" "+str(age))
+                digest.update(paint.rgba_bytes())
+                digest.update(paint.rgba_bytes(true))
+                if follow:
+                    check(visits.size()==1 and is_equal_approx(float(visits[0]),age+float(l.start)),"Follow smoke samples current anchor once")
+                else:
+                    check(visits.size()==renderer.particles,"World smoke samples only live particle birth anchors")
+                var light_visible:bool=paint.light.count(0)<paint.light.size()
+                if mode in ["zero_int","zero_float","override"]:
+                    check(not light_visible,"Zero glow produces no light")
+                elif age==.51:
+                    check(light_visible,"Nonzero or curved glow produces light")
+    var actual:String=digest.finish().hex_encode()
+    # Exact ordered color/light bytes recorded with the pre-optimization stream.
+    check(actual=="f8f7792811e020c5e06e308367ba0d71c576b903c28a98da6fcaac0df3217628","Smoke regression exact RGBA/light")
+    print("SMOKE_STREAM_SHA256 ",actual)
+
+func _smoke_stream_benchmark() -> void:
+    var Runtime=preload("res://lab/character_vfx/runtime.gd")
+    var sidecar:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://lab/character_vfx/profiles/control_fx.json"))
+    var runtimes:Array=[Runtime.new(),Runtime.new()]
+    for runtime in runtimes:
+        check(runtime.configure(sidecar,"control"),"Smoke benchmark config")
+        check(runtime.renderer.batch.accelerator!=null,"Smoke benchmark native batch")
+    var painters:Array=[PAINT.new(396,210),PAINT.new(396,210)]
+    for painter in painters:painter.track_bounds=true
+    var samples:Array[int]=[]
+    var counts:Array[int]=[]
+    for tick in range(200):
+        for i in range(2):
+            var sockets:Dictionary={}
+            for name in ["head","shoulder_surface_near","shoulder_surface_far"]:
+                var y:float=70.0 if name=="head" else 80.0
+                sockets[name]={"position":Vector3(-30+60*i+sin(tick*.05)*10,y,0),"basis":Basis.IDENTITY}
+            runtimes[i].record(tick,sockets)
+        var elapsed:int=0
+        var count:int=0
+        for pass_index in range(2):
+            painters[pass_index].clear()
+            for runtime in runtimes:
+                runtime.draw(painters[pass_index],["behind_body","front_body"][pass_index],tick,Vector2(198,150),150.)
+                elapsed+=runtime.composer_us
+                count+=runtime.particles
+        if tick>=80:
+            samples.append(elapsed)
+            counts.append(count)
+    samples.sort()
+    print("SMOKE_STREAM_BENCH_US ",JSON.stringify({"n":samples.size(),"p50":samples[int(floor(samples.size()*.5))],"p95":samples[int(floor(samples.size()*.95))],"p99":samples[int(floor(samples.size()*.99))],"max":samples[-1],"particles_total":counts.reduce(func(a,b):return a+b,0)}))
 
 func _trails() -> void:
     var l: Dictionary=P.layer("trail")
@@ -378,6 +452,11 @@ func _preview_and_quick() -> void:
     check(is_equal_approx(float(changed.layers[0].curves.alpha[1][1]),.5),"Quick scales custom opacity curve")
 
 func _run() -> void:
+    if OS.get_cmdline_user_args().has("--smoke-stream-probe"):
+        _smoke_stream_regression()
+        _smoke_stream_benchmark()
+        quit(0 if failures==0 else 1)
+        return
     _preview_and_quick()
     _marker_integration()
     _bindings()
@@ -386,6 +465,7 @@ func _run() -> void:
     _trails()
     _curves()
     _streams()
+    _smoke_stream_regression()
     var renderer=R.new()
     var paint=PAINT.new(240,160)
     var anchors={"origin":Vector2(120,80),"hand":Vector2(83,76),"target":Vector2(166,76)}

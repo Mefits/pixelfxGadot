@@ -19,6 +19,7 @@ func _run() -> void:
         if cpp and not fast.enable_acceleration():
             quit(1)
             return
+        fast.batch.defer_finish=true
         var a=P.new(FX.SIZE.x,FX.SIZE.y)
         var b=P.new(FX.SIZE.x,FX.SIZE.y)
         a.place(FX.PIVOT.x,FX.PIVOT.y)
@@ -29,6 +30,7 @@ func _run() -> void:
             b.clear()
             var start: int=Time.get_ticks_usec()
             fast.draw(b,t)
+            fast.batch.flush()
             times.append((Time.get_ticks_usec()-start)/1000.0)
             ref.draw(a,t)
             if a.color!=b.color or a.light!=b.light:
@@ -57,12 +59,17 @@ func _run() -> void:
         b.clear()
         ref.draw(a,0.72)
         fast.draw(b,0.72)
+        fast.batch.flush()
         if a.color!=b.color or a.light!=b.light:
             fails+=1
         a.clear()
+        b.clear()
         ref.draw(a,FX.DURATION)
+        fast.draw(b,FX.DURATION)
+        fast.batch.flush()
         if a.color.count(0)!=a.color.size() or a.light.count(0)!=a.light.size():
             fails+=1
+        if a.color!=b.color or a.light!=b.light:fails+=1
         if cpp and (fast.lightning.accelerated_calls==0 or fast.batch.accelerated_calls==0 or fast.lightning.rejected_calls!=0 or fast.batch.rejected_calls!=0):
             fails+=1
     var pos: Array=MOTION.fly(1,2,3,4,2,5,0)

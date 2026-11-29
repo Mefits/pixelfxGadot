@@ -12,7 +12,7 @@
 namespace body {
 using Vec = std::array<double, 3>;
 using Ramp = std::array<uint32_t, 4>;
-enum class Shape { Sphere, Sweep, Ellipsoid, CutTube, Triangle, Loft };
+enum class Shape { Sphere, Sweep, Ellipsoid, CutTube, Triangle, Loft, SpatialLoft };
 struct Primitive {
     Shape shape = Shape::Sphere;
     Vec a{}, b{}, radii{1, 1, 1};
@@ -22,6 +22,7 @@ struct Primitive {
     double depth_ratio = 1, profile = 2;
     std::vector<Section> sections;
     int part = 1, material = 0, frame = -1, group = 0, dim = 0;
+    int ring_count = 4;
 };
 struct Config {
     int width = 64, height = 64, outline = 1;
@@ -50,6 +51,111 @@ inline bool point(const Vec &p) {
     return bounded(p[0], 16384) && bounded(p[1], 16384) && bounded(p[2], 16384);
 }
 inline bool radius(double r) { return r >= 1e-4 && r <= 512; }
+
+// Godot's standard build uses float32 real_t for Vector3/Basis while GDScript
+// scalar math (theta/cos/sin/pow) uses double. Preserve that split: every
+// vector operation rounds to float32, then widen the resulting vertices for
+// the existing double-precision raster.
+using FVec = std::array<float, 3>;
+inline FVec narrow(const Vec &v) { return {float(v[0]), float(v[1]), float(v[2])}; }
+inline Vec widen(const FVec &v) { return {double(v[0]), double(v[1]), double(v[2])}; }
+inline FVec addf(const FVec &a, const FVec &b) {
+    return {a[0] + b[0], a[1] + b[1], a[2] + b[2]};
+}
+inline FVec subf(const FVec &a, const FVec &b) {
+    return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+}
+inline FVec mulf(const FVec &a, float s) { return {a[0] * s, a[1] * s, a[2] * s}; }
+inline float dotf(const FVec &a, const FVec &b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+inline FVec crossf(const FVec &a, const FVec &b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0]};
+}
+inline FVec normalizedf(const FVec &v) {
+    const float length_squared = dotf(v, v);
+    if (length_squared == 0) return {0, 0, 0};
+    const float length = std::sqrt(length_squared);
+    return {v[0] / length, v[1] / length, v[2] / length};
+}
+
+// Emit the exact face order used by SpatialBody.loft(): two triangles per
+// side quad, followed by low and high caps. The callback receives only faces
+// surviving the original positive-screen-Z back-face/degenerate cull.
+template <class F> inline size_t each_spatial_triangle(const Primitive &p, F &&visit) {
+    constexpr int sides = 6;
+    constexpr double tau = 6.283185307179586476925286766559;
+    const int rings_count = std::min<int>(p.ring_count, int(p.sections.size()));
+    std::array<int, 24> indices{};
+    std::array<std::array<FVec, sides>, 24> rings{};
+    std::array<std::array<FVec, sides>, 24> normals{};
+    for (int i = 0; i < rings_count; ++i)
+        indices[i] = int(std::lround(double(i) * double(p.sections.size() - 1) / double(rings_count - 1)));
+
+    const FVec a = narrow(p.a), b = narrow(p.b), d = subf(b, a);
+    const FVec frame_x{float(p.basis[0]), float(p.basis[3]), float(p.basis[6])};
+    const FVec frame_z{float(p.basis[2]), float(p.basis[5]), float(p.basis[8])};
+    const FVec axis = normalizedf(d);
+    FVec front = subf(frame_z, mulf(axis, dotf(axis, frame_z)));
+    if (dotf(front, front) < 0.000001f)
+        front = subf(frame_x, mulf(axis, dotf(axis, frame_x)));
+    front = normalizedf(front);
+    const FVec right = normalizedf(crossf(front, axis));
+    front = crossf(axis, right);
+
+    for (int i = 0; i < rings_count; ++i) {
+        const Section &row = p.sections[indices[i]];
+        for (int j = 0; j < sides; ++j) {
+            const double theta = tau * double(j) / double(sides);
+            const double c = std::cos(theta), s = std::sin(theta);
+            const double sx = c > 0 ? 1. : c < 0 ? -1. : 0.;
+            const double sz = s > 0 ? 1. : s < 0 ? -1. : 0.;
+            const double x = sx * std::pow(std::abs(c), 2. / p.profile) * (c >= 0. ? row.right : row.left);
+            const double z = sz * std::pow(std::abs(s), 2. / p.profile) * row.depth;
+            FVec point = addf(a, mulf(d, float(row.t)));
+            point = addf(point, mulf(right, float(x)));
+            point = addf(point, mulf(front, float(z)));
+            rings[i][j] = point;
+        }
+    }
+    for (int i = 0; i < rings_count; ++i) {
+        for (int j = 0; j < sides; ++j) {
+            const FVec tangent = subf(rings[i][(j + 1) % sides], rings[i][(j + sides - 1) % sides]);
+            const FVec axial = subf(rings[std::min(i + 1, rings_count - 1)][j],
+                                    rings[std::max(0, i - 1)][j]);
+            normals[i][j] = normalizedf(crossf(tangent, axial));
+        }
+    }
+
+    size_t emitted = 0;
+    auto emit = [&](const FVec &v0, const FVec &v1, const FVec &v2,
+                    const FVec &n0, const FVec &n1, const FVec &n2) {
+        if (double(crossf(subf(v1, v0), subf(v2, v0))[2]) <= 0.00000001)
+            return;
+        visit(widen(v0), widen(v1), widen(v2), widen(n0), widen(n1), widen(n2));
+        ++emitted;
+    };
+    for (int i = 0; i < rings_count - 1; ++i) {
+        for (int j = 0; j < sides; ++j) {
+            const int k = (j + 1) % sides;
+            emit(rings[i][j], rings[i][k], rings[i + 1][k],
+                 normals[i][j], normals[i][k], normals[i + 1][k]);
+            emit(rings[i][j], rings[i + 1][k], rings[i + 1][j],
+                 normals[i][j], normals[i + 1][k], normals[i + 1][j]);
+        }
+    }
+    const FVec lo = addf(a, mulf(d, float(p.sections[indices[0]].t)));
+    const FVec hi = addf(a, mulf(d, float(p.sections[indices[rings_count - 1]].t)));
+    const FVec back = mulf(axis, -1.f);
+    for (int j = 0; j < sides; ++j) {
+        const int k = (j + 1) % sides;
+        emit(lo, rings[0][k], rings[0][j], back, back, back);
+        emit(hi, rings[rings_count - 1][j], rings[rings_count - 1][k], axis, axis, axis);
+    }
+    return emitted;
+}
+
 inline int steps(const Primitive &p) {
     return std::max(2, int(std::ceil(std::hypot(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]) / .4)));
 }
@@ -73,12 +179,44 @@ class Raster {
             c.materials.empty() || c.materials.size() > 256 || ps.size() > 512)
             return "invalid canvas, light, material table or primitive count";
         double cost = 0;
+        size_t expanded_primitives = 0;
         for (const auto &p : ps) {
             if (!point(p.a) || p.part <= 0 || p.material < 0 || size_t(p.material) >= c.materials.size() ||
                 p.frame < -1 || p.group < 0 || p.dim < 0 || p.dim > 3)
                 return "invalid center or ownership";
             double r = p.ra;
             int stamps = 1;
+            if (p.shape == Shape::SpatialLoft) {
+                const double dx=p.b[0]-p.a[0],dy=p.b[1]-p.a[1],dz=p.b[2]-p.a[2];
+                if (!point(p.b) || dx*dx+dy*dy+dz*dz<=0.000001 ||
+                    p.sections.size()<2 || p.sections.size()>24 ||
+                    p.ring_count<2 || p.ring_count>24 || !(p.profile>=2 && p.profile<=6))
+                    return "invalid spatial loft frame or section count";
+                for (int i=0;i<3;i++) for (int j=i;j<3;j++) {
+                    double v=0;
+                    for (int k=0;k<3;k++) v+=p.basis[i*3+k]*p.basis[j*3+k];
+                    if (!bounded(v-(i==j),1e-5)) return "spatial loft basis must be orthonormal";
+                }
+                double previous=-3;
+                for (const Section &v:p.sections) {
+                    if (!(v.t>=-2 && v.t<=3 && v.t-previous>=1e-5) ||
+                        !radius(v.left) || !radius(v.right) || !radius(v.depth) || !bounded(v.offset_z,512))
+                        return "invalid spatial loft section";
+                    previous=v.t;
+                }
+                const size_t generated=each_spatial_triangle(p,[&](const Vec &a,const Vec &b,const Vec &v2,
+                    const Vec &,const Vec &,const Vec &) {
+                    const double w=std::max({a[0],b[0],v2[0]})-std::min({a[0],b[0],v2[0]});
+                    const double h=std::max({a[1],b[1],v2[1]})-std::min({a[1],b[1],v2[1]});
+                    cost+=(std::min(double(c.width),std::ceil(w*c.density)+3)) *
+                          (std::min(double(c.height),std::ceil(h*c.density)+3));
+                });
+                expanded_primitives+=generated;
+                if (expanded_primitives>512) return "too many expanded spatial primitives";
+                if (cost>16000000) return "spatial loft work budget exceeded";
+                continue;
+            }
+            if (++expanded_primitives>512) return "too many expanded primitives";
             if (p.shape == Shape::Loft) {
                 const double length=std::hypot(p.b[0]-p.a[0],p.b[1]-p.a[1]);
                 if (!point(p.b)||length<.001||p.sections.size()<2||p.sections.size()>24||
@@ -305,23 +443,34 @@ class Raster {
     }
     // Optional 2.5D triangle surface. Integer sample centers, inclusive shared
     // edges, deterministic existing depth rule; degenerate projections emit nothing.
-    void triangle(const Config &c, const Primitive &p) {
-        const double ux=p.b[0]-p.a[0], uy=p.b[1]-p.a[1];
-        const double vx=p.v2[0]-p.a[0], vy=p.v2[1]-p.a[1], det=ux*vy-uy*vx;
+    void triangle(const Config &c, const Primitive &p, const Vec &a, const Vec &b, const Vec &v2,
+                  const Vec &na, const Vec &nb, const Vec &nc) {
+        const double ux=b[0]-a[0], uy=b[1]-a[1];
+        const double vx=v2[0]-a[0], vy=v2[1]-a[1], det=ux*vy-uy*vx;
         if (std::abs(det)<1e-10) return;
-        const int left=std::max(0,int(std::floor(c.ox+c.density*std::min({p.a[0],p.b[0],p.v2[0]}))));
-        const int right=std::min(c.width-1,int(std::ceil(c.ox+c.density*std::max({p.a[0],p.b[0],p.v2[0]}))));
-        const int top=std::max(0,int(std::floor(c.oy+c.density*std::min({p.a[1],p.b[1],p.v2[1]}))));
-        const int bottom=std::min(c.height-1,int(std::ceil(c.oy+c.density*std::max({p.a[1],p.b[1],p.v2[1]}))));
+        const int left=std::max(0,int(std::floor(c.ox+c.density*std::min({a[0],b[0],v2[0]}))));
+        const int right=std::min(c.width-1,int(std::ceil(c.ox+c.density*std::max({a[0],b[0],v2[0]}))));
+        const int top=std::max(0,int(std::floor(c.oy+c.density*std::min({a[1],b[1],v2[1]}))));
+        const int bottom=std::min(c.height-1,int(std::ceil(c.oy+c.density*std::max({a[1],b[1],v2[1]}))));
         for (int y=bottom;y>=top;--y) for(int x=left;x<=right;++x) {
             ++samples;
-            const double px=(x-c.ox)/c.density-p.a[0], py=(y-c.oy)/c.density-p.a[1];
-            const double b=(px*vy-py*vx)/det, d=(ux*py-uy*px)/det, a=1-b-d;
-            if (a < -1e-9 || b < -1e-9 || d < -1e-9) continue;
-            const Vec n{a*p.na[0]+b*p.nb[0]+d*p.nc[0],a*p.na[1]+b*p.nb[1]+d*p.nc[1],a*p.na[2]+b*p.nb[2]+d*p.nc[2]};
+            const double px=(x-c.ox)/c.density-a[0], py=(y-c.oy)/c.density-a[1];
+            const double beta=(px*vy-py*vx)/det, gamma=(ux*py-uy*px)/det, alpha=1-beta-gamma;
+            if (alpha < -1e-9 || beta < -1e-9 || gamma < -1e-9) continue;
+            const Vec n{alpha*na[0]+beta*nb[0]+gamma*nc[0],alpha*na[1]+beta*nb[1]+gamma*nc[1],
+                        alpha*na[2]+beta*nb[2]+gamma*nc[2]};
             const double norm=std::sqrt(dot(n,n));
-            plot(y*c.width+x,a*p.a[2]+b*p.b[2]+d*p.v2[2],norm>1e-10?dot(n,c.light)/norm:0,p);
+            plot(y*c.width+x,alpha*a[2]+beta*b[2]+gamma*v2[2],norm>1e-10?dot(n,c.light)/norm:0,p);
         }
+    }
+    void triangle(const Config &c, const Primitive &p) {
+        triangle(c,p,p.a,p.b,p.v2,p.na,p.nb,p.nc);
+    }
+    void spatial_loft(const Config &c, const Primitive &p) {
+        spatial_triangles+=each_spatial_triangle(p,[&](const Vec &a,const Vec &b,const Vec &v2,
+            const Vec &na,const Vec &nb,const Vec &nc) {
+            triangle(c,p,a,b,v2,na,nb,nc);
+        });
     }
     // At constant center Z, a sampled sweep has exact squared front height
     // max(r*r - dx*dx - dy*dy). Negative values extend the field outside it.
@@ -556,7 +705,7 @@ class Raster {
   public:
     std::vector<Pixel> pixels;
     std::vector<uint32_t> color; // 0xAABBGGRR
-    uint64_t samples = 0, field_tests = 0, normal_tests=0, normal_pixels=0, union_tests=0, union_pixels=0;
+    uint64_t samples = 0, spatial_triangles = 0, field_tests = 0, normal_tests=0, normal_pixels=0, union_tests=0, union_pixels=0;
     int buffer_growths = 0;
     bool full_clear = false; // Test oracle for the original full-buffer initialization path.
     size_t body_pixels() const { return touched.size(); }
@@ -595,7 +744,7 @@ class Raster {
         color_touched.clear();
         touched.reserve(area);
         color_touched.reserve(area);
-        samples = 0;
+        samples = spatial_triangles = 0;
         for (const auto &p : ps) {
             if (p.shape == Shape::Ellipsoid)
                 ellipsoid(c, p);
@@ -603,6 +752,8 @@ class Raster {
                 sphere(c, p, p.a, p.ra);
             else if (p.shape == Shape::Loft)
                 loft(c,p);
+            else if (p.shape == Shape::SpatialLoft)
+                spatial_loft(c,p);
             else if (p.shape == Shape::CutTube)
                 cut_tube(c,p);
             else if (p.shape == Shape::Triangle)

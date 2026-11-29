@@ -9,6 +9,7 @@ const P=preload("res://addons/pixelfx/composer/preset.gd")
 const R=preload("res://addons/pixelfx/composer/renderer.gd")
 const RNG=preload("res://addons/pixelfx/native/rng.gd")
 const PAINT=preload("res://addons/pixelfx/native/painter.gd")
+const Composite=preload("res://addons/pixelfx/native/image_composite.gd")
 const BINDINGS=preload("res://addons/creature/vfx_bindings.gd")
 const Profiles=preload("res://lab/ability_study_001/profiles.gd")
 const REACTION_RATE:float=1.8
@@ -566,8 +567,7 @@ func _composite(out:Image)->Image:
     native_compositor_used=false
     last_composite_parity=false
     var rgba:=Image.create_from_data(art_width,art_height,false,Image.FORMAT_RGBA8,painter.rgba_bytes())
-    rgba.resize(out.get_width(),out.get_height(),Image.INTERPOLATE_NEAREST)
-    out.blend_rect(rgba,Rect2i(0,0,out.get_width(),out.get_height()),Vector2i.ZERO)
+    Composite.blend_scaled(out,rgba,scale)
     var pixels:PackedByteArray=out.get_data()
     if compositor!=null:
         var composed:PackedByteArray=compositor.add_light_scaled(pixels,painter.light,art_width,art_height,scale)
@@ -609,6 +609,8 @@ func render_vfx(world,out:Image,offset:Vector2,composer_fist_enabled:bool=true)-
     pixel_fx_draw_us=0
     composite_us=0
     painter.clear()
+    var previous_defer_finish:bool=renderer.batch.defer_finish
+    renderer.batch.defer_finish=true
     active_casts=0
     vfx_event_count=0
     active_layers=0
@@ -683,6 +685,8 @@ func render_vfx(world,out:Image,offset:Vector2,composer_fist_enabled:bool=true)-
         var anchors:Dictionary={"origin":point,"hand":point,"target":point}
         _draw_preset(visual.preset,age,anchors,Callable())
         vfx_event_count+=1
+    renderer.batch.flush()
+    renderer.batch.defer_finish=previous_defer_finish
     pixel_fx_draw_us=Time.get_ticks_usec()-started
     if active_layers>0:
         var composite_started:int=Time.get_ticks_usec()

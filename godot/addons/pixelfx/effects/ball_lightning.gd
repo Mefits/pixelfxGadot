@@ -123,6 +123,7 @@ func draw(p,t: float) -> void:
     d.glow(x,y,30,c[4],0.3)
     d.glow(x,y,9,c[6],0.1)
     batch.finish()
+    batch.flush() # Direct Lightning writes must follow the queued core layer.
     var arc: int=0
     # Preserve original JS loop: RNG is evaluated again at each condition.
     while arc<2+(1 if r.next()<0.4 else 0):

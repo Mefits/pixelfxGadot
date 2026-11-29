@@ -8,6 +8,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_float64_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
@@ -186,6 +187,7 @@ class PixelFXBodyRaster : public godot::RefCounted {
         c.seam = r.integer(cfg, "seam", 0, UINT32_MAX, 0xff303030);
         c.seams = r.flag(cfg, "seams", true);
         bool debug = r.flag(cfg, "debug", false);
+        bool debug_spatial_geometry = r.flag(cfg, "debug_spatial_geometry", false);
         Variant materials = r.get(cfg, "materials", Variant::ARRAY);
         if (!r.error.is_empty())
             return failure(r.error);
@@ -229,10 +231,16 @@ class PixelFXBodyRaster : public godot::RefCounted {
                 p.ra = r.number(d.get("ra", Variant()), "ra");
                 p.rb = r.number(d.get("rb", Variant()), "rb");
                 p.bulge = r.number(d.get("bulge", 0), "bulge");
-            } else if(type==Variant("loft")){
-                p.shape=body::Shape::Loft;
+            } else if(type==Variant("loft") || type==Variant("spatial_loft")){
+                const bool spatial=type==Variant("spatial_loft");
+                p.shape=spatial?body::Shape::SpatialLoft:body::Shape::Loft;
                 r.tuple(d,"a",p.a); r.tuple(d,"b",p.b);
                 p.profile=r.number(d.get("profile",2),"profile");
+                if(spatial){
+                    r.tuple(d,"basis",p.basis);
+                    if(!d.has("count"))return failure("missing spatial loft count");
+                    p.ring_count=int(r.integer(d,"count",2,24));
+                }
                 Variant raw=r.get(d,"sections",Variant::ARRAY);
                 if(!r.error.is_empty())return failure(r.error);
                 Array sections=raw;
@@ -285,6 +293,7 @@ class PixelFXBodyRaster : public godot::RefCounted {
         out["union_tests"] = int64_t(raster.union_tests);
         out["union_pixels"] = int64_t(raster.union_pixels);
         out["sample_tests"] = int64_t(raster.samples);
+        out["spatial_triangles"] = int64_t(raster.spatial_triangles);
         out["body_pixels"] = int64_t(raster.body_pixels());
         int n = c.width * c.height;
         PackedByteArray rgba;
@@ -297,8 +306,19 @@ class PixelFXBodyRaster : public godot::RefCounted {
         out["ok"] = true;
         if (debug) {
             PackedFloat32Array z;
+            PackedFloat64Array spatial_geometry;
             PackedInt32Array part, mat, frame;
             PackedByteArray tone;
+            if (debug_spatial_geometry) {
+                for (const auto &shape:shapes) if(shape.shape==body::Shape::SpatialLoft) {
+                    body::each_spatial_triangle(shape,[&](const body::Vec &a,const body::Vec &b,const body::Vec &v2,
+                        const body::Vec &na,const body::Vec &nb,const body::Vec &nc) {
+                        for (const body::Vec *v:{&a,&b,&v2,&na,&nb,&nc})
+                            for (double component:*v) spatial_geometry.push_back(component);
+                    });
+                }
+                out["spatial_geometry"] = spatial_geometry;
+            }
             z.resize(n);
             part.resize(n);
             mat.resize(n);

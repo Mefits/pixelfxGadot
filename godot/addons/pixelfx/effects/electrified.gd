@@ -74,6 +74,7 @@ func draw(p,t: float) -> void:
                     d.px(actor["x"]+x,actor["y"]+y,c[1+clampi(int(floor(.4+PAL.luma(col)*6+lift+.5)),0,6)])
         d.glow(0,-19,26,c[5],.5*j["k"]*(1-float(j["a"])/3))
     batch.finish()
+    batch.flush() # Flush the body/halo before direct edge Lightning.
     var r=M.rng_for([seed_value,7,f>>1])
     var n: int=2+(2 if not j.is_empty() else r.integer(0,1))
     for i in range(n):
@@ -92,6 +93,7 @@ func draw(p,t: float) -> void:
             if M.distance(q[0],q[1],a[0],a[1])<3.5 or M.distance(q[0],q[1],b[0],b[1])<3:
                 d.px(q[0]-.5,q[1]-.5,c[5])
         batch.finish()
+        batch.flush() # Preserve the edge spark before the next direct crackle.
     if r.next()<(.9 if not j.is_empty() else .35):
         var side: int=r.sign()
         var x0: float=side*r.between(3,8)

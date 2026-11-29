@@ -113,7 +113,12 @@ func setup()->bool:
     target_profile.palette[1]=[0xffd1ac91,0xff987b62,0xff67503f,0xff423327]
     sidecar=FxProfile.load_profile("res://lab/character_vfx/profiles/control_fx.json")
     ready=raster!=null and aura!=null and fx.configure(sidecar,player_profile.id) and fx_secondary.configure(sidecar,target_profile.id)
-    if ready:reset()
+    if ready:
+        # Enable the parity-verified native tessellator only for this
+        # Character VFX bridge instance; other SpatialBody callers keep the
+        # reference GDScript path by default.
+        bridge.body.spatial.native_spatial_loft_enabled=true
+        reset()
     return ready
 func reset()->void:
     fx.reset()
@@ -148,6 +153,61 @@ func crop_bounds(parts:Array,cfg:Dictionary)->Rect2i:
                     at=Vector2(float(vertex[0]),float(vertex[1]))
                 lo=lo.min(at)
                 hi=hi.max(at)
+        elif p.type=="spatial_loft":
+            var a_value:Variant=p.get("a",null)
+            var b_value:Variant=p.get("b",null)
+            var basis:Array=p.get("basis",[])
+            var sections:Array=p.get("sections",[])
+            var ring_count:int=int(p.get("count",0))
+            var a_is_vector:bool=a_value is Vector3
+            var b_is_vector:bool=b_value is Vector3
+            var a_is_array:bool=a_value is Array and a_value.size()==3
+            var b_is_array:bool=b_value is Array and b_value.size()==3
+            if (not a_is_vector and not a_is_array) or (not b_is_vector and not b_is_array) or \
+                basis.size()!=9 or sections.size()<2 or sections.size()>24 or ring_count<2 or ring_count>24:
+                return Rect2i(0,0,int(cfg.width),int(cfg.height))
+            var loft_a:Vector3=a_value if a_is_vector else Vector3(float(a_value[0]),float(a_value[1]),float(a_value[2]))
+            var loft_b:Vector3=b_value if b_is_vector else Vector3(float(b_value[0]),float(b_value[1]),float(b_value[2]))
+            var loft_d:Vector3=loft_b-loft_a
+            if not loft_a.is_finite() or not loft_b.is_finite() or loft_d.length_squared()<=.000001:
+                return Rect2i(0,0,int(cfg.width),int(cfg.height))
+            var axis:Vector3=loft_d.normalized()
+            var frame_x:=Vector3(float(basis[0]),float(basis[3]),float(basis[6]))
+            var frame_y:=Vector3(float(basis[1]),float(basis[4]),float(basis[7]))
+            var frame_z:=Vector3(float(basis[2]),float(basis[5]),float(basis[8]))
+            if not frame_x.is_finite() or not frame_y.is_finite() or not frame_z.is_finite() or \
+                absf(frame_x.length_squared()-1.)>1e-5 or absf(frame_y.length_squared()-1.)>1e-5 or \
+                absf(frame_z.length_squared()-1.)>1e-5 or absf(frame_x.dot(frame_y))>1e-5 or \
+                absf(frame_x.dot(frame_z))>1e-5 or absf(frame_y.dot(frame_z))>1e-5:
+                return Rect2i(0,0,int(cfg.width),int(cfg.height))
+            var front:Vector3=frame_z-axis*axis.dot(frame_z)
+            if front.length_squared()<.000001:front=frame_x-axis*axis.dot(frame_x)
+            front=front.normalized()
+            var right:Vector3=front.cross(axis).normalized()
+            front=axis.cross(right)
+            if right.length_squared()<.000001 or front.length_squared()<.000001:
+                return Rect2i(0,0,int(cfg.width),int(cfg.height))
+            var ring_total:int=mini(ring_count,sections.size())
+            var loft_lo:=Vector2(INF,INF)
+            var loft_hi:=Vector2(-INF,-INF)
+            for i in ring_total:
+                var row:Array=sections[roundi(float(i)*float(sections.size()-1)/float(ring_total-1))]
+                if row.size()!=5:return Rect2i(0,0,int(cfg.width),int(cfg.height))
+                var t:float=float(row[0])
+                var width:float=maxf(float(row[1]),float(row[2]))
+                var depth:float=float(row[3])
+                if not is_finite(t) or not is_finite(width) or not is_finite(depth) or \
+                    t< -2. or t>3. or width<=0. or width>512. or depth<=0. or depth>512.:
+                    return Rect2i(0,0,int(cfg.width),int(cfg.height))
+                var center:Vector3=loft_a+loft_d*t
+                var extent:=Vector2(absf(right.x)*width+absf(front.x)*depth,
+                    absf(right.y)*width+absf(front.y)*depth)+Vector2.ONE*.0001
+                loft_lo=loft_lo.min(Vector2(center.x,center.y)-extent)
+                loft_hi=loft_hi.max(Vector2(center.x,center.y)+extent)
+            if not loft_lo.is_finite() or not loft_hi.is_finite():
+                return Rect2i(0,0,int(cfg.width),int(cfg.height))
+            lo=lo.min(loft_lo)
+            hi=hi.max(loft_hi)
         elif p.type=="ellipsoid":
             var at:=Vector2(float(p.center[0]),float(p.center[1]))
             var rad:float=maxf(float(p.radii[0]),maxf(float(p.radii[1]),float(p.radii[2])))

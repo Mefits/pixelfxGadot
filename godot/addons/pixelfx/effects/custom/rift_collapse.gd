@@ -104,6 +104,7 @@ func draw(p,t: float) -> void:
         d.circle(0,0,1.0+u*3.2,c[5])
         d.circle(0,0,0.7+u*1.1,WHITE)
         batch.finish()
+        batch.flush() # Commit the portal core before its direct crackle.
         if t>0.13:
             var paths: Array=[]
             for j in range(3):
@@ -136,6 +137,7 @@ func draw(p,t: float) -> void:
             d.circle(0,0,4*k,WHITE)
             PS.sparkle(d,0,0,13*k,c[6],c[4],0.9*k)
     batch.finish()
+    batch.flush() # Direct Lightning must remain above the completed collapse core.
     if age<0.27:
         var paths: Array=[]
         for j in range(5):

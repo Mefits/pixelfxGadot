@@ -12,9 +12,11 @@ func _init(gap:float=30.,stop_enabled:bool=true,profile:int=2,enabled:bool=true)
     ability_enabled=enabled
     for id in Profiles.DATA:
         var p:Dictionary=Profiles.DATA[id]
-        var clip:Dictionary=retime(bank[p.motion.clip],p.motion.release,p.motion.length)
+        var clip:Dictionary=Profiles.compile_clip(id)
+        if clip.is_empty():clip=retime(bank.cross,p.motion.release,p.motion.length)
         # Contact collection belongs to world, not the motion marker itself.
         clip.markers={}
+        clip.loop=false
         bank[id]=clip
 
 func rule_for(action:String)->Dictionary:

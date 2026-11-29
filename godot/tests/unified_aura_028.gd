@@ -6,6 +6,9 @@ const Trace=preload("res://lab/aura_study_003/trace.gd")
 const Presets=preload("res://addons/pixelfx/composer/preset.gd")
 const Bindings=preload("res://addons/creature/vfx_bindings.gd")
 const Catalog=preload("res://addons/creature/catalog.gd")
+const Composite=preload("res://addons/pixelfx/native/image_composite.gd")
+const Painter=preload("res://addons/pixelfx/native/painter.gd")
+const Renderer=preload("res://addons/pixelfx/composer/renderer.gd")
 const FRAMES:int=180
 const REPLAY_TICK:int=90
 
@@ -34,6 +37,91 @@ func percentile(values:Array,p:float)->float:
     sorted.sort()
     var index:int=clampi(int(ceil(float(sorted.size()-1)*p)),0,sorted.size()-1)
     return float(sorted[index])
+
+func check_presentation_fastpaths()->void:
+    for scale in [1,2,3]:
+        for transparent in [false,true]:
+            var base:=Image.create(36*scale,24*scale,false,Image.FORMAT_RGBA8)
+            if not transparent:base.fill(Color("#24313d"))
+            base.fill_rect(Rect2i(2,3,10,12),Color(.5,.2,.3,.6))
+            var overlay:=Image.create(36,24,false,Image.FORMAT_RGBA8)
+            overlay.fill_rect(Rect2i(0,8,5,7),Color(.9,.2,.4,.35))
+            overlay.fill_rect(Rect2i(32,20,4,4),Color(.3,.8,.5,.9))
+            var reference:Image=base.duplicate()
+            var candidate:Image=base.duplicate()
+            var full:Image=overlay.duplicate()
+            full.resize(reference.get_width(),reference.get_height(),Image.INTERPOLATE_NEAREST)
+            reference.blend_rect(full,Rect2i(Vector2i.ZERO,reference.get_size()),Vector2i.ZERO)
+            Composite.blend_scaled(candidate,overlay,scale)
+            check(candidate.get_data()==reference.get_data(),"Cropped RGBA composite parity scale "+str(scale)+" transparent "+str(transparent))
+    var opaque:=Image.create(12,8,false,Image.FORMAT_RGBA8)
+    opaque.fill(Color("#38516b"))
+    var opaque_before:PackedByteArray=opaque.get_data()
+    var opaque_reference:Image=opaque.duplicate()
+    opaque_reference.resize(24,16,Image.INTERPOLATE_NEAREST)
+    var opaque_out:=Image.create(24,16,false,Image.FORMAT_RGBA8)
+    opaque_out.fill(Color(0,0,0,0))
+    Composite.blend_scaled(opaque_out,opaque,2)
+    check(opaque_out.get_data()==opaque_reference.get_data(),"Fully opaque composite keeps nearest-neighbour output")
+    check(opaque.get_size()==Vector2i(12,8) and opaque.get_data()==opaque_before,"Scaled composite never resizes the caller's source image")
+    var mismatch:=Image.create(9,7,false,Image.FORMAT_RGBA8)
+    mismatch.fill_rect(Rect2i(2,1,5,4),Color("#d08040"))
+    var mismatch_before:PackedByteArray=mismatch.get_data()
+    var mismatch_reference:=Image.create(13,11,false,Image.FORMAT_RGBA8)
+    mismatch_reference.fill(Color("#18232e"))
+    var mismatch_scaled:Image=mismatch.duplicate()
+    mismatch_scaled.resize(13,11,Image.INTERPOLATE_NEAREST)
+    mismatch_reference.blend_rect(mismatch_scaled,Rect2i(Vector2i.ZERO,mismatch_reference.get_size()),Vector2i.ZERO)
+    var mismatch_out:=Image.create(13,11,false,Image.FORMAT_RGBA8)
+    mismatch_out.fill(Color("#18232e"))
+    Composite.blend_scaled(mismatch_out,mismatch,1)
+    check(mismatch_out.get_data()==mismatch_reference.get_data(),"Mismatched-size composite preserves nearest-neighbour fallback")
+    check(mismatch.get_size()==Vector2i(9,7) and mismatch.get_data()==mismatch_before,"Fallback composite never mutates the caller's source image")
+    var subscale_out:=Image.create(9,7,false,Image.FORMAT_RGBA8)
+    subscale_out.fill(Color("#18232e"))
+    var subscale_reference:Image=subscale_out.duplicate()
+    subscale_reference.blend_rect(mismatch,Rect2i(Vector2i.ZERO,mismatch.get_size()),Vector2i.ZERO)
+    Composite.blend_scaled(subscale_out,mismatch,0)
+    check(subscale_out.get_data()==subscale_reference.get_data(),"Subscale composite preserves the legacy resize fallback")
+    check(mismatch.get_size()==Vector2i(9,7) and mismatch.get_data()==mismatch_before,"Subscale fallback also leaves the source image unchanged")
+    for mirrored in [false,true]:
+        var original=Painter.new(48,48)
+        var optimized=Painter.new(48,48)
+        original.place(24,20,mirrored,.27)
+        optimized.place(24,20,mirrored,.27)
+        var points:Array=[[-7.2,-2.1],[2.1,-6.2],[7.4,0.2],[2.3,5.9],[-1.8,2.6]]
+        original.poly(points,func(_x:float,_y:float)->int:return 0xffaaccee,func(_x:float,_y:float)->float:return .73)
+        optimized.poly(points,0xffaaccee,.73)
+        check(original.color==optimized.color,"Solid polygon equals callback reference")
+    var r=Renderer.new()
+    check(r.enable_acceleration(true),"Native batch available for ordered Composer test")
+    # Exercise every demo preset so deferred/direct layer barriers are covered
+    # for Lightning, streams, trails, organic fields, and all Aura/ability roles.
+    for which in range(31):
+        var preset:Dictionary=Presets.demo(which)
+        var immediate=Painter.new(120,100)
+        var deferred=Painter.new(120,100)
+        var provider:Callable=func(_name:String,t:float)->Vector2:return Vector2(50+t*12,50-t*8)
+        for time in [.13,.32,.61]:
+            r.render(immediate,preset,time,{},95.,provider,false)
+        r.batch.defer_finish=true
+        for time in [.13,.32,.61]:
+            r.render(deferred,preset,time,{},95.,provider,false)
+        r.batch.flush()
+        r.batch.defer_finish=false
+        check(immediate.color==deferred.color and immediate.light==deferred.light,"Ordered deferred Composer parity preset "+str(which))
+    var clear_immediate:=Painter.new(120,100)
+    var clear_deferred:=Painter.new(120,100)
+    var stream_preset:Dictionary=Presets.demo(4)
+    var lightning_preset:Dictionary=Presets.demo(0)
+    r.render(clear_immediate,stream_preset,.32,{},95.,Callable(),false)
+    r.render(clear_immediate,lightning_preset,.32,{},95.,Callable(),true)
+    r.batch.defer_finish=true
+    r.render(clear_deferred,stream_preset,.32,{},95.,Callable(),false)
+    r.render(clear_deferred,lightning_preset,.32,{},95.,Callable(),true)
+    r.batch.flush()
+    r.batch.defer_finish=false
+    check(clear_immediate.color==clear_deferred.color and clear_immediate.light==clear_deferred.light,"Deferred Composer flushes prior layers before clear and direct Lightning")
 
 func setup_scene(gap:float)->void:
     app.gap=gap
@@ -67,6 +155,7 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
     var sim_times:Array=[]
     var render_times:Array=[]
     var frame_times:Array=[]
+    var profile:Dictionary={"body":[],"bridge":[],"make_parts":[],"smoke":[],"aura":[],"composer_draw":[],"composite":[]}
     var max_frame_us:int=0
     var hit_count:int=0
     var block_count:int=0
@@ -136,6 +225,14 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
         var render_us:int=Time.get_ticks_usec()-started
         render_times.append(render_us)
         frame_times.append(sim_us+render_us)
+        if t>=30:
+            profile.body.append(view.body_us)
+            profile.bridge.append(view.character_view.bridge_us)
+            profile.make_parts.append(view.character_view.bridge.make_parts_us)
+            profile.smoke.append(view.character_view.smoke_us)
+            profile.aura.append(view.aura_us)
+            profile.composer_draw.append(view.presenter.pixel_fx_draw_us)
+            profile.composite.append(view.presenter.composite_us)
         max_frame_us=maxi(max_frame_us,sim_us+render_us)
         check(image!=null and not image.is_empty(),"Unified Aura image renders: "+action+"/"+scenario)
         if image!=null:
@@ -257,6 +354,11 @@ func run_scenario(action:String,scenario:String,gap:float,capture:bool,other_act
         "trade_ids_distinct":trade_ids_distinct,"trade_normals_present":trade_normals_present,
         "trade_normal_dot":trade_normal_dot,"trade_center_distance":trade_center_distance
     }
+    var timing:Dictionary={}
+    for key in profile:
+        timing[key+"_p50_ms"]=percentile(profile[key],.5)/1000.
+        timing[key+"_p95_ms"]=percentile(profile[key],.95)/1000.
+    result["profile"]=timing
     return result
 
 func _run()->void:
@@ -272,6 +374,7 @@ func _run()->void:
     await process_frame
     app.set_process(false)
     app.set_physics_process(false)
+    check_presentation_fastpaths()
     app.view.extended=false
     setup_scene(96.0)
     var standard_image:Image=app.view.render(app.world)

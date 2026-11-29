@@ -65,6 +65,10 @@ func check_character_painter_bounds()->void:
     direct.track_bounds=true
     direct.disc(2,3,5,0xff33aaee,1.0)
     check(bounds_cover_pixels(direct),"direct Painter tracks clipped color bounds")
+    var polygon=Painter.new(32,24)
+    polygon.track_bounds=true
+    polygon.poly([[3.2,4.1],[25.4,6.2],[18.3,20.7],[7.1,18.4]],0xff33aaee,.8)
+    check(bounds_cover_pixels(polygon),"constant-color polygon fast path tracks clipped color bounds")
     if ClassDB.class_exists("PixelFXRaster"):
         var batch=Batch.new()
         check(batch.enable_acceleration(true),"Character Composer batch accelerator is available for bounds coverage")
@@ -161,6 +165,18 @@ func run()->void:
     var before:PackedByteArray=scene.world.save()
     scene.redraw()
     check(before==scene.world.save(),"render leaves authoritative snapshot unchanged")
+    check(CharacterBridge.has_property(scene.world,"casts"),"cached world property lookup finds declared cast stream")
+    check(not CharacterBridge.has_property(scene.world,"not_a_real_world_property"),"cached world property lookup preserves missing-property result")
+    var primary_runtime=scene.character_vfx_view.fx
+    var primary_compiled_before:Dictionary=primary_runtime.compiled.duplicate(true)
+    var prior_runtime_defer:bool=primary_runtime.renderer.batch.defer_finish
+    primary_runtime.renderer.batch.defer_finish=true
+    var runtime_probe:=Painter.new(scene.character_vfx_view.W,scene.character_vfx_view.H)
+    primary_runtime.draw(runtime_probe,"behind_body",scene.world.tick,scene.character_vfx_view.ORIGIN,scene.character_vfx_view.ORIGIN.y)
+    primary_runtime.draw(runtime_probe,"front_body",scene.world.tick,scene.character_vfx_view.ORIGIN,scene.character_vfx_view.ORIGIN.y)
+    check(primary_runtime.renderer.batch.defer_finish,"Character smoke draw restores the caller's deferred batch state")
+    primary_runtime.renderer.batch.flush()
+    primary_runtime.renderer.batch.defer_finish=prior_runtime_defer
     var idle_presentation_samples:Array=[]
     var idle_body_samples:Array=[]
     var idle_fx_samples:Array=[]
@@ -734,6 +750,7 @@ func run()->void:
         "presentation_error":scene.character_vfx_reason,
         "output_size":[792,420]
     }
+    check(primary_runtime.compiled==primary_compiled_before,"Character smoke evaluation leaves compiled presets immutable")
     var file:=FileAccess.open(output.path_join("unified_character_vfx_metrics.json"),FileAccess.WRITE)
     file.store_string(JSON.stringify(metrics))
     file.close()

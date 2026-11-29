@@ -5,10 +5,10 @@ const IMPACT_BLOCK:int=0xffffc864
 const IMPACT_PARRY:int=0xffce70ff
 var impact_events_drawn:int=0
 var impact=Painter.new(Aura.WIDTH,Aura.HEIGHT)
-func build_geometry(q:Dictionary,offset:Vector2)->void:
+func build_geometry(q:Dictionary,offset:Vector2,clear_impact:bool=true)->void:
     seed.clear()
     detail.clear()
-    impact.clear()
+    if clear_impact:impact.clear()
     growth=0.
     extension=0.
     impact_events_drawn=0

@@ -13,6 +13,7 @@ func _run() -> void:
     if cpp and not fx.impl.enable_acceleration():
         quit(1)
         return
+    fx.impl.batch.defer_finish=true
     var p=P.new(248,104)
     var bytes: PackedByteArray=FileAccess.get_file_as_bytes("res://tests/fixtures/chain.bin")
     var stride: int=248*104*4
@@ -25,6 +26,7 @@ func _run() -> void:
         p.clear()
         var start: int=Time.get_ticks_usec()
         fx.draw(p)
+        fx.impl.batch.flush()
         times.append((Time.get_ticks_usec()-start)/1000.0)
         var ca: PackedByteArray=p.rgba_bytes()
         var li: PackedByteArray=p.rgba_bytes(true)

@@ -83,6 +83,19 @@ func sample(id:String,seconds:float)->Dictionary:
     if a.is_empty() or b.is_empty():return {}
     return {"position":Vector3(a.position).lerp(b.position,at-lo),"basis":Basis(a.basis).slerp(b.basis,at-lo),"scale":a.scale}
 
+## The particle anchor callback consumes only a position. Do not allocate a
+## full socket dictionary or interpolate a basis for every particle birth.
+func sample_position(id:String,seconds:float,fallback:Vector3)->Vector3:
+    history_sample_calls+=1
+    if latest<0:return fallback
+    var at:float=clampf(seconds*hz,float(first),float(latest))
+    var lo:int=floori(at)
+    var hi:int=mini(lo+1,latest)
+    var a:Dictionary=history.get(lo,{}).get(id,{})
+    var b:Dictionary=history.get(hi,{}).get(id,{})
+    if a.is_empty() or b.is_empty():return fallback
+    return Vector3(a.position).lerp(b.position,at-lo)
+
 func windows(a:Dictionary,time:float)->Array:
     var age:float=time+float(a.playback.phase)
     var dur:float=P.duration(compiled[a.id])
@@ -109,30 +122,43 @@ func draw(painter,pass_id:String,tick:int,origin:Vector2,floor_y:float)->void:
     # Time relative to simulation epoch, no reads of wall clock. Caller
     # supplies sequential samples (or re-records corrected rollback ticks).
     var time:float=float(tick)/hz
+    var previous_defer_finish:bool=renderer.batch.defer_finish
+    renderer.batch.defer_finish=true
     for a in data.get("ambient",[]):
         if not enabled.get(a.id,false) or a.render_pass!=pass_id or not socket_snapshot.has(a.socket):continue
         for window in windows(a,time):
             var birth:Dictionary=sample(a.id,float(window.start))
             if birth.is_empty():continue
-            var preset:Dictionary=compiled[a.id].duplicate(true)
+            # Only seed and layer angle are changed below. Shallow-copy the
+            # envelope and layer dictionaries; curves/emitter data are read-only
+            # during Composer evaluation and need no recursive duplication.
+            var preset:Dictionary=compiled[a.id].duplicate()
             preset.seed=RNG.hash32([int(preset.seed),str(a.id).hash(),int(window.cycle)])&0x7fffffff
+            var layers:Array=[]
             # Composer is 2D. Local emission direction projected at cycle
             # start; actual birth positions are independently sampled below.
-            for l in preset.layers:
+            for source_layer in preset.layers:
+                var l:Dictionary=source_layer.duplicate()
                 var angle:float=deg_to_rad(float(l.angle))
                 var direction:Vector3=Basis(birth.basis)*Vector3(cos(angle),sin(angle),0.)
                 if Vector2(direction.x,direction.y).length_squared()>.0001:
                     l.angle=rad_to_deg(atan2(direction.y,direction.x))
+                layers.append(l)
+            preset.layers=layers
             var effect_id:String=a.id
             var start:float=window.start
+            var birth_position:Vector3=birth.position
             var provider:Callable=func(_name:String,t:float)->Vector2:
-                var q:Dictionary=sample(effect_id,start+t)
-                return S.project(q.get("position",birth.position),origin)
+                return S.project(sample_position(effect_id,start+t,birth_position),origin)
             var composer_stamp:int=Time.get_ticks_usec()
             renderer.render(painter,preset,float(window.age),{},floor_y,provider,false)
             composer_us+=Time.get_ticks_usec()-composer_stamp
             active_windows+=1
             particles+=renderer.particles
+    var flush_stamp:int=Time.get_ticks_usec()
+    renderer.batch.flush()
+    renderer.batch.defer_finish=previous_defer_finish
+    composer_us+=Time.get_ticks_usec()-flush_stamp
     draw_us=Time.get_ticks_usec()-draw_stamp
 func attachments(tick:int)->Array:
     var out:Array=[]

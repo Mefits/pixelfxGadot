@@ -27,7 +27,9 @@ func origin(name: String,t: float,anchors: Dictionary,provider: Callable) -> Vec
     return anchors.get(name,anchors.get("origin",Vector2.ZERO))
 func render(painter,preset: Dictionary,time: float,anchors: Dictionary={},floor_y: float=INF,provider: Callable=Callable(),clear: bool=true,placement: Vector2=Vector2.ZERO,flip: bool=false) -> void:
     var stamp: int=Time.get_ticks_usec()
-    if clear:painter.clear()
+    if clear:
+        batch.flush()
+        painter.clear()
     painter.place(placement.x,placement.y,flip)
     painter.fade=1.0
     painter.light_k=1.0
@@ -67,6 +69,9 @@ func render(painter,preset: Dictionary,time: float,anchors: Dictionary={},floor_
             batch.finish()
             continue
         if l.type=="lightning":
+            # Lightning writes directly to the painter. Drain earlier
+            # deferred commands before it to preserve exact layer ordering.
+            batch.flush()
             var palette: Array=[]
             for j in range(8):palette.append(PAL.mix(PAL.scale_color(color,.15),PAL.mix(color,PAL.from_hex("#ffffff"),.85),float(j)/7))
             var rng=R.new(R.hash32([seed0,int(age*24)]))
@@ -190,7 +195,10 @@ func _stream(painter,l: Dictionary,age: float,time: float,seed0: int,anchors: Di
     if first>last:return
     var d=batch.begin(painter)
     var color: int=PAL.from_hex(l.color)
-    var current_origin: Vector2=origin(l.anchor,time,anchors,provider)+Vector2(l.x,l.y)
+    var current_origin: Vector2
+    if l.follow:
+        current_origin=origin(l.anchor,time,anchors,provider)+Vector2(l.x,l.y)
+    var skip_glow: bool=P.num(l.glow,0.0,0.0) and not P.has_curve(l,"glow")
     for j in range(first,last+1):
         var birth: float=float(j)/rate
         var particle_age: float=age-birth
@@ -202,7 +210,7 @@ func _stream(painter,l: Dictionary,age: float,time: float,seed0: int,anchors: Di
         var factor: float=rng.between(.45,1.0)
         var rad: float=maxf(.5,P.value(l,"size",u)*rng.between(.55,1.0))
         var alpha: float=P.value(l,"alpha",u)
-        var glow: float=P.value(l,"glow",u)
+        var glow: float=0.0 if skip_glow else P.value(l,"glow",u)
         var offset: Vector2=_spawn_offset(e,rng)
         var pos: Vector2=current_origin if l.follow else origin(l.anchor,float(l.start)+birth,anchors,provider)+Vector2(l.x,l.y)
         var travel: float=P.speed_distance(l,u)*life/float(l.duration)*factor
