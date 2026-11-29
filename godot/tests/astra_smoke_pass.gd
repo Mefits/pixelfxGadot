@@ -38,7 +38,8 @@ func series(native:bool,reference:bool)->Dictionary:
         for slot in 2:
             var sockets:Dictionary={}
             for name in ["head","shoulder_surface_near","shoulder_surface_far"]:
-                var y:float=70. if name=="head" else 80.
+                # World Y is up-negative; positive Y would place smoke below canvas.
+                var y:float=-70. if name=="head" else -60.
                 sockets[name]={"position":Vector3(-30+60*slot+sin(tick*.05)*10,y,0),"basis":Basis.IDENTITY}
             var r=v.fx if slot==0 else v.fx_secondary
             r.record(tick,sockets)
@@ -59,6 +60,7 @@ func series(native:bool,reference:bool)->Dictionary:
             elapsed+=Time.get_ticks_usec()-start
             if reference and tick>=WARM:
                 var painter=v.behind if pass_id=="behind_body" else v.front
+                check(painter.content_bounds().has_area() and painter.color.count(0)<painter.color.size(),"Visible smoke in "+pass_id)
                 h.update(painter.rgba_bytes())
                 h.update(painter.rgba_bytes(true))
                 h.update(im.get_data())
