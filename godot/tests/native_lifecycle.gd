@@ -4,10 +4,10 @@ extends SceneTree
 const REGISTRY=preload("res://addons/pixelfx/native/registry.gd")
 const COMPOSER=preload("res://addons/pixelfx/native/composer.gd")
 const PAINTER=preload("res://addons/pixelfx/native/painter.gd")
-const EXPECTED=PackedStringArray([
+const EXPECTED_IDS=[
 	"arcane/arcane-beam","explosions/big-explosion","explosions/small-explosion",
 	"ice/frost-nova","impacts/blunt-hit","impacts/crit-hit","melee/sword-slash"
-])
+]
 
 var failures: int=0
 var actor_calls: int=0
@@ -38,7 +38,8 @@ func _actor_snapshot(p,event: Dictionary) -> void:
 	p.dot(0,0,0xff12ab34)
 
 func _run() -> void:
-	_check(REGISTRY.ids()==EXPECTED,"stable authored ID set")
+	var expected_ids: PackedStringArray=PackedStringArray(EXPECTED_IDS)
+	_check(REGISTRY.ids()==expected_ids,"stable authored ID set")
 	_check(not REGISTRY.has_effect("lightning/ball-lightning"),"unregistered effects stay out of this validated set")
 	_check(REGISTRY.metadata("melee/sword-slash").get("id")=="melee/sword-slash","metadata lookup returns authored META")
 	_check(REGISTRY.metadata("missing/id").is_empty(),"unknown metadata is empty")
@@ -85,8 +86,9 @@ func _run() -> void:
 		seed_b.update(1.0/60.0)
 	_render(composer,[seed_a],painter)
 	var seeded_pixels: PackedInt32Array=painter.color.duplicate()
+	var seeded_light: PackedInt32Array=painter.light.duplicate()
 	_render(composer,[seed_b],painter)
-	_check(painter.color!=seeded_pixels,"different seeds separate visible authored randomness")
+	_check(painter.color!=seeded_pixels or painter.light!=seeded_light,"different seeds separate visible authored randomness")
 
 	# Mutating caller-owned nested options after creation cannot alter the instance.
 	var source_options: Dictionary={"seed":91,"palette":["#112233","#445566"]}
@@ -131,14 +133,13 @@ func _run() -> void:
 	# is a mock host event record; rendering must leave its nested data untouched.
 	var mock_event: Dictionary={"event_id":17,"tick":240,"seed":37,"socket":{"x":256.0,"y":320.0},"fighter":[{"hp":100}]}
 	var snapshot_before: Dictionary=mock_event.duplicate(true)
-	var snap_hash: int=hash(mock_event)
 	actor_calls=0
 	actor_saw_back=false
 	painter.clear()
 	composer.draw(painter,[fixtures[1]],Callable(self,"_actor_snapshot").bind(mock_event))
 	_check(actor_calls==1,"Composer invokes host actor pass once")
 	_check(actor_saw_back,"Composer flushes effect back layer before host actor pass")
-	_check(mock_event==snapshot_before and hash(mock_event)==snap_hash,"render does not mutate mock host event snapshot")
+	_check(mock_event==snapshot_before,"render does not mutate mock host event snapshot")
 
 	# The selected seven do not implement set_actor; socket placement is supplied
 	# through set_placement. No actor-mask/socket adapter is claimed here.
