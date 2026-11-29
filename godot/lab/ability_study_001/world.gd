@@ -140,7 +140,7 @@ func collect_contacts(pending:Array,old_centers:Array,old_tips:Array,blocking:Ar
                 e.flight+=1
                 at=e.p
             distance=absf(float(e.p.x)-root_x(j)) if not airborne(j) else 1000000000.0
-                expired=e.travel>=g.range or e.flight>=p.lifecycle.life
+            expired=e.travel>=g.range or e.flight>=p.lifecycle.life
         elif g.kind=="beam":
             e.p=hand
             if e.age>=g.first and e.age<=g.last:
