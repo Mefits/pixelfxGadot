@@ -46,7 +46,7 @@ jobs:
           echo /tmp/godot >> "$GITHUB_PATH"
       - run: godot --headless --path godot --editor --import
       - run: node tools/make_native_effects_fixture.mjs
-      - run: timeout 180s godot --headless --path godot --script res://tests/native_effects.gd
+      - run: timeout 180s godot --headless --path godot --script res://tests/native_effects.gd -- --skip-big-explosion
       - run: timeout 60s godot --headless --path godot --script res://tests/native_batch_validation.gd
       - run: timeout 90s godot --headless --path godot --script res://tests/native_composition.gd
       - run: timeout 90s godot --headless --path godot --script res://tests/native_lifecycle.gd

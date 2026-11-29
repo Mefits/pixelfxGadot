@@ -4,6 +4,8 @@ extends SceneTree
 const REGISTRY=preload("res://addons/pixelfx/native/registry.gd")
 const COMPOSER=preload("res://addons/pixelfx/native/composer.gd")
 const PAINTER=preload("res://addons/pixelfx/native/painter.gd")
+const BIG_SHAPES=preload("res://addons/pixelfx/native/big_explosion_shapes.gd")
+const RNG=preload("res://addons/pixelfx/native/rng.gd")
 const EXPECTED_IDS=[
 	"arcane/arcane-beam","explosions/big-explosion","explosions/small-explosion",
 	"ice/frost-nova","impacts/blunt-hit","impacts/crit-hit","melee/sword-slash"
@@ -12,6 +14,7 @@ const EXPECTED_IDS=[
 var failures: int=0
 var actor_calls: int=0
 var actor_saw_back: bool=false
+var column_draw_xs: Array[float]=[]
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -36,6 +39,9 @@ func _actor_snapshot(p,event: Dictionary) -> void:
 			break
 	p.place(float(event.socket.x),float(event.socket.y))
 	p.dot(0,0,0xff12ab34)
+
+func _record_column_lobe(_p,x: float,_y: float,_r: float,_fr: Array,_sm: Array,_fire: float,_glow: float,_a: float,_z: float=0.0,_dark: int=0,_style: int=0) -> void:
+	column_draw_xs.append(x)
 
 func _run() -> void:
 	var expected_ids: PackedStringArray=PackedStringArray(EXPECTED_IDS)
@@ -71,6 +77,11 @@ func _run() -> void:
 		var light_a: PackedInt32Array=painter.light.duplicate()
 		_render(composer,[b],painter)
 		_check(painter.color==color_a and painter.light==light_a,"same-seed replay "+id)
+		var rebuilt=_new(composer,id,37)
+		for tick in range(18):
+			rebuilt.update(1.0/60.0)
+		_render(composer,[rebuilt],painter)
+		_check(painter.color==color_a and painter.light==light_a,"fixed-tick reconstruction "+id)
 		_render(composer,[a],painter)
 		var repeated_color: PackedInt32Array=painter.color.duplicate()
 		var repeated_light: PackedInt32Array=painter.light.duplicate()
@@ -78,10 +89,11 @@ func _run() -> void:
 		_check(painter.color==repeated_color and painter.light==repeated_light,"repeat render is read-only "+id)
 		_check(a.time==b.time,"independent instance clocks advance equally "+id)
 
-	# A seeded effect with visible random births must diverge for a different seed.
-	var seed_a=_new(composer,"melee/sword-slash",37)
-	var seed_b=_new(composer,"melee/sword-slash",38)
-	for tick in range(24):
+	# Big Explosion has seeded particle/rock births, so different seeds must
+	# produce visibly distinct presentation while the simulation stays isolated.
+	var seed_a=_new(composer,"explosions/big-explosion",37)
+	var seed_b=_new(composer,"explosions/big-explosion",38)
+	for tick in range(30):
 		seed_a.update(1.0/60.0)
 		seed_b.update(1.0/60.0)
 	_render(composer,[seed_a],painter)
@@ -89,6 +101,15 @@ func _run() -> void:
 	var seeded_light: PackedInt32Array=painter.light.duplicate()
 	_render(composer,[seed_b],painter)
 	_check(painter.color!=seeded_pixels or painter.light!=seeded_light,"different seeds separate visible authored randomness")
+
+	# The upstream JS sort is stable. Equal-y Column lobes must keep insertion
+	# order so overlapping smoke/fire volumes composite identically.
+	var column=BIG_SHAPES.Column.new(RNG.new(1),{},Callable(self,"_record_column_lobe"))
+	column.lobes.append({"y":-10.0,"x":1.0,"s":8.0,"ph":0.0,"a":1.0,"v":1.0})
+	column.lobes.append({"y":-10.0,"x":2.0,"s":8.0,"ph":0.0,"a":1.0,"v":1.0})
+	column.lobes.append({"y":-20.0,"x":0.0,"s":8.0,"ph":0.0,"a":1.0,"v":1.0})
+	column.draw(painter,-100.0,[0xffffffff],[0xff777777],1.0,1.0)
+	_check(column_draw_xs.size()==3 and column_draw_xs[0]<column_draw_xs[1] and column_draw_xs[1]<column_draw_xs[2],"stable Column ordering preserves equal-y insertion order")
 
 	# Mutating caller-owned nested options after creation cannot alter the instance.
 	var source_options: Dictionary={"seed":91,"palette":["#112233","#445566"]}

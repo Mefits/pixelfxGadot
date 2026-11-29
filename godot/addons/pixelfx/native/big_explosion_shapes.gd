@@ -34,15 +34,33 @@ static func fire_ball(p,q: Dictionary,fr: Array) -> void:
 	if i<6:
 		p.glow(q.x,q.y,r*2.4+2.0,c,0.18*k)
 
-static func draw_ps(p,ps,layer: String,fr: Array) -> void:
+static func draw_ps(p,ps,layer: String,fr: Array,profile_count: bool=false) -> int:
 	var all: Array[Dictionary]=ps.list
 	var fires: Array[Dictionary]=[]
 	var rest: Array[Dictionary]=[]
-	for q in all:
-		if q.k==PS.FIRE:
-			fires.append(q)
-		else:
-			rest.append(q)
+	var eligible: int=0
+	if profile_count:
+		for q in all:
+			if q.k==PS.FIRE:
+				fires.append(q)
+				if q.delay<=0:
+					var fire_back: bool=(int(q.flag)&PS.BACK)!=0
+					if (layer=="back" and fire_back) or (layer!="back" and not fire_back):
+						eligible+=1
+			else:
+				rest.append(q)
+				# Particles.draw skips only positive delay; preserve that predicate
+				# even for malformed NaN delay values.
+				if not (q.delay>0.0):
+					var back: bool=int(q.k) in PS.SOFT or (int(q.flag)&PS.BACK)!=0
+					if layer=="" or layer==("back" if back else "front"):
+						eligible+=1
+	else:
+		for q in all:
+			if q.k==PS.FIRE:
+				fires.append(q)
+			else:
+				rest.append(q)
 	if layer!="back":
 		for q in fires:
 			if q.delay<=0 and (int(q.flag)&PS.BACK)==0:
@@ -54,6 +72,7 @@ static func draw_ps(p,ps,layer: String,fr: Array) -> void:
 		for q in fires:
 			if q.delay<=0 and (int(q.flag)&PS.BACK)!=0:
 				fire_ball(p,q,fr)
+	return eligible
 
 static func draft(ps,dt: float,top: float,w: float,k: float) -> void:
 	if k<=0:
@@ -264,9 +283,20 @@ class Column:
 					lobes.remove_at(i)
 	func draw(p,top: float,fr: Array,sm: Array,fire: float,glow: float) -> void:
 		var length: float=maxf(10,-top)
-		var list: Array[Dictionary]=lobes.duplicate()
-		list.sort_custom(func(a: Dictionary,b: Dictionary): return a.y<b.y)
-		for b in list:
+		# Upstream JavaScript Array.sort is stable. Preserve insertion order for
+		# equal y values instead of relying on GDScript sort_custom stability.
+		var order: Array[int]=[]
+		for i in range(lobes.size()):
+			order.append(i)
+		for i in range(1,order.size()):
+			var key: int=order[i]
+			var j: int=i-1
+			while j>=0 and float(lobes[order[j]].y)>float(lobes[key].y):
+				order[j+1]=order[j]
+				j-=1
+			order[j+1]=key
+		for index in order:
+			var b: Dictionary=lobes[index]
 			var u: float=clampf(-b.y/length,0,1)
 			var foot: float=pow(1-u,4)
 			var w: float=o.w+o.foot*foot

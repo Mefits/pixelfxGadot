@@ -80,12 +80,12 @@ jobs:
           $exe.DirectoryName >> $env:GITHUB_PATH
       - run: godot --headless --path godot --editor --import
       - run: node tools/make_native_effects_fixture.mjs
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd
+      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/native_effects.gd
       - run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --compare-backends
       - name: Profile Big Explosion native draw sections
         run: godot --headless --path godot --script res://tests/native_effects.gd -- --cpp --profile --big-explosion-only
-      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd
-      - run: godot --headless --path godot --script res://tests/native_batch_validation.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/native_composition.gd -- --cpp
       - run: godot --headless --path godot --script res://tests/native_lifecycle.gd
       - run: godot --headless --path godot --script res://tests/native_lifecycle.gd -- --cpp

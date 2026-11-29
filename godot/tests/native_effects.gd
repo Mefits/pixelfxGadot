@@ -63,6 +63,8 @@ func _run() -> void:
 	for c in manifest.cases:
 		if args.has("--big-explosion-only") and c.name!="big_explosion":
 			continue
+		if args.has("--skip-big-explosion") and c.name=="big_explosion":
+			continue
 		var script: GDScript=SCRIPTS[c.name]
 		if not script.can_instantiate():
 			push_error("Cannot instantiate "+str(c.name))
@@ -283,7 +285,7 @@ func _run() -> void:
 			"max_frame_packed_differences":max_frame_diff,
 			"hard_differences":hard_diff,"max_rgb_delta":max_rgb_delta,"backend_differences":backend_diff,
 			"backend_hard_differences":backend_hard_diff,"backend_max_rgb_delta":backend_max_rgb_delta,"render_p95_ms":_p95(render_ms),
-			"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,"profile_enabled":profile_enabled,"profile_split_pool_lights":profile_enabled,
+				"update_p95_ms":_p95(update_ms),"cpp":cpp,"calls":calls,"rejected":rejected,"lobe_commands":lobe_commands,"elliptical_glow_commands":elliptical_glow_commands,"profile_enabled":profile_enabled,
 			"color_differences":color_diff,"light_differences":light_diff,
 			"clear_p95_ms":_p95(clear_ms),"rgba_conversion_p95_ms":_p95(bytes_ms),
 			"two_surface_present_p95_ms":_p95(present_ms) if visual else null,
@@ -319,14 +321,11 @@ func _run() -> void:
 		results.append(row)
 		print(JSON.stringify(row))
 		# Measured Original/V8 vs Godot RGB-only drift on both Linux and
-		# Windows: legacy effect budgets from 5af3221; Big Explosion from
-		# 11b3889. Blunt <=18, Beam <=13, Frost <=371,
-		# Small Explosion <=9 and Big Explosion <=23 pixels per complete
-		# sequence. Every such
-		# pixel has max RGB delta 1; alpha and Light are exact. These are
-		# explicit regression budgets, not claims of exact pixel parity.
-		# Per-frame caps prevent the total budget hiding a concentrated
-		# bad frame. --strict removes all cross-runtime allowances.
+		# Windows: legacy budgets remain for Blunt/Beam/Frost/Small Explosion.
+		# Big Explosion is strict after restoring the original per-rock
+		# trail→rock composition order; no visual tolerance is allowed.
+		# Per-frame caps prevent the total budget hiding a concentrated bad
+		# frame. --strict removes all cross-runtime allowances.
 		var allowed: int=0
 		var frame_allowed: int=0
 		if not args.has("--strict"):
@@ -339,9 +338,6 @@ func _run() -> void:
 			elif c.name=="small_explosion":
 				allowed=12
 				frame_allowed=6
-			elif c.name=="big_explosion":
-				allowed=32
-				frame_allowed=8
 		# Same-engine GDScript/C++ parity is strict even where the original
 		# V8-to-Godot reference allows a bounded one-channel rounding window.
 		var backend_allowed: int=0
