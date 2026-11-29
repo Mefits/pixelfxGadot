@@ -94,6 +94,7 @@ jobs:
           mkdir -p godot/.godot aura-regression ability-results aura-vfx-results workshop-results
           echo res://addons/pixelfx/pixelfx.gdextension > godot/.godot/extension_list.cfg
       - name: Import project and verify the extension is loadable
+        id: import_godot
         shell: bash
         run: |
           set -euo pipefail
@@ -120,6 +121,10 @@ jobs:
           test -s aura-vfx-results/ability-electric-000.png
           test -s aura-vfx-results/ability-dash-000.png
       - name: Graphical VFX Workshop acceptance under Xvfb
+        # Collect independent graphical evidence even if a headless assertion
+        # (including the absolute frame budget) fails. The failing step still
+        # makes the job fail; it is never marked continue-on-error.
+        if: ${{ !cancelled() && steps.import_godot.outcome == 'success' }}
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
@@ -134,6 +139,7 @@ jobs:
           test -s workshop-results/vfx-ability-dash.png
           test -s workshop-results/vfx-ability-electric.png
       - name: Encode Godot captures and verify full GIF/MP4 decoding
+        if: ${{ !cancelled() && steps.import_godot.outcome == 'success' }}
         run: |
           set -euo pipefail
           python tools/aura_study_003_media.py aura-regression
@@ -153,5 +159,58 @@ jobs:
             ability-results/
             workshop-results/
             *.log
+          if-no-files-found: warn
+          retention-days: 30
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: python -m pip install scons
+      - name: Build matching Windows native extension
+        run: python native_cpp/build.py
+      - name: Import and smoke-test Aura with Godot 4.4.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_win64.exe.zip -OutFile "$env:RUNNER_TEMP/godot.zip"
+          Expand-Archive "$env:RUNNER_TEMP/godot.zip" "$env:RUNNER_TEMP/godot"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/godot" -Recurse -Filter '*console.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Godot console executable missing' }
+          New-Item -ItemType Directory -Force godot/.godot | Out-Null
+          Set-Content godot/.godot/extension_list.cfg 'res://addons/pixelfx/pixelfx.gdextension'
+          & $exe.FullName --headless --editor --path godot --import 2>&1 | Tee-Object windows-import.log
+          if ($LASTEXITCODE -ne 0 -or (Select-String -Path windows-import.log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR:')) { throw 'Windows import failed' }
+          New-Item -ItemType Directory -Force windows-aura-smoke | Out-Null
+          & $exe.FullName --headless --path godot --audio-driver Dummy --script res://tests/aura_study_003.gd -- "$PWD/windows-aura-smoke" 2>&1 | Tee-Object windows-aura.log
+          if ($LASTEXITCODE -ne 0 -or (Select-String -Path windows-aura.log -Pattern 'SCRIPT ERROR|Parse Error|ERROR:')) { throw 'Windows Aura smoke failed' }
+          if (-not (Select-String -Path windows-aura.log -Pattern 'AURA_STUDY_003')) { throw 'Aura result marker missing' }
+          $dll = Get-ChildItem godot/addons/pixelfx/bin -Filter '*.dll'
+          if (-not $dll) { throw 'Native DLL missing' }
+          $lines = @("commit=$env:GITHUB_SHA", "run=$env:GITHUB_RUN_ID", 'godot=4.4.1')
+          foreach ($file in $dll) { $lines += "$($file.Name) SHA256=$((Get-FileHash $file.FullName -Algorithm SHA256).Hash)" }
+          Set-Content godot/addons/pixelfx/BUILD-PROVENANCE.txt $lines
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aura-PixelFX-VFX-028-Windows-native
+          path: |
+            godot/addons/pixelfx/bin/
+            godot/addons/pixelfx/pixelfx.gdextension
+            godot/addons/pixelfx/BUILD-PROVENANCE.txt
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Aura-PixelFX-VFX-028-Windows-smoke
+          path: |
+            windows-*.log
+            windows-aura-smoke/
           if-no-files-found: warn
           retention-days: 30
