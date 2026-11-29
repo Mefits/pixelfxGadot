@@ -3,11 +3,12 @@ extends RefCounted
 ## pending-contact path; authored phase clips are presentation/motion data.
 const Ability=preload("res://addons/creature/ability.gd")
 const Motion=preload("res://lab/hybrid091/motion.gd")
+const Rig=preload("res://addons/creature/rig.gd")
 const CHANNELS=["hips","chest","head","shoulder_near","elbow_near","shoulder_far","elbow_far","thigh_near","knee_near","thigh_far","knee_far"]
 const DATA={
     "energy_bolt":{"motion":{"profile":"energy_bolt","release":17,"length":50,"anchor":"hand_near"},"movement":{"speed":0.},"interaction":{"kind":"projectile","first":17,"last":17,"radius":3.5,"speed":3.2,"range":105.},"impact":{"damage":12,"hitstun":14,"blockstun":7,"freeze":3,"push":1.4,"severity":0},"visual":"bolt","lifecycle":{"life":40}},
     "energy_blade":{"motion":{"profile":"energy_blade","release":22,"length":45,"anchor":"hand_far"},"movement":{"speed":0.},"interaction":{"kind":"blade","first":22,"last":26,"radius":2.5,"length":22.},"impact":{"damage":16,"hitstun":18,"blockstun":8,"freeze":4,"push":1.8,"severity":1},"visual":"blade","lifecycle":{"life":45}},
-    "impact_dash":{"motion":{"profile":"impact_dash","release":17,"length":49,"anchor":"hand_far"},"movement":{"speed":1.85,"first":11,"last":25,"distance":18.},"interaction":{"kind":"hand","first":17,"last":25,"radius":3.},"impact":{"damage":14,"hitstun":20,"blockstun":8,"freeze":4,"push":1.8,"severity":1},"visual":"dash","lifecycle":{"life":49}},
+    "impact_dash":{"motion":{"profile":"impact_dash","release":17,"length":49,"anchor":"hand_near"},"movement":{"speed":1.85,"first":11,"last":25,"distance":14.},"interaction":{"kind":"hand","first":24,"last":31,"radius":3.},"impact":{"damage":14,"hitstun":20,"blockstun":8,"freeze":4,"push":1.8,"severity":1},"visual":"dash","lifecycle":{"life":49}},
     "electric_breakthrough":{"motion":{"profile":"electric_breakthrough","release":56,"length":86,"anchor":"hand_near"},"movement":{"speed":1.85,"first":29,"last":56,"distance":22.},"interaction":{"kind":"hand","first":56,"last":63,"radius":4.2},"impact":{"damage":30,"hitstun":28,"blockstun":12,"freeze":6,"push":4.2,"launch":-2.4,"severity":2},"visual":"electric","lifecycle":{"life":86}},
     "beam_lance":{"motion":{"profile":"beam_lance","release":23,"length":57,"anchor":"hand_near"},"movement":{"speed":0.},"interaction":{"kind":"beam","first":23,"last":37,"radius":4.2,"length":110.},"impact":{"damage":20,"hitstun":22,"blockstun":10,"freeze":5,"push":2.2,"severity":1},"visual":"beam","lifecycle":{"life":57}},
     "vortex_orb":{"motion":{"profile":"vortex_orb","release":20,"length":56,"anchor":"hand_far"},"movement":{"speed":0.},"interaction":{"kind":"projectile","first":20,"last":20,"radius":4.2,"speed":3.6,"range":118.,"trajectory":"arc","arc_height":18.},"impact":{"damage":18,"hitstun":22,"blockstun":9,"freeze":4,"push":2.0,"severity":1},"visual":"vortex","lifecycle":{"life":56}},
@@ -22,6 +23,12 @@ static func _pose(base:Dictionary,changes:Dictionary,root_x:float=0.,root_y:floa
     for id in changes:out.angles[id]=float(changes[id])
     out.root=[root_x,root_y]
     return out
+
+static func _aim_pose(base:Dictionary,changes:Dictionary,anchor:String,reach:Vector2,root_x:float=0.,root_y:float=0.)->Dictionary:
+    var out:Dictionary=_pose(base,changes,root_x,root_y)
+    var rig=Rig.humanoid()
+    rig.evaluate(out)
+    return rig.solve_ik(out,anchor,rig.point("hips")+reach,32)
 
 static func motion_profile(id:String)->Dictionary:
     if id=="electric_breakthrough":
@@ -41,6 +48,7 @@ static func motion_profile(id:String)->Dictionary:
     var charge:Dictionary={}
     var dash:Dictionary={}
     var contact:Dictionary={}
+    var contact_pose:Dictionary={}
     for phase in a.phases:
         phase.erase("effect")
         phase.erase("effect_ref")
@@ -63,7 +71,8 @@ static func motion_profile(id:String)->Dictionary:
             a.phases[0].duration=.20;a.phases[1].duration=.16;a.phases[2].duration=.08;a.phases[3].duration=.30
             charge={"hips":17.,"chest":21.,"head":-7.,"shoulder_far":82.,"elbow_far":-144.,"shoulder_near":-32.,"elbow_near":-76.}
             dash={"hips":-18.,"chest":-24.,"head":-4.,"shoulder_far":-98.,"elbow_far":-14.,"shoulder_near":44.,"elbow_near":-66.}
-            contact={"hips":-12.,"chest":-13.,"shoulder_far":-78.,"elbow_far":-28.}
+            contact={"hips":-12.,"chest":-13.}
+            contact_pose=_aim_pose(rest,contact,"hand_far",Vector2(24.,-12.),4.,0.)
             var blade_mid_a:Dictionary=dash.duplicate(true)
             blade_mid_a.merge({"chest":-8.,"shoulder_far":-40.,"elbow_far":-62.},true)
             var blade_mid_b:Dictionary=dash.duplicate(true)
@@ -71,11 +80,12 @@ static func motion_profile(id:String)->Dictionary:
             a.phases[1].keys=[{"u":.38,"pose":_pose(rest,blade_mid_a,1.,1.)},{"u":.72,"pose":_pose(rest,blade_mid_b,3.,0.)}]
         "impact_dash":
             a.name="Impact Rush"
-            a.anchor="hand_far";a.damage=14;a.reach=22.;a.dash_speed=180.
+            a.anchor="hand_near";a.damage=14;a.reach=22.;a.dash_speed=180.
             a.phases[0].duration=.18;a.phases[1].duration=.24;a.phases[2].duration=.10;a.phases[3].duration=.28
-            charge={"hips":10.,"chest":18.,"head":-4.,"shoulder_far":38.,"elbow_far":-138.,"shoulder_near":-48.,"elbow_near":-82.}
-            dash={"hips":-12.,"chest":-23.,"head":3.,"shoulder_far":38.,"elbow_far":-40.,"shoulder_near":-50.,"elbow_near":-80.}
-            contact={"hips":-8.,"chest":-14.,"shoulder_far":28.,"elbow_far":-75.}
+            charge={"hips":10.,"chest":18.,"head":-4.,"shoulder_near":38.,"elbow_near":-138.,"shoulder_far":-48.,"elbow_far":-82.}
+            dash={"hips":-12.,"chest":-23.,"head":3.,"shoulder_near":38.,"elbow_near":-40.,"shoulder_far":-50.,"elbow_far":-80.}
+            contact={"hips":-8.,"chest":-14.}
+            contact_pose=_aim_pose(rest,contact,"hand_near",Vector2(18.,-12.),4.,0.)
             var rush_a:Dictionary=dash.duplicate(true)
             rush_a.merge({"thigh_near":32.,"knee_near":-24.,"thigh_far":-42.,"knee_far":48.},true)
             var rush_b:Dictionary=dash.duplicate(true)
@@ -107,7 +117,7 @@ static func motion_profile(id:String)->Dictionary:
     a.start_pose=rest.duplicate(true)
     a.phases[0].pose=_pose(rest,charge,-2.,1.)
     a.phases[1].pose=_pose(rest,dash,3.,0.)
-    a.phases[2].pose=_pose(rest,contact,2.,0.)
+    a.phases[2].pose=contact_pose if not contact_pose.is_empty() else _pose(rest,contact,2.,0.)
     a.phases[3].pose=rest.duplicate(true)
     return a
 
