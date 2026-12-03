@@ -1,4 +1,4 @@
-name: Procedural fire formation R1
+name: Procedural fire formation R2
 on:
   push:
     branches: [experiment/procedural-fire-shapes-001]
@@ -30,7 +30,7 @@ jobs:
           mkdir -p fire-results
           git rev-parse HEAD | tee fire-results/sha.txt
           "$GODOT" --version | tee fire-results/engine-version.txt
-          timeout 300s xvfb-run -a "$GODOT" --path godot --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/fire_formation_r1.gd -- "$PWD/fire-results" 2>&1 | tee fire-results/engine.log
+          timeout 300s xvfb-run -a "$GODOT" --path godot --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/fire_formation_r2.gd -- "$PWD/fire-results" 2>&1 | tee fire-results/engine.log
           if grep -E 'SCRIPT ERROR|Parse Error|FAIL ' fire-results/engine.log; then exit 1; fi
       - name: Encode actual captures and verify decoded frame counts
         if: always()
@@ -44,7 +44,7 @@ jobs:
           paths=sorted(root.glob('frame_*.png'))
           if not paths: raise SystemExit('No real Godot captures')
           ims=[Image.open(p).convert('RGB') for p in paths]
-          for i,name in enumerate(('dense-field','broad-advection','heat-contours')):
+          for i,name in enumerate(('a2-baseline','a3-coherent-folds','d1-baseline','d2-shear-eddies')):
               seq=[im.crop((0,i*112,220,(i+1)*112)).resize((660,336),Image.Resampling.NEAREST) for im in ims]
               for suffix,speed in (('',1),('-slow',2)):
                   dest=root/(name+suffix+'.gif')
@@ -54,7 +54,7 @@ jobs:
                       assert abs(total-len(seq)*1000/30*speed)<=10,(name,total)
                       print(name,suffix,'decoded frames',g.n_frames,'duration',total)
               seq[40].save(root/(name+'.png'))
-          contact=Image.new('RGB',(220*5,336))
+          contact=Image.new('RGB',(220*5,448))
           for i,t in enumerate((12,24,40,55,72)):
               contact.paste(ims[t],(i*220,0))
           contact.save(root/'contact.png')
@@ -63,5 +63,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: procedural-fire-r1
+          name: procedural-fire-r2
           path: fire-results/
