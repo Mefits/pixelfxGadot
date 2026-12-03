@@ -1,4 +1,4 @@
-name: Procedural fire formation 001
+name: Procedural fire formation R1
 on:
   push:
     branches: [experiment/procedural-fire-shapes-001]
@@ -30,7 +30,7 @@ jobs:
           mkdir -p fire-results
           git rev-parse HEAD | tee fire-results/sha.txt
           "$GODOT" --version | tee fire-results/engine-version.txt
-          timeout 300s xvfb-run -a "$GODOT" --path godot --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/fire_formation_001.gd -- "$PWD/fire-results" 2>&1 | tee fire-results/engine.log
+          timeout 300s xvfb-run -a "$GODOT" --path godot --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/fire_formation_r1.gd -- "$PWD/fire-results" 2>&1 | tee fire-results/engine.log
           if grep -E 'SCRIPT ERROR|Parse Error|FAIL ' fire-results/engine.log; then exit 1; fi
       - name: Encode actual captures and verify decoded frame counts
         if: always()
@@ -44,22 +44,24 @@ jobs:
           paths=sorted(root.glob('frame_*.png'))
           if not paths: raise SystemExit('No real Godot captures')
           ims=[Image.open(p).convert('RGB') for p in paths]
-          for i,name in enumerate(('implicit-field','branch-graph','advected-heat')):
-              seq=[im.crop((0,i*88,180,(i+1)*88)).resize((540,264),Image.Resampling.NEAREST) for im in ims]
-              for suffix,duration in (('',33),('-slow',67)):
+          for i,name in enumerate(('dense-field','broad-advection','heat-contours')):
+              seq=[im.crop((0,i*112,220,(i+1)*112)).resize((660,336),Image.Resampling.NEAREST) for im in ims]
+              for suffix,speed in (('',1),('-slow',2)):
                   dest=root/(name+suffix+'.gif')
-                  seq[0].save(dest,save_all=True,append_images=seq[1:],duration=duration,loop=0,disposal=2,optimize=False)
+                  seq[0].save(dest,save_all=True,append_images=seq[1:],duration=[round((j+1)*100/3*speed/10)*10-round(j*100/3*speed/10)*10 for j in range(len(seq))],loop=0,disposal=2,optimize=False)
                   with Image.open(dest) as g:
-                      print(name,suffix,'decoded frames',g.n_frames)
+                      total=sum((g.seek(j),g.info.get('duration',0))[1] for j in range(g.n_frames))
+                      assert abs(total-len(seq)*1000/30*speed)<=10,(name,total)
+                      print(name,suffix,'decoded frames',g.n_frames,'duration',total)
               seq[40].save(root/(name+'.png'))
-          contact=Image.new('RGB',(180*5,264))
+          contact=Image.new('RGB',(220*5,336))
           for i,t in enumerate((12,24,40,55,72)):
-              contact.paste(ims[t],(i*180,0))
+              contact.paste(ims[t],(i*220,0))
           contact.save(root/'contact.png')
           print('CONTACT_BASE64:'+base64.b64encode((root/'contact.png').read_bytes()).decode())
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: procedural-fire-001
+          name: procedural-fire-r1
           path: fire-results/
